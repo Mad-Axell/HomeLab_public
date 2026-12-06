@@ -78,7 +78,6 @@
 - name: Create the step-ca service account
   ansible.builtin.user:
     name: "{{ step_ca_user }}"
-    group: "{{ step_ca_group }}"
     system: true
     shell: "/usr/sbin/nologin"
     home: "{{ step_ca_state_dir }}"
