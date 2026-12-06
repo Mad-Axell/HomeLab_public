@@ -1,0 +1,174 @@
+---
+# Validate required external variables before changing anything. Names are
+# checked, never values, so the assert needs no no_log.
+# Проверка обязательных внешних переменных до внесения изменений. Проверяются
+# имена, а не значения, поэтому no_log не нужен.
+- name: Assert required variables are defined
+  ansible.builtin.assert:
+    that:
+      - keycloak_provision_url is string
+      - (keycloak_provision_url | string | trim | length) > 0
+      - keycloak_provision_auth_user is string
+      - (keycloak_provision_auth_user | string | trim | length) > 0
+      - keycloak_provision_auth_password_var is not none
+      - keycloak_provision_realm is string
+      - (keycloak_provision_realm | string | trim | length) > 0
+      - keycloak_provision_realm != "master"
+      - keycloak_provision_groups is iterable
+      - keycloak_provision_users is iterable
+      - keycloak_provision_clients is iterable
+    fail_msg: >-
+      keycloak_provision requires a non-empty keycloak_provision_url,
+      keycloak_provision_auth_user, the secret variable name
+      keycloak_provision_auth_password_var and a target
+      keycloak_provision_realm other than "master". The group, user and
+      client lists must be iterable.
+    quiet: true
+
+# Verify the secrets named by the *_password_var and secret_var variables
+# actually exist; the loop checks variable names, never their values.
+# Проверка, что секреты, названные в переменных *_password_var и secret_var,
+# реально существуют; цикл проверяет имена переменных, а не их значения.
+- name: Validate the provisioning secrets
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default='') | length > 0
+    fail_msg: >-
+      keycloak_provision secret variable "{{ item }}" is not defined. Load
+      VARS/secrets.yml from the playbook and name every secret by variable.
+    quiet: true
+  loop: >-
+    {{ [keycloak_provision_auth_password_var]
+       + (keycloak_provision_users
+          | selectattr('password_var', 'defined')
+          | map(attribute='password_var') | list)
+       + (keycloak_provision_clients
+          | selectattr('secret_var', 'defined')
+          | map(attribute='secret_var') | list) }}
+
+# Ensure the managed realm exists and stays enabled; the role owns the realm
+# itself and never touches master.
+# Поддержание управляемого realm во включённом состоянии; роль владеет самим
+# realm и никогда не трогает master.
+- name: Manage the target realm
+  community.general.keycloak_realm:
+    auth_keycloak_url: "{{ keycloak_provision_url }}"
+    auth_realm: "{{ keycloak_provision_auth_realm }}"
+    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
+    auth_username: "{{ keycloak_provision_auth_user }}"
+    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    realm: "{{ keycloak_provision_realm }}"
+    display_name: "{{ keycloak_provision_realm_display_name }}"
+    enabled: true
+    state: present
+  register: keycloak_provision_realm_result
+  no_log: true
+
+# Keep the declared top-level groups present; memberships are attached when
+# users are managed below.
+# Поддержание объявленных групп верхнего уровня; членство назначается ниже
+# при управлении пользователями.
+- name: Manage the realm groups
+  community.general.keycloak_group:
+    auth_keycloak_url: "{{ keycloak_provision_url }}"
+    auth_realm: "{{ keycloak_provision_auth_realm }}"
+    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
+    auth_username: "{{ keycloak_provision_auth_user }}"
+    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    realm: "{{ keycloak_provision_realm }}"
+    name: "{{ item.name }}"
+    state: present
+  register: keycloak_provision_groups_result
+  loop: "{{ keycloak_provision_groups }}"
+  no_log: true
+  when: keycloak_provision_groups | length > 0
+
+# Reconcile the declared realm users: existence, enabled flag, group
+# membership, required actions and, when password_var is given, the password
+# credential.
+# Сведение объявленных пользователей realm: существование, флаг enabled,
+# членство в группах, required actions и, когда задан password_var, парольный
+# креденшел.
+- name: Manage the realm users
+  community.general.keycloak_user:
+    auth_keycloak_url: "{{ keycloak_provision_url }}"
+    auth_realm: "{{ keycloak_provision_auth_realm }}"
+    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
+    auth_username: "{{ keycloak_provision_auth_user }}"
+    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    realm: "{{ keycloak_provision_realm }}"
+    username: "{{ item.username }}"
+    email: "{{ item.email | default(omit) }}"
+    first_name: "{{ item.first_name | default(omit) }}"
+    last_name: "{{ item.last_name | default(omit) }}"
+    enabled: "{{ item.enabled | default(true) }}"
+    groups: "{{ item.groups | default(omit) }}"
+    required_actions: "{{ item.required_actions | default(omit) }}"
+    credentials: >-
+      {{ [{'type': 'password',
+           'value': lookup('vars', item.password_var),
+           'temporary': False}]
+         if item.password_var is defined else omit }}
+    state: present
+  register: keycloak_provision_users_result
+  loop: "{{ keycloak_provision_users }}"
+  no_log: true
+  when: keycloak_provision_users | length > 0
+
+# Reconcile the declared confidential OIDC clients including redirect URIs,
+# web origins, post-logout redirects, the client secret and protocol mappers.
+# Сведение объявленных конфиденциальных OIDC-клиентов, включая redirect URI,
+# web origins, post-logout redirect, секрет клиента и protocol mappers.
+- name: Manage the OIDC clients
+  community.general.keycloak_client:
+    auth_keycloak_url: "{{ keycloak_provision_url }}"
+    auth_realm: "{{ keycloak_provision_auth_realm }}"
+    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
+    auth_username: "{{ keycloak_provision_auth_user }}"
+    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    realm: "{{ keycloak_provision_realm }}"
+    client_id: "{{ item.client_id }}"
+    name: "{{ item.name | default(omit) }}"
+    protocol: openid-connect
+    public_client: false
+    client_authenticator_type: client-secret
+    secret: "{{ lookup('vars', item.secret_var) if item.secret_var is defined else omit }}"
+    standard_flow_enabled: true
+    implicit_flow_enabled: false
+    direct_access_grants_enabled: "{{ item.direct_access_grants_enabled | default(false) }}"
+    service_accounts_enabled: "{{ item.service_accounts_enabled | default(false) }}"
+    frontchannel_logout: true
+    full_scope_allowed: false
+    redirect_uris: "{{ item.redirect_uris | default(omit) }}"
+    web_origins: "{{ item.web_origins | default(omit) }}"
+    valid_post_logout_redirect_uris: "{{ item.post_logout_redirect_uris | default(omit) }}"
+    protocol_mappers: "{{ item.protocol_mappers | default(omit) }}"
+    enabled: true
+    state: present
+  register: keycloak_provision_clients_result
+  loop: "{{ keycloak_provision_clients }}"
+  no_log: true
+  when: keycloak_provision_clients | length > 0
+
+# Summarize the provisioning outcome without exposing secret material.
+# Сводка результата провижининга без раскрытия секретного материала.
+- name: Display the provisioning change summary
+  ansible.builtin.debug:
+    msg: >-
+      keycloak_provision realm {{ keycloak_provision_realm }}:
+      realm={{ keycloak_provision_realm_result.changed | default(false) }},
+      groups={{ keycloak_provision_groups_result.changed | default(false) }},
+      users={{ keycloak_provision_users_result.changed | default(false) }},
+      clients={{ keycloak_provision_clients_result.changed | default(false) }}.
+  when: >-
+    keycloak_provision_debug_mode | bool
+    and (keycloak_provision_realm_result.changed | default(false)
+         or keycloak_provision_groups_result.changed | default(false)
+         or keycloak_provision_users_result.changed | default(false)
+         or keycloak_provision_clients_result.changed | default(false))
+  tags:
+    - debug

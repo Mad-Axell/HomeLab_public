@@ -1,0 +1,110 @@
+---
+# Keycloak realm provisioning (REST API)
+# Провижининг realm Keycloak (REST API)
+
+# Boolean. Enable change notifications in debug output.
+# Логическое значение. Включает уведомления об изменениях в debug-выводе.
+keycloak_provision_debug_mode: false
+
+# Admin API connection
+# Подключение к Admin API
+
+# String or null. Base URL of the Keycloak server the provisioning talks to,
+# for example "http://keycloak.svc.example:8080". Required; there is no safe
+# default. Point it at the backend listener, not at the proxy route, so
+# provisioning does not depend on Traefik health.
+# Строка или null. Базовый URL сервера Keycloak, с которым работает
+# провижининг, например "http://keycloak.svc.example:8080". Обязателен;
+# безопасного умолчания нет. Указывайте слушатель бэкенда, а не маршрут
+# прокси, чтобы провижининг не зависел от состояния Traefik.
+keycloak_provision_url: null
+
+# String. Realm used to authenticate the provisioning connection.
+# Строка. Realm, через который аутентифицируется провижининг.
+keycloak_provision_auth_realm: "master"
+
+# String. Client used for the direct-access-grants login; the bootstrap
+# administrator created by the keycloak role can authenticate through
+# admin-cli without extra configuration.
+# Строка. Клиент для входа по direct access grants; начальный
+# администратор, созданный ролью keycloak, входит через admin-cli без
+# дополнительной настройки.
+keycloak_provision_auth_client_id: "admin-cli"
+
+# String or null. Username the provisioning authenticates as; required.
+# Строка или null. Имя учётной записи провижининга; обязательно.
+keycloak_provision_auth_user: null
+
+# String or null. Name of the variable holding the provisioning password,
+# taken from VARS/secrets.yml; required. The password is referenced by name
+# so its value stays out of play vars.
+# Строка или null. Имя переменной с паролем провижининга из
+# VARS/secrets.yml; обязательно. Пароль указывается по имени, чтобы его
+# значение не попадало в переменные плея.
+keycloak_provision_auth_password_var: null
+
+# Boolean. Verify the TLS certificate of keycloak_provision_url. Keep true
+# once the URL is HTTPS and the fleet trusts the internal CA.
+# Логическое значение. Проверять TLS-сертификат keycloak_provision_url.
+# Держите true, когда URL стал HTTPS и флот доверяет внутреннему CA.
+keycloak_provision_validate_certs: true
+
+# Realm
+# Realm
+
+# String or null. Realm this role owns; required. The master realm is not a
+# valid target: it carries the bootstrap administrator.
+# Строка или null. Realm, которым владеет эта роль; обязателен. Realm
+# master — недопустимая цель: в нём живёт начальный администратор.
+keycloak_provision_realm: null
+
+# String. Human-readable realm name shown on the login pages.
+# Строка. Человекочитаемое имя realm на страницах входа.
+keycloak_provision_realm_display_name: "{{ keycloak_provision_realm }}"
+
+# Dict. Additional community.general.keycloak_realm options merged over the
+# role defaults, for realm settings the role does not model directly.
+# Словарь. Дополнительные опции community.general.keycloak_realm поверх
+# умолчаний роли, для настроек realm, которые роль напрямую не моделирует.
+keycloak_provision_realm_options: {}
+
+# Groups
+# Группы
+
+# List of dicts. Top-level realm groups the role keeps present; every item
+# takes "name". Groups are never removed by this role.
+# Список словарей. Группы верхнего уровня, присутствие которых роль
+# поддерживает; каждый элемент принимает "name". Роль группы не удаляет.
+keycloak_provision_groups: []
+
+# Users
+# Пользователи
+
+# List of dicts. Realm users the role keeps present. Every item takes
+# "username" and accepts "email", "first_name", "last_name", "enabled",
+# "groups" (top-level group names), "required_actions" and
+# "password_var" (name of the secrets.yml variable holding the password;
+# when set, the role makes it the only password credential).
+# Список словарей. Пользователи realm, присутствие которых роль
+# поддерживает. Каждый элемент принимает "username" и допускает "email",
+# "first_name", "last_name", "enabled", "groups" (имена групп верхнего
+# уровня), "required_actions" и "password_var" (имя переменной из
+# secrets.yml с паролем; при установке роль делает его единственным
+# парольным креденшелом).
+keycloak_provision_users: []
+
+# OIDC clients
+# OIDC-клиенты
+
+# List of dicts. Confidential OIDC clients the role keeps present. Every
+# item takes "client_id" and accepts "name", "secret_var" (secrets.yml
+# variable holding the client secret; required for a usable confidential
+# client), "redirect_uris", "web_origins", "post_logout_redirect_uris" and
+# "protocol_mappers" (list of keycloak_client protocol mapper dicts).
+# Список словарей. Конфиденциальные OIDC-клиенты, присутствие которых роль
+# поддерживает. Каждый элемент принимает "client_id" и допускает "name",
+# "secret_var" (переменная secrets.yml с секретом клиента; обязательна для
+# работающего confidential-клиента), "redirect_uris", "web_origins",
+# "post_logout_redirect_uris" и "protocol_mappers" (список словарей
+# protocol mapper модуля keycloak_client).
+keycloak_provision_clients: []
