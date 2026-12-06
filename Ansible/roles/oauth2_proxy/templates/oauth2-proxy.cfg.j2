@@ -15,9 +15,13 @@ allowed_groups = {{ oauth2_proxy_allowed_groups | to_json }}
 {% endif -%}
 
 http_address = "{{ oauth2_proxy_http_address }}"
-upstreams = ["static://202"]
+upstreams = {{ oauth2_proxy_upstreams | to_json }}
 reverse_proxy = true
+pass_host_header = true
 set_xauthrequest = true
+{% if oauth2_proxy_ssl_upstream_insecure_skip_verify | bool -%}
+ssl_upstream_insecure_skip_verify = true
+{% endif -%}
 
 cookie_secure = true
 cookie_httponly = true

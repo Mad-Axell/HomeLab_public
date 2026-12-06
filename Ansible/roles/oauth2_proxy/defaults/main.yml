@@ -131,6 +131,28 @@ oauth2_proxy_allowed_groups: []
 # Строка. Запрашиваемый при входе OIDC scope.
 oauth2_proxy_scope: "openid profile email"
 
+# Upstreams
+# Апстримы
+
+# List of strings. Upstream definitions the proxy serves after a successful
+# login: "static://202" for pure forwardAuth mode, or real backends for
+# reverse-proxy mode (e.g. ["https://pve.example:8006"]). In reverse-proxy
+# mode every authenticated request outside /oauth2/* is proxied to the
+# upstream with X-Auth-Request-* headers.
+# Список строк. Апстримы, которые прокси обслуживает после успешного входа:
+# "static://202" для чистого режима forwardAuth или реальные бэкенды для
+# режима reverse-proxy (например ["https://pve.example:8006"]). В режиме
+# reverse-proxy каждый аутентифицированный запрос вне /oauth2/* уходит на
+# апстрим с заголовками X-Auth-Request-*.
+oauth2_proxy_upstreams:
+  - "static://202"
+
+# Boolean. Skip TLS verification for HTTPS upstreams; needed when the
+# backend serves a self-signed certificate (e.g. Proxmox :8006).
+# Логическое значение. Отключить проверку TLS для HTTPS-апстримов; нужно,
+# когда бэкенд отдаёт самоподписанный сертификат (например Proxmox :8006).
+oauth2_proxy_ssl_upstream_insecure_skip_verify: false
+
 # Service
 # Сервис
 
