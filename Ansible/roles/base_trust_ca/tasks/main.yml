@@ -1,0 +1,42 @@
+---
+# Validate the trust-store contract before changing anything.
+# Проверка контракта хранилища доверия до внесения изменений.
+- name: Validate the trust CA input
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Debian'
+      - base_trust_ca_cert is string
+      - (base_trust_ca_cert | trim | length) > 0
+      - "base_trust_ca_cert is search('BEGIN CERTIFICATE')"
+    fail_msg: >-
+      base_trust_ca supports Debian-family systems and requires
+      base_trust_ca_cert to be a non-empty PEM certificate.
+    quiet: true
+
+# Install the CA certificate into the local trust anchor directory; the
+# handler refreshes the aggregated store only on real changes.
+# Установка сертификата CA в локальный каталог якорей доверия; handler
+# обновляет агрегированное хранилище только при реальных изменениях.
+- name: Install the CA certificate into the trust anchors
+  ansible.builtin.copy:
+    content: "{{ base_trust_ca_cert }}"
+    dest: "/usr/local/share/ca-certificates/{{ base_trust_ca_name }}.crt"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: "Update ca certificates"
+  register: base_trust_ca_cert_result
+
+# Report trust-store changes without printing certificate contents.
+# Вывод изменений хранилища доверия без печати содержимого сертификата.
+- name: Display the trust CA change summary
+  ansible.builtin.debug:
+    msg: >-
+      Internal CA {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}
+      in the system trust store.
+  when:
+    - base_trust_ca_debug_mode | bool
+    - base_trust_ca_cert_result is defined
+    - base_trust_ca_cert_result.changed | default(false) | bool
+  tags:
+    - debug

@@ -1,0 +1,19 @@
+---
+# base_trust_ca configuration
+# Конфигурация base_trust_ca
+
+# Boolean. Enable change notifications in debug output.
+# Логическое значение. Включает уведомления об изменениях в debug-выводе.
+base_trust_ca_debug_mode: false
+
+# String or null. PEM content of the CA certificate to install into the
+# system trust store; required, there is no safe default.
+# Строка или null. PEM-содержимое сертификата CA для установки в системное
+# хранилище доверия; обязательно, безопасного значения по умолчанию нет.
+base_trust_ca_cert: null
+
+# String. File basename (without extension) under
+# /usr/local/share/ca-certificates; determines the anchor name in the store.
+# Строка. Базовое имя файла (без расширения) в
+# /usr/local/share/ca-certificates; задаёт имя якоря в хранилище.
+base_trust_ca_name: "internal-ca"
