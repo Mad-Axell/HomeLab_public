@@ -1,0 +1,50 @@
+---
+
+# step-ca version pinned to a reviewed GitHub release tag (no "v" prefix).
+# Версия step-ca закреплена за проверенным тегом GitHub release (без "v").
+step_ca_version: "0.28.4"
+
+# step-cli version matching the step-ca release line.
+# Версия step-cli, соответствующая линейке релиза step-ca.
+step_ca_step_cli_version: "0.28.7"
+
+# Public DNS name the CA binds and advertises (ACME directory URL host).
+# Публичное DNS-имя CA для bind и ACME directory URL.
+step_ca_dns_name: null
+
+# Listen port of the CA HTTPS API (ACME + admin API share it).
+# Порт HTTPS API CA (ACME и admin API на одном порту).
+step_ca_listen_port: 443
+
+# CA display name written into the root/intermediate certificates.
+# Отображаемое имя CA в корневом и промежуточном сертификатах.
+step_ca_name: "Dragons Nest Internal CA"
+
+# Default JWK provisioner account name created at init.
+# Имя JWK-провижионера по умолчанию при инициализации.
+step_ca_provisioner_name: "admin"
+
+# ACME provisioner name created at init via `step ca init --acme`.
+# Имя ACME-провижионера при инициализации через `step ca init --acme`.
+step_ca_acme_provisioner_name: "acme"
+
+# step-ca state directory created by `step ca init`.
+# Каталог состояния step-ca, создаваемый `step ca init`.
+step_ca_state_dir: "/etc/step-ca"
+
+# Mode of the CA key password file kept for service restarts.
+# Права файла пароля CA-ключей, хранимого для рестартов сервиса.
+step_ca_password_file_mode: "0600"
+
+# Release asset URL templates for step-ca and step-cli .deb packages.
+# Шаблоны URL .deb-пакетов step-ca и step-cli из GitHub releases.
+step_ca_deb_url: >-
+  https://github.com/smallstep/certificates/releases/download/
+  v{{ step_ca_version }}/step-ca_{{ step_ca_version }}-1_amd64.deb
+step_ca_step_cli_deb_url: >-
+  https://github.com/smallstep/cli/releases/download/
+  v{{ step_ca_step_cli_version }}/step-cli_{{ step_ca_step_cli_version }}-1_amd64.deb
+
+# Emit short English debug messages after user-visible changes.
+# Выдавать короткие английские debug-сообщения после видимых изменений.
+step_ca_debug_mode: false

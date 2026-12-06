@@ -1,0 +1,144 @@
+---
+# Install and initialize step-ca (smallstep) with an ACME provisioner.
+# Установка и инициализация step-ca (smallstep) с ACME-провижионером.
+
+# Check required inputs before touching the system: public DNS name and the
+# CA key password secret are both mandatory for `step ca init`.
+# Проверка обязательных входов до изменений: DNS-имя и пароль CA-ключей
+# нужны `step ca init`.
+- name: Require step_ca inputs
+  ansible.builtin.assert:
+    that:
+      - step_ca_dns_name is string
+      - step_ca_dns_name | trim | length > 0
+      - vault_step_ca_password is defined
+      - vault_step_ca_password | string | length > 0
+    fail_msg: >-
+      step_ca_dns_name must be a non-empty string and the secret
+      vault_step_ca_password must be provided.
+    quiet: true
+
+# Detect whether .deb packages are already installed for idempotence.
+# Определить, установлены ли .deb-пакеты, для идемпотентности.
+- name: Check installed step-ca package versions
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/dpkg-query"
+      - "-W"
+      - "-f=${Version}"
+      - "{{ item }}"
+  register: step_ca_pkg_versions
+  changed_when: false
+  failed_when: false
+  loop:
+    - "step-cli"
+    - "step-ca"
+
+# Build the list of .deb paths that need installation this run.
+# Собрать список .deb, которые надо поставить в этом прогоне.
+- name: Build the pending deb list
+  ansible.builtin.set_fact:
+    step_ca_pending_debs: >-
+      {{
+        ([] if step_ca_pkg_versions.results[0].rc == 0
+              and step_ca_pkg_versions.results[0].stdout is version(step_ca_step_cli_version, '>=')
+           else ['/tmp/step-cli_' ~ step_ca_step_cli_version ~ '-1_amd64.deb'])
+        +
+        ([] if step_ca_pkg_versions.results[1].rc == 0
+              and step_ca_pkg_versions.results[1].stdout is version(step_ca_version, '>=')
+           else ['/tmp/step-ca_' ~ step_ca_version ~ '-1_amd64.deb'])
+      }}
+
+# Download the pinned .deb packages from GitHub releases (only missing ones).
+# Скачать закреплённые .deb из GitHub releases (только недостающие).
+- name: Download step deb packages
+  ansible.builtin.get_url:
+    url: >-
+      {{
+        item is search('step-cli')
+          | ternary(step_ca_step_cli_deb_url, step_ca_deb_url)
+      }}
+    dest: "{{ item }}"
+    mode: "0644"
+  loop: "{{ step_ca_pending_debs }}"
+
+# Install packages with apt so dependency resolution stays native.
+# Установить пакеты через apt для штатного разрешения зависимостей.
+- name: Install step deb packages
+  ansible.builtin.apt:
+    deb: "{{ item }}"
+    state: present
+  loop: "{{ step_ca_pending_debs }}"
+  when: step_ca_pending_debs | length > 0
+
+# Write the CA key password file used by init and service restarts.
+# Записать файл пароля CA-ключей для init и рестартов сервиса.
+- name: Deploy the CA key password file
+  ansible.builtin.template:
+    src: "password.txt.j2"
+    dest: "{{ step_ca_state_dir }}/password.txt"
+    owner: "root"
+    group: "root"
+    mode: "{{ step_ca_password_file_mode }}"
+  no_log: true
+  notify: "Restart step-ca"
+
+# Initialize the CA state (root+intermediate keys, ca.json, ACME provisioner)
+# only when no CA exists yet; the init command is intentionally one-shot.
+# Инициализировать состояние CA (root+intermediate ключи, ca.json,
+# ACME-провижионер) только при отсутствии CA; init одноразовый.
+- name: Check whether the CA is already initialized
+  ansible.builtin.stat:
+    path: "{{ step_ca_state_dir }}/config/ca.json"
+  register: step_ca_config_stat
+
+- name: Initialize the step-ca certificate authority
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/step"
+      - "ca"
+      - "init"
+      - "--name={{ step_ca_name }}"
+      - "--dns={{ step_ca_dns_name }}"
+      - "--address=:{{ step_ca_listen_port }}"
+      - "--provisioner={{ step_ca_provisioner_name }}"
+      - "--password-file={{ step_ca_state_dir }}/password.txt"
+      - "--acme"
+  register: step_ca_init_result
+  changed_when: step_ca_init_result.rc == 0
+  when:
+    - not step_ca_config_stat.stat.exists
+  no_log: true
+
+# Enable and start the packaged systemd unit once configuration exists.
+# Включить и запустить штатный systemd-unit после появления конфигурации.
+- name: Enable and start step-ca service
+  ansible.builtin.systemd_service:
+    name: "step-ca"
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# Verify the ACME directory answers over the CA HTTPS listener.
+# Проверить ответ ACME directory на HTTPS-слушателе CA.
+- name: Verify ACME directory endpoint
+  ansible.builtin.uri:
+    url: "https://127.0.0.1:{{ step_ca_listen_port }}/acme/{{ step_ca_acme_provisioner_name }}/directory"
+    status_code: 200
+    validate_certs: false
+  register: step_ca_acme_check
+  retries: 10
+  delay: 3
+  until: step_ca_acme_check is succeeded
+
+- name: Report step-ca initialization result
+  ansible.builtin.debug:
+    msg: >-
+      step-ca {{
+        'initialized and ACME provisioner is live'
+        if step_ca_init_result is succeeded and step_ca_init_result is not skipped
+        else 'already initialized; ACME directory verified'
+      }} at https://{{ step_ca_dns_name }}:{{ step_ca_listen_port }}/acme/acme/directory
+  when: step_ca_debug_mode | bool
+  tags:
+    - debug
