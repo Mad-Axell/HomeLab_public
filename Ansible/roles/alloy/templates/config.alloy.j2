@@ -1,0 +1,66 @@
+// Managed by Ansible; local changes are overwritten on the next run.
+
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+}
+
+loki.source.journal "read" {
+  path          = "{{ alloy_journal_path }}"
+  max_age       = "{{ alloy_journal_max_age }}"
+  relabel_rules = loki.relabel.journal.rules
+  labels        = {
+    job      = "systemd-journal",
+    instance = "{{ alloy_instance_label }}",
+  }
+  forward_to = [loki.write.default.receiver]
+}
+{% for job in alloy_extra_journal_jobs %}
+
+loki.relabel "{{ job.name }}" {
+  forward_to = []
+
+  rule {
+    source_labels = ["{{ job.keep_source_label }}"]
+    regex         = "{{ job.keep_regex | default('(.+)') }}"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["{{ job.keep_source_label }}"]
+    target_label  = "{{ job.target_label }}"
+  }
+}
+
+loki.source.journal "{{ job.name }}" {
+  path          = "{{ job.path | default(alloy_journal_path) }}"
+  max_age       = "{{ job.max_age | default(alloy_journal_max_age) }}"
+  relabel_rules = loki.relabel.{{ job.name }}.rules
+  labels        = {job = "{{ job.job_label | default(job.name) }}"}
+  forward_to    = [loki.write.default.receiver]
+}
+{% endfor %}
+
+local.file_match "varlogs" {
+  path_targets = [{
+    __path__ = "{{ alloy_varlog_path }}",
+    job      = "varlogs",
+    instance = "{{ alloy_instance_label }}",
+  }]
+}
+
+loki.source.file "varlogs" {
+  targets    = local.file_match.varlogs.targets
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "{{ alloy_loki_url }}"
+  }
+  external_labels = {}
+}

@@ -1,0 +1,198 @@
+---
+# Validate the platform and the required Loki endpoint before changing anything
+# Проверка платформы и обязательного endpoint Loki до внесения изменений
+- name: Assert required Alloy variables are defined
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Debian'
+      - alloy_loki_url is string
+      - (alloy_loki_url | trim | length) > 0
+    fail_msg: "alloy requires Debian and a non-empty alloy_loki_url."
+    quiet: true
+
+# Install the tools needed to fetch and use the signed repository
+# Установка инструментов, необходимых для получения и использования подписанного репозитория
+- name: Install the repository prerequisites
+  ansible.builtin.apt:
+    name: "{{ alloy_prerequisite_packages }}"
+    state: present
+    update_cache: true
+  register: alloy_prerequisite_result
+
+# Create the directory that holds the repository signing key
+# Создание каталога, хранящего ключ подписи репозитория
+- name: Create the APT keyring directory
+  ansible.builtin.file:
+    path: "{{ alloy_keyring_directory }}"
+    state: directory
+    mode: "0755"
+  register: alloy_keyring_directory_result
+
+# Download the Grafana signing key without using the deprecated apt-key
+# Загрузка ключа подписи Grafana без использования устаревшего apt-key
+- name: Download the Grafana APT signing key
+  ansible.builtin.get_url:
+    url: "{{ alloy_repository_key_url }}"
+    dest: "{{ alloy_keyring_directory }}/{{ alloy_keyring_file }}"
+    mode: "0644"
+  register: alloy_key_result
+
+# Register the Grafana repository that ships the alloy package
+# Регистрация репозитория Grafana, который поставляет пакет alloy
+- name: Configure the Grafana APT repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ alloy_repository_arch }}
+      signed-by={{ alloy_keyring_directory }}/{{ alloy_keyring_file }}]
+      {{ alloy_repository_url }} {{ alloy_repository_suite }} {{ alloy_repository_component }}
+    filename: "grafana"
+    state: present
+  register: alloy_repository_result
+
+# Install the Alloy package and its packaged service unit
+# Установка пакета Alloy и поставляемого им сервисного юнита
+- name: Install the Alloy package
+  ansible.builtin.apt:
+    name: "{{ alloy_packages }}"
+    state: present
+    update_cache: true
+  register: alloy_package_result
+
+# The journal source reads this directory; Debian keeps a persistent journal
+# there by default, and creating it keeps the path valid where the journal is
+# volatile
+# Journald-источник читает этот каталог; Debian по умолчанию ведёт в нём
+# постоянный журнал, а создание каталога сохраняет путь рабочим там, где
+# журнал временный
+- name: Create the journald directory
+  ansible.builtin.file:
+    path: "{{ alloy_journal_path }}"
+    state: directory
+    owner: "root"
+    group: "systemd-journal"
+    mode: "2755"
+  register: alloy_journal_dir_result
+
+# Alloy keeps the WAL, file positions and component state under this path
+# WAL, позиции файлов и состояние компонентов Alloy хранит в этом каталоге
+- name: Create the Alloy data directory
+  ansible.builtin.file:
+    path: "{{ alloy_storage_path }}"
+    state: directory
+    owner: "{{ alloy_service_user }}"
+    group: "{{ alloy_service_user }}"
+    mode: "0750"
+  register: alloy_storage_dir_result
+
+# Reading the sources needs group rights the package does not grant; the
+# running process picks them up after the restart the notify requests
+# Чтение источников требует групповых прав, которых пакет не даёт; работающий
+# процесс получит их после перезапуска, запрошенного через notify
+- name: Grant the Alloy user read access to the log sources
+  ansible.builtin.user:
+    name: "{{ alloy_service_user }}"
+    groups: "{{ alloy_user_groups }}"
+    append: true
+  notify: Restart Alloy
+  register: alloy_user_result
+
+# Bind the listen address, storage path and reporting opt-out through the
+# environment file the packaged unit reads
+# Привязка адреса прослушивания, пути хранения и отказа от телеметрии через
+# environment-файл, который читает пакетный юнит
+- name: Configure the Alloy environment file
+  ansible.builtin.template:
+    src: "env.alloy.j2"
+    dest: "{{ alloy_env_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: Restart Alloy
+  register: alloy_env_result
+
+# Cap the live working set and optionally the CPU share through a systemd
+# drop-in; the WAL already buffers bursts on disk
+# Ограничение живого рабочего набора и, опционально, доли CPU через systemd
+# drop-in; WAL и так буферизует всплески на диске
+- name: Configure the Alloy service resource limits
+  ansible.builtin.template:
+    src: "limits.conf.j2"
+    dest: "{{ alloy_dropin_directory }}/limits.conf"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    create: true
+  notify:
+    - Reload systemd manager
+    - Restart Alloy
+  register: alloy_limits_result
+
+# Replace the shipped example config; the freshly installed binary validates
+# the rendered file before it is put in place
+# Замена поставляемой примерной конфигурации; свежеустановленный бинарь
+# проверяет отрендеренный файл до его размещения
+- name: Configure Alloy
+  ansible.builtin.template:
+    src: "config.alloy.j2"
+    dest: "{{ alloy_config_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    validate: "/usr/bin/alloy validate %s"
+  notify: Restart Alloy
+  register: alloy_config_result
+
+# Keep the Alloy service in its steady state
+# Поддержание устойчивого состояния сервиса Alloy
+- name: Manage the Alloy service
+  ansible.builtin.systemd_service:
+    name: "{{ alloy_service_name }}"
+    state: "{{ alloy_service_state }}"
+    enabled: "{{ alloy_service_enabled }}"
+  register: alloy_service_result
+
+# Apply the pending restart so Alloy immediately runs on the managed
+# configuration with the new group membership
+# Применение ожидающего перезапуска, чтобы Alloy сразу работал на
+# управляемой конфигурации с новым членством в группах
+- name: Apply pending Alloy restarts
+  ansible.builtin.meta: flush_handlers
+
+# Report the outcome without repeating the package manager output
+# Вывод итога без повторения вывода пакетного менеджера
+- name: Display the Alloy change summary
+  ansible.builtin.debug:
+    msg: >-
+      Alloy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}:
+      pushing to {{ alloy_loki_url }},
+      journal {{ alloy_journal_path }}, files {{ alloy_varlog_path }},
+      metrics on {{ alloy_http_listen_address }}:{{ alloy_http_listen_port }}.
+  when:
+    - alloy_debug_mode | bool
+    - >-
+      (alloy_prerequisite_result is defined
+      and (alloy_prerequisite_result.changed | default(false) | bool))
+      or (alloy_keyring_directory_result is defined
+      and (alloy_keyring_directory_result.changed | default(false) | bool))
+      or (alloy_key_result is defined
+      and (alloy_key_result.changed | default(false) | bool))
+      or (alloy_repository_result is defined
+      and (alloy_repository_result.changed | default(false) | bool))
+      or (alloy_package_result is defined
+      and (alloy_package_result.changed | default(false) | bool))
+      or (alloy_journal_dir_result is defined
+      and (alloy_journal_dir_result.changed | default(false) | bool))
+      or (alloy_storage_dir_result is defined
+      and (alloy_storage_dir_result.changed | default(false) | bool))
+      or (alloy_user_result is defined
+      and (alloy_user_result.changed | default(false) | bool))
+      or (alloy_env_result is defined
+      and (alloy_env_result.changed | default(false) | bool))
+      or (alloy_limits_result is defined
+      and (alloy_limits_result.changed | default(false) | bool))
+      or (alloy_config_result is defined
+      and (alloy_config_result.changed | default(false) | bool))
+      or (alloy_service_result is defined
+      and (alloy_service_result.changed | default(false) | bool))
+  tags:
+    - debug

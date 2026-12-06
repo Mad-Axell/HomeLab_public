@@ -1,0 +1,13 @@
+---
+# Pick up a new or changed systemd drop-in before the service is touched
+# Подхват нового или изменённого systemd drop-in до обращения к сервису
+- name: Reload systemd manager
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+# Restart Alloy so it runs on the managed configuration and group membership
+# Перезапуск Alloy, чтобы он работал на управляемой конфигурации и членстве в группах
+- name: Restart Alloy
+  ansible.builtin.systemd:
+    name: "{{ alloy_service_name }}"
+    state: restarted

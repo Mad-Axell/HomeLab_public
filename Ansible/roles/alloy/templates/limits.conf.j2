@@ -1,0 +1,6 @@
+# Managed by Ansible; local changes are overwritten on the next run.
+[Service]
+MemoryMax={{ alloy_memory_max }}
+{% if alloy_cpu_quota is not none %}
+CPUQuota={{ alloy_cpu_quota }}
+{% endif %}

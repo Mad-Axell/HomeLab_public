@@ -1,0 +1,175 @@
+---
+# Alloy role configuration
+# Конфигурация роли Alloy
+
+# Boolean. Enable change notifications in debug output
+# Логическое значение. Включить уведомления об изменениях в debug-выводе
+alloy_debug_mode: false
+
+# Loki connection
+# Подключение к Loki
+
+# String or null. Required Loki push API endpoint, for example
+# http://loki.example.invalid:3100/loki/api/v1/push; the role fails before any
+# change when it is not set
+# Строка или null. Обязательный endpoint Loki push API, например
+# http://loki.example.invalid:3100/loki/api/v1/push; без него роль падает до
+# внесения изменений
+alloy_loki_url: null
+
+# Grafana APT repository
+# APT-репозиторий Grafana
+
+# String. Grafana APT repository URL; Debian ships no alloy package, so the
+# vendor repository is the installation source
+# Строка. URL APT-репозитория Grafana; пакета alloy в Debian нет, поэтому
+# репозиторий вендора является источником установки
+alloy_repository_url: "https://apt.grafana.com"
+
+# String. Suite of the Grafana APT repository; Grafana publishes a single
+# stable suite independent of the Debian release
+# Строка. Suite APT-репозитория Grafana; Grafana публикует единственный
+# stable suite, не зависящий от релиза Debian
+alloy_repository_suite: "stable"
+
+# String. Component of the Grafana APT repository
+# Строка. Компонент APT-репозитория Grafana
+alloy_repository_component: "main"
+
+# String. APT architecture pinned for the Grafana repository
+# Строка. APT-архитектура, закреплённая для репозитория Grafana
+alloy_repository_arch: "amd64"
+
+# String. URL of the ASCII-armored Grafana signing key
+# Строка. URL ASCII-armored ключа подписи Grafana
+alloy_repository_key_url: "https://apt.grafana.com/gpg-full.key"
+
+# String. Directory holding the repository signing key
+# Строка. Каталог с ключом подписи репозитория
+alloy_keyring_directory: "/etc/apt/keyrings"
+
+# String. Key file name; the .asc extension marks an ASCII-armored keyring
+# that apt accepts through signed-by
+# Строка. Имя файла ключа; расширение .asc обозначает ASCII-armored keyring,
+# который apt принимает через signed-by
+alloy_keyring_file: "grafana.asc"
+
+# Packages
+# Пакеты
+
+# List of strings. Packages needed before the signed repository can be used
+# Список строк. Пакеты, необходимые до подключения подписанного репозитория
+alloy_prerequisite_packages:
+  - "ca-certificates"
+  - "python3-apt"
+
+# List of strings. Packages installed from the Grafana repository
+# Список строк. Пакеты, устанавливаемые из репозитория Grafana
+alloy_packages:
+  - "alloy"
+
+# Agent listener
+# Прослушиватель агента
+
+# String. Address the Alloy metrics endpoint listens on
+# Строка. Адрес, на котором слушает endpoint метрик Alloy
+alloy_http_listen_address: "0.0.0.0"
+
+# Integer. Port the Alloy metrics endpoint listens on
+# Целое число. Порт, на котором слушает endpoint метрик Alloy
+alloy_http_listen_port: 9080
+
+# String. Directory where Alloy keeps WAL, positions and component state
+# Строка. Каталог, где Alloy хранит WAL, позиции и состояние компонентов
+alloy_storage_path: "/var/lib/alloy/data"
+
+# Log sources
+# Источники логов
+
+# String. Directory the journald files are read from; Debian keeps a persistent
+# journal, and the role creates the directory when it is missing
+# Строка. Каталог, из которого читаются файлы journald; Debian ведёт постоянный
+# журнал, а при отсутствии каталога роль его создаёт
+alloy_journal_path: "/var/log/journal"
+
+# String. How far back the journal is read when no position is recorded yet
+# Строка. Глубина чтения журнала назад, когда позиция ещё не записана
+alloy_journal_max_age: "12h"
+
+# String. Glob matched by the static varlogs file source
+# Строка. Маска файлов, обрабатываемая статическим источником varlogs
+alloy_varlog_path: "/var/log/*.log"
+
+# String. Value of the instance label attached to every scraped stream
+# Строка. Значение метки instance, присваиваемой каждому собираемому потоку
+alloy_instance_label: "{{ ansible_facts.nodename }}"
+
+# List of dicts. Additional journal sources beyond the default journal job;
+# each entry keeps only entries whose keep_source_label matches keep_regex
+# and copies that label value into target_label. Keys: name, keep_source_label,
+# target_label; optional job_label, keep_regex, path, max_age
+# Список словарей. Дополнительные journald-источники помимо базового задания;
+# каждый оставляет только записи, у которых keep_source_label совпадает с
+# keep_regex, и копирует значение этой метки в target_label. Ключи: name,
+# keep_source_label, target_label; опционально job_label, keep_regex, path,
+# max_age
+alloy_extra_journal_jobs: []
+
+# Resource limits
+# Лимиты ресурсов
+
+# String. systemd MemoryMax for the Alloy service; Alloy buffers the WAL on
+# disk, so a modest cap only bounds live working set
+# Строка. systemd MemoryMax для сервиса Alloy; WAL буферизуется на диск,
+# поэтому скромный предел ограничивает только живой рабочий набор
+alloy_memory_max: "256M"
+
+# String or null. systemd CPUQuota for the Alloy service; null omits it
+# Строка или null. systemd CPUQuota для сервиса Alloy; null пропускает его
+alloy_cpu_quota: null
+
+# Permissions
+# Права доступа
+
+# String. Service account created by the alloy package
+# Строка. Сервисная учётная запись, создаваемая пакетом alloy
+alloy_service_user: "alloy"
+
+# List of strings. Supplementary groups the service account needs: adm reads
+# the files under /var/log and systemd-journal reads the journald files
+# Список строк. Дополнительные группы сервисной учётной записи: adm читает
+# файлы в /var/log, а systemd-journal — файлы journald
+alloy_user_groups:
+  - "adm"
+  - "systemd-journal"
+
+# Files and service
+# Файлы и сервис
+
+# String. Managed Alloy configuration file path; the packaged unit passes it
+# as CONFIG_FILE through the environment file
+# Строка. Путь управляемого файла конфигурации; пакетный юнит передаёт его как
+# CONFIG_FILE через environment-файл
+alloy_config_path: "/etc/alloy/config.alloy"
+
+# String. Environment file the packaged systemd unit reads for CONFIG_FILE
+# and CUSTOM_ARGS
+# Строка. Environment-файл, который пакетный systemd-юнит читает для
+# CONFIG_FILE и CUSTOM_ARGS
+alloy_env_path: "/etc/default/alloy"
+
+# String. systemd drop-in directory for the Alloy service limits
+# Строка. Каталог systemd drop-in с лимитами сервиса Alloy
+alloy_dropin_directory: "/etc/systemd/system/alloy.service.d"
+
+# String. Alloy systemd service name
+# Строка. Имя systemd-сервиса Alloy
+alloy_service_name: "alloy"
+
+# String. Steady state of the Alloy service: started or stopped
+# Строка. Устойчивое состояние сервиса Alloy: started или stopped
+alloy_service_state: "started"
+
+# Boolean. Start the Alloy service on boot
+# Логическое значение. Запускать сервис Alloy при загрузке
+alloy_service_enabled: true
