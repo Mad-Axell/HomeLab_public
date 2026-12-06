@@ -11,3 +11,7 @@ dns:
 {% for dns_adguard_upstream in dns_adguard_upstream_dns %}
     - {{ dns_adguard_upstream }}
 {% endfor %}
+querylog:
+  enabled: true
+  file_enabled: true
+  interval: {{ dns_adguard_querylog_interval }}

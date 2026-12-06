@@ -62,3 +62,7 @@ dns_adguard_admin_user: "admin"
 # Список. Адреса вышестоящих DNS-серверов.
 dns_adguard_upstream_dns:
   - "127.0.0.1:5335"
+
+# String. Query log retention period seeded on first install (AdGuard duration, e.g. "7d").
+# Строка. Срок хранения журнала запросов при первичной установке (длительность AdGuard, напр. "7d").
+dns_adguard_querylog_interval: "7d"
