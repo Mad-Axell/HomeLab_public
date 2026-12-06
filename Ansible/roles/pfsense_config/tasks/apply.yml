@@ -102,18 +102,32 @@
       changed_when: false
       no_log: true
 
-    - name: Read the running pfSense configuration checksum
-      ansible.builtin.stat:
-        path: "{{ pfsense_config_destination_path }}"
-        checksum_algorithm: sha256
-      register: pfsense_config_running_stat
-
-    - name: Require the running configuration to match the validated candidate
-      ansible.builtin.assert:
-        that:
-          - pfsense_config_running_stat.stat.checksum == pfsense_config_candidate_stat.stat.checksum
-        fail_msg: "The running pfSense config checksum differs from the validated candidate."
-        quiet: true
+    # Compare the running configuration with the validated candidate semantically.
+    # A byte checksum cannot work here: on boot pfSense rewrites config.xml and
+    # adds volatile fields (lastchange, revision), so identical semantics still
+    # produce different bytes and the old sha256 assert always forced a rollback.
+    # Сравнение работающей конфигурации с проверенным кандидатом семантически.
+    # Байтовый checksum здесь не работает: при загрузке pfSense переписывает
+    # config.xml и добавляет volatile-поля (lastchange, revision), поэтому
+    # старый sha256-assert всегда вызывал откат.
+    - name: Compare the running pfSense configuration with the validated candidate
+      ansible.builtin.command:
+        argv:
+          - "{{ pfsense_config_php_bin }}"
+          - "-r"
+          - >-
+            libxml_use_internal_errors(true);
+            function normxml($f){$x=simplexml_load_file($f);if($x===false)return false;unset($x->lastchange,$x->revision);return $x->asXML();}
+            $a=normxml($argv[1]);$b=normxml($argv[2]);
+            if($a===false||$b===false){fwrite(STDERR,'config XML parse failed'.PHP_EOL);exit(2);}
+            exit($a===$b?0:1);
+          - "{{ pfsense_config_destination_path }}"
+          - "{{ pfsense_config_upgraded_path }}"
+      changed_when: false
+      no_log: true
+      register: pfsense_config_running_compare
+      failed_when:
+        - pfsense_config_running_compare.rc != 0
 
     - name: Check pfSense management services from the controller
       ansible.builtin.wait_for:
