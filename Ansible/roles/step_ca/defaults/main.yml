@@ -32,6 +32,11 @@ step_ca_acme_provisioner_name: "acme"
 # Каталог состояния step-ca, создаваемый `step ca init`.
 step_ca_state_dir: "/etc/step-ca"
 
+# Dedicated system account that owns CA keys and runs the daemon.
+# Выделенный системный аккаунт-владелец ключей CA и процесса демона.
+step_ca_user: "step-ca"
+step_ca_group: "step-ca"
+
 # Mode of the CA key password file kept for service restarts.
 # Права файла пароля CA-ключей, хранимого для рестартов сервиса.
 step_ca_password_file_mode: "0600"

@@ -71,14 +71,38 @@
   loop: "{{ step_ca_pending_debs }}"
   when: step_ca_pending_debs | length > 0
 
+# Create the dedicated system account that owns CA keys and runs the daemon;
+# the .deb ships only the binary, no user, unit or state directory.
+# Создать выделенный системный аккаунт-владелец ключей CA и процесса демона;
+# .deb содержит только бинарник, без пользователя, unit и каталога состояния.
+- name: Create the step-ca service account
+  ansible.builtin.user:
+    name: "{{ step_ca_user }}"
+    group: "{{ step_ca_group }}"
+    system: true
+    shell: "/usr/sbin/nologin"
+    home: "{{ step_ca_state_dir }}"
+    create_home: false
+    state: present
+
+# Create the CA state directory before init writes keys and configuration.
+# Создать каталог состояния CA до записи ключей и конфигурации init.
+- name: Create the step-ca state directory
+  ansible.builtin.file:
+    path: "{{ step_ca_state_dir }}"
+    state: directory
+    owner: "{{ step_ca_user }}"
+    group: "{{ step_ca_group }}"
+    mode: "0750"
+
 # Write the CA key password file used by init and service restarts.
 # Записать файл пароля CA-ключей для init и рестартов сервиса.
 - name: Deploy the CA key password file
   ansible.builtin.template:
     src: "password.txt.j2"
     dest: "{{ step_ca_state_dir }}/password.txt"
-    owner: "root"
-    group: "root"
+    owner: "{{ step_ca_user }}"
+    group: "{{ step_ca_group }}"
     mode: "{{ step_ca_password_file_mode }}"
   no_log: true
   notify: "Restart step-ca"
@@ -104,14 +128,29 @@
       - "--provisioner={{ step_ca_provisioner_name }}"
       - "--password-file={{ step_ca_state_dir }}/password.txt"
       - "--acme"
+  environment:
+    STEPPATH: "{{ step_ca_state_dir }}"
+  become: true
+  become_user: "{{ step_ca_user }}"
   register: step_ca_init_result
   changed_when: step_ca_init_result.rc == 0
   when:
     - not step_ca_config_stat.stat.exists
   no_log: true
 
-# Enable and start the packaged systemd unit once configuration exists.
-# Включить и запустить штатный systemd-unit после появления конфигурации.
+# Deploy the systemd unit because the .deb ships only the binary.
+# Установить systemd-unit: .deb содержит только бинарник.
+- name: Deploy the step-ca systemd unit
+  ansible.builtin.template:
+    src: "step-ca.service.j2"
+    dest: "/etc/systemd/system/step-ca.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: "Restart step-ca"
+
+# Enable and start the deployed systemd unit once configuration exists.
+# Включить и запустить установленный systemd-unit после появления конфигурации.
 - name: Enable and start step-ca service
   ansible.builtin.systemd_service:
     name: "step-ca"

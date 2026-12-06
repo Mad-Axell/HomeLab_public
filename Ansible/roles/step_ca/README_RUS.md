@@ -7,13 +7,18 @@
 
 - Скачивает `step-cli` и `step-ca` `.deb` из GitHub releases (пины в defaults)
   и ставит через `apt`.
-- Пишет файл пароля CA-ключей `{{ step_ca_state_dir }}/password.txt` (0600) —
-  он нужен `step ca init` и каждому старту сервиса (systemd-unit из пакета
-  читает его для расшифровки CA-ключей).
-- Выполняет `step ca init --acme` один раз: создаёт root+intermediate ключи,
+- Создаёт системного пользователя `{{ step_ca_user }}` и каталог состояния
+  `{{ step_ca_state_dir }}` (deb содержит только бинарник, без пользователя
+  и unit-файла).
+- Пишет файл пароля CA-ключей `{{ step_ca_state_dir }}/password.txt` (0600,
+  владелец `{{ step_ca_user }}`) — он нужен `step ca init` и каждому старту
+  сервиса (unit читает его для расшифровки CA-ключей).
+- Выполняет `step ca init --acme` от имени `{{ step_ca_user }}` один раз: создаёт root+intermediate ключи,
   `config/ca.json`, JWK-провижионер `{{ step_ca_provisioner_name }}` и
   ACME-провижионер `{{ step_ca_acme_provisioner_name }}`.
-- Включает и запускает `step-ca.service`, проверяет ответ ACME directory.
+- Устанавливает `/etc/systemd/system/step-ca.service` (с `CAP_NET_BIND_SERVICE`
+  для :443 под непривилегированным пользователем), включает и запускает его,
+  проверяет ответ ACME directory.
 
 ## Требования
 
@@ -27,7 +32,8 @@
 - `/tmp/step-{cli,ca}_*-1_amd64.deb` — скачанные пакеты.
 - `{{ step_ca_state_dir }}` (`/etc/step-ca`): `password.txt`, `config/ca.json`,
   `secrets/`, `certs/`, `db/` — вся ключевая материя CA.
-- systemd: `step-ca.service` enabled+started.
+- systemd: `/etc/systemd/system/step-ca.service` enabled+started;
+  пользователь/группа `{{ step_ca_user }}`.
 
 ## Переменные
 

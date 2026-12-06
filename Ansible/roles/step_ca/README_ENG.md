@@ -7,13 +7,17 @@ the one-shot CA initialization with an ACME provisioner.
 
 - Downloads `step-cli` and `step-ca` `.deb` packages from GitHub releases
   (pins in defaults) and installs them via `apt`.
+- Creates the `{{ step_ca_user }}` system account and the state directory
+  `{{ step_ca_state_dir }}` (the .deb ships only the binary, no user or unit).
 - Writes the CA key password file `{{ step_ca_state_dir }}/password.txt`
-  (0600) — required by `step ca init` and by every service start (the packaged
-  systemd unit reads it to decrypt the CA keys).
-- Runs `step ca init --acme` once: creates root+intermediate keys,
+  (0600, owned by `{{ step_ca_user }}`) — required by `step ca init` and by
+  every service start (the unit reads it to decrypt the CA keys).
+- Runs `step ca init --acme` once as `{{ step_ca_user }}`: creates root+intermediate keys,
   `config/ca.json`, the JWK provisioner `{{ step_ca_provisioner_name }}` and
   the ACME provisioner `{{ step_ca_acme_provisioner_name }}`.
-- Enables and starts `step-ca.service`, verifies the ACME directory endpoint.
+- Deploys `/etc/systemd/system/step-ca.service` (with `CAP_NET_BIND_SERVICE`
+  so an unprivileged user can bind :443), enables and starts it, verifies the
+  ACME directory endpoint.
 
 ## Requirements
 
@@ -27,7 +31,8 @@ the one-shot CA initialization with an ACME provisioner.
 - `/tmp/step-{cli,ca}_*-1_amd64.deb` — downloaded packages.
 - `{{ step_ca_state_dir }}` (`/etc/step-ca`): `password.txt`, `config/ca.json`,
   `secrets/`, `certs/`, `db/` — all CA key material.
-- systemd: `step-ca.service` enabled+started.
+- systemd: `/etc/systemd/system/step-ca.service` enabled+started;
+  user/group `{{ step_ca_user }}`.
 
 ## Variables
 
@@ -35,7 +40,7 @@ See `defaults/main.yml` — every entry is commented. Key ones:
 `step_ca_version` / `step_ca_step_cli_version` (version pins),
 `step_ca_dns_name` (required, CA DNS name), `step_ca_listen_port`,
 `step_ca_name`, `step_ca_provisioner_name`, `step_ca_acme_provisioner_name`,
-`step_ca_state_dir`, `step_ca_debug_mode`.
+`step_ca_state_dir`, `step_ca_user` / `step_ca_group`, `step_ca_debug_mode`.
 
 Required secret inputs: `vault_step_ca_password`.
 
