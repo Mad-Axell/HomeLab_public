@@ -14,6 +14,19 @@ configure_ufw_default_incoming_policy: "deny"
 # Строка. Политика UFW по умолчанию для исходящего трафика.
 configure_ufw_default_outgoing_policy: "allow"
 
+# String. Default routed (forwarded) UFW policy; gateways need explicit route
+# rules to keep transit working.
+# Строка. Политика UFW по умолчанию для маршрутизируемого (транзитного)
+# трафика; шлюзам нужны явные route-правила для сохранения транзита.
+configure_ufw_default_routed_policy: "deny"
+
+# List. Rules for routed (transit) traffic; each item needs rule, and may
+# contain interface_in, interface_out, from_ip, to_ip, port, proto, comment.
+# Список. Правила для маршрутизируемого (транзитного) трафика; элементу нужен
+# rule, а interface_in, interface_out, from_ip, to_ip, port, proto, comment
+# опциональны.
+configure_ufw_route_rules: []
+
 # String. UFW logging level.
 # Строка. Уровень журналирования UFW.
 configure_ufw_logging: "low"

@@ -10,7 +10,9 @@
       - configure_ufw_rules | selectattr('rule', 'defined') | list | length == configure_ufw_rules | length
       - configure_ufw_rules | selectattr('port', 'defined') | list | length == configure_ufw_rules | length
       - configure_ufw_rules | selectattr('proto', 'defined') | list | length == configure_ufw_rules | length
-    fail_msg: "configure_ufw supports Debian-family systems and requires explicit rules with rule, port, and proto."
+      - configure_ufw_route_rules is sequence
+      - configure_ufw_route_rules | selectattr('rule', 'defined') | list | length == configure_ufw_route_rules | length
+    fail_msg: "configure_ufw supports Debian-family systems and requires explicit rules with rule, port, and proto; route rules require rule."
 
 # Install the firewall package before applying its policy.
 # Установка пакета файрвола до применения его политики.
@@ -42,6 +44,36 @@
   community.general.ufw:
     logging: "{{ configure_ufw_logging }}"
   register: configure_ufw_logging_result
+
+# Set the routed policy so transit traffic is governed explicitly; on
+# non-gateway hosts the deny default is a no-op because nothing is forwarded.
+# Установка политики для транзитного трафика; на нешлюзовых хостах
+# deny-умолчание ничего не меняет, потому что транзита нет.
+- name: Set UFW routed policy  # noqa args[module]
+  community.general.ufw:
+    direction: "routed"
+    policy: "{{ configure_ufw_default_routed_policy }}"
+  register: configure_ufw_routed_policy_result
+
+# Apply explicitly declared route rules for transit traffic; conntrack already
+# accepts established/related returns in ufw-before-forward.
+# Применение явно объявленных route-правил для транзитного трафика; возвратный
+# трафик уже принят conntrack established/related в ufw-before-forward.
+- name: Apply UFW route rules
+  community.general.ufw:
+    route: true
+    rule: "{{ item.rule }}"
+    interface_in: "{{ item.interface_in if item.interface_in is defined and item.interface_in is not none and item.interface_in != '' else omit }}"
+    interface_out: "{{ item.interface_out if item.interface_out is defined and item.interface_out is not none and item.interface_out != '' else omit }}"
+    from_ip: "{{ item.from_ip if item.from_ip is defined and item.from_ip is not none and item.from_ip != '' else omit }}"
+    to_ip: "{{ item.to_ip if item.to_ip is defined and item.to_ip is not none and item.to_ip != '' else omit }}"
+    port: "{{ item.port if item.port is defined and item.port is not none and item.port != '' else omit }}"
+    proto: "{{ item.proto if item.proto is defined and item.proto is not none and item.proto != '' else omit }}"
+    comment: "{{ item.comment if item.comment is defined and item.comment is not none and item.comment != '' else omit }}"
+  loop: "{{ configure_ufw_route_rules }}"
+  loop_control:
+    label: "{{ item.rule }} {{ item.interface_in | default('*') }} -> {{ item.interface_out | default('*') }}"
+  register: configure_ufw_route_rule_result
 
 # Apply explicitly declared firewall rules.
 # Применение явно объявленных правил файрвола.
@@ -75,6 +107,8 @@
       (configure_ufw_package_result.changed | default(false) | bool)
       or (configure_ufw_policy_result.changed | default(false) | bool)
       or (configure_ufw_logging_result.changed | default(false) | bool)
+      or (configure_ufw_routed_policy_result.changed | default(false) | bool)
+      or (configure_ufw_route_rule_result.changed | default(false) | bool)
       or (configure_ufw_rule_result.changed | default(false) | bool)
       or (configure_ufw_enable_result.changed | default(false) | bool)
   tags:

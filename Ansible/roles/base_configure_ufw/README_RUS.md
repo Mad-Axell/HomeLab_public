@@ -29,6 +29,8 @@
 | `configure_ufw_debug_mode` | boolean | no | `false` | Показывает факт изменения конфигурации. |
 | `configure_ufw_default_incoming_policy` | string | no | `"deny"` | Входящая политика по умолчанию. |
 | `configure_ufw_default_outgoing_policy` | string | no | `"allow"` | Исходящая политика по умолчанию. |
+| `configure_ufw_default_routed_policy` | string | no | `"deny"` | Политика для маршрутизируемого (транзитного) трафика; шлюзам нужны `configure_ufw_route_rules` для сохранения транзита. |
+| `configure_ufw_route_rules` | list | no | `[]` | Правила транзита с `rule` и необязательными `interface_in`, `interface_out`, `from_ip`, `to_ip`, `port`, `proto`, `comment`. Возвратный трафик уже принят conntrack в `ufw-before-forward`. |
 | `configure_ufw_logging` | string | no | `"low"` | Уровень журналирования UFW. |
 | `configure_ufw_rules` | list | yes | `null` | Правила с `rule`, `port`, `proto` и необязательными `from_ip`, `comment`. |
 
