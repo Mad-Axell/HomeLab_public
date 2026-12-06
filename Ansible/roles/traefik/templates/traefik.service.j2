@@ -12,6 +12,7 @@ Group={{ traefik_group }}
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 {% if traefik_acme_enabled | bool %}
 Environment=LEGO_CA_CERTIFICATES={{ traefik_acme_root_ca_path }}
+ReadWritePaths={{ traefik_acme_storage_path | dirname }}
 {% endif %}
 ExecStart={{ traefik_binary_path }} --configFile={{ traefik_config_path }}
 Restart=on-failure
