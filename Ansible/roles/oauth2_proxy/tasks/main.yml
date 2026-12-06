@@ -1,0 +1,234 @@
+---
+# Validate required external variables before changing anything. Names are
+# checked, never values, so the assert needs no no_log.
+# Проверка обязательных внешних переменных до внесения изменений. Проверяются
+# имена, а не значения, поэтому no_log не нужен.
+- name: Assert required variables are defined
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Debian'
+      - oauth2_proxy_oidc_issuer_url is string
+      - (oauth2_proxy_oidc_issuer_url | string | trim | length) > 0
+      - oauth2_proxy_redirect_url is string
+      - (oauth2_proxy_redirect_url | string | trim | length) > 0
+      - oauth2_proxy_cookie_domain is string
+      - (oauth2_proxy_cookie_domain | string | trim | length) > 0
+      - oauth2_proxy_client_secret_var is not none
+      - oauth2_proxy_cookie_secret_var is not none
+    fail_msg: >-
+      oauth2_proxy requires Debian, non-empty oauth2_proxy_oidc_issuer_url,
+      oauth2_proxy_redirect_url and oauth2_proxy_cookie_domain, and the
+      secret variable names oauth2_proxy_client_secret_var and
+      oauth2_proxy_cookie_secret_var.
+    quiet: true
+
+# Verify the secrets named by the *_secret_var variables actually exist; the
+# loop checks variable names, never their values.
+# Проверка, что секреты, названные в переменных *_secret_var, реально
+# существуют; цикл проверяет имена переменных, а не их значения.
+- name: Validate the oauth2-proxy secrets
+  ansible.builtin.assert:
+    that:
+      - lookup('vars', item, default='') | length > 0
+    fail_msg: "A variable named in the oauth2_proxy secrets must exist in VARS/secrets.yml."
+    quiet: true
+  loop:
+    - "{{ oauth2_proxy_client_secret_var }}"
+    - "{{ oauth2_proxy_cookie_secret_var }}"
+  no_log: true
+
+# Create the dedicated service group before the account.
+# Создание выделенной группы сервиса до учётной записи.
+- name: Create the oauth2-proxy group
+  ansible.builtin.group:
+    name: "{{ oauth2_proxy_system_group }}"
+    system: true
+    state: present
+
+# Create the service account that owns the release tree and runs the unit.
+# Создание учётной записи сервиса, владеющей деревом выпуска и запускающей юнит.
+- name: Create the oauth2-proxy user
+  ansible.builtin.user:
+    name: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+    system: true
+    shell: "/usr/sbin/nologin"
+    home: "{{ oauth2_proxy_config_dir }}"
+    create_home: false
+    state: present
+
+# Create the configuration directory for the config and the secret env file.
+# Создание каталога конфигурации для конфига и файла секретного окружения.
+- name: Create the oauth2-proxy directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+    mode: "0750"
+  loop:
+    - "{{ oauth2_proxy_config_dir }}"
+    - "{{ oauth2_proxy_release_dir }}"
+
+# Read the installed version marker to decide whether a download is needed.
+# Чтение маркера установленной версии, чтобы решить, нужна ли загрузка.
+- name: Check the installed oauth2-proxy version marker
+  ansible.builtin.stat:
+    path: "{{ oauth2_proxy_version_marker_path }}"
+  register: oauth2_proxy_marker_stat
+
+# Load the marker content when it exists.
+# Загрузка содержимого маркера, когда он существует.
+- name: Read the installed oauth2-proxy version marker
+  ansible.builtin.slurp:
+    path: "{{ oauth2_proxy_version_marker_path }}"
+  register: oauth2_proxy_marker_content
+  when: oauth2_proxy_marker_stat.stat.exists
+
+# Compute whether the pinned release still has to be installed.
+# Определение, требуется ли ещё установка зафиксированного выпуска.
+- name: Compute whether an oauth2-proxy install is needed
+  ansible.builtin.set_fact:
+    oauth2_proxy_install_needed: >-
+      {{ not (oauth2_proxy_marker_stat.stat.exists
+              and (oauth2_proxy_marker_content.content | b64decode | trim)
+                 == oauth2_proxy_version) }}
+
+# Download the pinned upstream tarball; a checksum is verified only when pinned.
+# Загрузка зафиксированного архива апстрима; контрольная сумма проверяется,
+# только когда зафиксирована.
+- name: Download the oauth2-proxy release archive
+  ansible.builtin.get_url:
+    url: "{{ oauth2_proxy_download_url }}"
+    dest: "{{ oauth2_proxy_archive_path }}"
+    checksum: "{{ oauth2_proxy_download_checksum }}"
+    mode: "0644"
+  when: oauth2_proxy_install_needed | bool
+  register: oauth2_proxy_download_result
+
+# Unpack only the binary from the release archive.
+# Распаковка только бинарника из архива выпуска.
+- name: Install the oauth2-proxy binary
+  ansible.builtin.unarchive:
+    src: "{{ oauth2_proxy_archive_path }}"
+    dest: "{{ oauth2_proxy_release_dir }}"
+    remote_src: true
+    extra_opts:
+      - "--strip-components=1"
+      - "--wildcards"
+      - "*/oauth2-proxy"
+    creates: "{{ oauth2_proxy_release_dir }}/oauth2-proxy"
+    owner: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+  when: oauth2_proxy_install_needed | bool
+
+# Link the binary into PATH so the unit references a stable location.
+# Линковка бинарника в PATH, чтобы юнит ссылался на стабильное расположение.
+- name: Link the oauth2-proxy binary into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ oauth2_proxy_release_dir }}/oauth2-proxy"
+    dest: "/usr/local/bin/oauth2-proxy"
+    state: link
+  when: oauth2_proxy_install_needed | bool
+
+# Record the installed version for idempotent upgrades.
+# Запись установленной версии для идемпотентных обновлений.
+- name: Write the installed oauth2-proxy version marker
+  ansible.builtin.copy:
+    content: "{{ oauth2_proxy_version }}"
+    dest: "{{ oauth2_proxy_version_marker_path }}"
+    owner: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+    mode: "0644"
+  when: oauth2_proxy_install_needed | bool
+
+# Drop the downloaded tarball once the binary is in place.
+# Удаление скачанного архива после установки бинарника.
+- name: Remove the oauth2-proxy release archive
+  ansible.builtin.file:
+    path: "{{ oauth2_proxy_archive_path }}"
+    state: absent
+  when: oauth2_proxy_download_result is changed
+
+# Render the server configuration; it holds no secrets.
+# Рендер конфигурации сервера; секретов в ней нет.
+- name: Configure oauth2-proxy
+  ansible.builtin.template:
+    src: "oauth2-proxy.cfg.j2"
+    dest: "{{ oauth2_proxy_config_dir }}/oauth2-proxy.cfg"
+    owner: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+    mode: "0640"
+  register: oauth2_proxy_config_result
+  notify: Restart oauth2-proxy
+
+# Render the environment file carrying the two secrets, locked to the service
+# account.
+# Рендер файла окружения с двумя секретами, доступного только учётной записи
+# сервиса.
+- name: Write the oauth2-proxy environment file
+  ansible.builtin.template:
+    src: "oauth2-proxy.env.j2"
+    dest: "{{ oauth2_proxy_config_dir }}/oauth2-proxy.env"
+    owner: "{{ oauth2_proxy_system_user }}"
+    group: "{{ oauth2_proxy_system_group }}"
+    mode: "0600"
+  vars:
+    oauth2_proxy_client_secret_value: "{{ lookup('vars', oauth2_proxy_client_secret_var) }}"
+    oauth2_proxy_cookie_secret_value: "{{ lookup('vars', oauth2_proxy_cookie_secret_var) }}"
+  register: oauth2_proxy_env_result
+  notify: Restart oauth2-proxy
+  no_log: true
+
+# Install the systemd unit; a unit change requires a daemon reload before restart.
+# Установка systemd-юнита; изменение юнита требует daemon-reload до перезапуска.
+- name: Configure the oauth2-proxy systemd unit
+  ansible.builtin.template:
+    src: "oauth2-proxy.service.j2"
+    dest: "/etc/systemd/system/{{ oauth2_proxy_service_name }}.service"
+    mode: "0644"
+  register: oauth2_proxy_unit_result
+  notify: Restart oauth2-proxy
+
+# Keep the unit enabled and in its steady state; restarts happen via handlers.
+# Поддержание юнита включённым и в устойчивом состоянии; перезапуски — через
+# обработчики.
+- name: Manage the oauth2-proxy service
+  ansible.builtin.systemd:
+    name: "{{ oauth2_proxy_service_name }}"
+    state: "{{ oauth2_proxy_service_state }}"
+    enabled: true
+
+# Apply pending restarts immediately so the verification below sees the new
+# listener.
+# Немедленное применение отложенных перезапусков, чтобы проверка ниже видела
+# новый слушатель.
+- name: Apply pending oauth2-proxy restarts
+  ansible.builtin.meta: flush_handlers
+
+# Verify the listener answers; the ping endpoint is unauthenticated by design.
+# Проверка, что слушатель отвечает; ping-эндпоинт без аутентификации
+# задуман так.
+- name: Verify that the oauth2-proxy listener is up
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ oauth2_proxy_http_address | split(':') | last }}/ping"
+    status_code: 200
+  register: oauth2_proxy_ping_result
+  retries: 5
+  delay: 3
+  until: oauth2_proxy_ping_result.status == 200
+
+# Summarize the installation outcome without exposing secret material.
+# Сводка результата установки без раскрытия секретного материала.
+- name: Display the oauth2-proxy change summary
+  ansible.builtin.debug:
+    msg: >-
+      oauth2-proxy {{ oauth2_proxy_version }} installed and serving on
+      {{ oauth2_proxy_http_address }}, issuer {{ oauth2_proxy_oidc_issuer_url }}.
+  when: >-
+    oauth2_proxy_debug_mode | bool
+    and (oauth2_proxy_config_result.changed | default(false)
+         or oauth2_proxy_env_result.changed | default(false)
+         or oauth2_proxy_unit_result.changed | default(false))
+  tags:
+    - debug

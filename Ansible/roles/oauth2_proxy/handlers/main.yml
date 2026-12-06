@@ -1,0 +1,8 @@
+---
+# Restart oauth2-proxy when the unit or the configuration changed.
+# Перезапуск oauth2-proxy при изменении юнита или конфигурации.
+- name: Restart oauth2-proxy
+  ansible.builtin.systemd:
+    name: "{{ oauth2_proxy_service_name }}"
+    state: restarted
+    daemon_reload: true

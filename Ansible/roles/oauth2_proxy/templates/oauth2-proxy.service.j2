@@ -1,0 +1,28 @@
+[Unit]
+Description=oauth2-proxy OIDC gate
+Documentation=https://oauth2-proxy.github.io/oauth2-proxy/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ oauth2_proxy_system_user }}
+Group={{ oauth2_proxy_system_group }}
+EnvironmentFile={{ oauth2_proxy_config_dir }}/oauth2-proxy.env
+ExecStart=/usr/local/bin/oauth2-proxy --config={{ oauth2_proxy_config_dir }}/oauth2-proxy.cfg
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

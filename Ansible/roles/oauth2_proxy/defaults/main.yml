@@ -1,0 +1,147 @@
+---
+# oauth2-proxy OIDC gate for Traefik forwardAuth
+# OIDC-гейт oauth2-proxy для Traefik forwardAuth
+
+# Boolean. Enable change notifications in debug output.
+# Логическое значение. Включает уведомления об изменениях в debug-выводе.
+oauth2_proxy_debug_mode: false
+
+# Release
+# Выпуск
+
+# String. Pinned upstream release version, without the leading "v".
+# Строка. Зафиксированная версия апстримного выпуска без ведущей "v".
+oauth2_proxy_version: "7.13.0"
+
+# String. Release architecture as named in the upstream download asset.
+# Строка. Архитектура выпуска, как названа в скачиваемом ассете апстрима.
+oauth2_proxy_arch: "amd64"
+
+# String. URL of the release tarball; built from version and arch.
+# Строка. URL архива выпуска; собирается из версии и архитектуры.
+oauth2_proxy_download_url: "https://github.com/oauth2-proxy/oauth2-proxy/releases/download/v{{ oauth2_proxy_version }}/oauth2-proxy-v{{ oauth2_proxy_version }}.linux-{{ oauth2_proxy_arch }}.tar.gz"  # noqa yaml[line-length]
+
+# String or null. Optional checksum in get_url format; null skips verification.
+# Строка или null. Необязательная контрольная сумма в формате get_url;
+# null отключает проверку.
+oauth2_proxy_download_checksum: null
+
+# String. Temporary location of the downloaded tarball on the target host.
+# Строка. Временное расположение скачанного архива на целевом хосте.
+oauth2_proxy_archive_path: "/tmp/oauth2-proxy-v{{ oauth2_proxy_version }}.linux-{{ oauth2_proxy_arch }}.tar.gz"
+
+# String. Directory the tarball binary lives in once unpacked.
+# Строка. Каталог, в котором лежит бинарник после распаковки архива.
+oauth2_proxy_release_dir: "/opt/oauth2-proxy-v{{ oauth2_proxy_version }}"
+
+# String. Marker file that records the installed version.
+# Строка. Маркерный файл с записанной установленной версией.
+oauth2_proxy_version_marker_path: "/etc/oauth2-proxy/.installed-version"
+
+# System account
+# Системная учётная запись
+
+# String. System user the service runs as.
+# Строка. Системный пользователь, от имени которого работает сервис.
+oauth2_proxy_system_user: "oauth2-proxy"
+
+# String. Primary group of the service account.
+# Строка. Основная группа учётной записи сервиса.
+oauth2_proxy_system_group: "oauth2-proxy"
+
+# HTTP listener
+# HTTP-слушатель
+
+# String. Address and port the proxy listens on; Traefik forwardAuth and the
+# public auth route point here.
+# Строка. Адрес и порт слушателя; сюда указывают Traefik forwardAuth и
+# публичный маршрут auth.
+oauth2_proxy_http_address: "0.0.0.0:4180"
+
+# OIDC
+# OIDC
+
+# String or null. Issuer URL of the OIDC provider, for example
+# "https://keycloak.example/realms/dragons-nest". Required.
+# Строка или null. Issuer URL OIDC-провайдера, например
+# "https://keycloak.example/realms/dragons-nest". Обязателен.
+oauth2_proxy_oidc_issuer_url: null
+
+# String. OIDC client id registered for this gate.
+# Строка. OIDC client id, зарегистрированный для этого гейта.
+oauth2_proxy_client_id: "oauth2-proxy"
+
+# String or null. Name of the variable holding the OIDC client secret, taken
+# from VARS/secrets.yml; required. The value reaches the service through the
+# OAUTH2_PROXY_CLIENT_SECRET environment variable.
+# Строка или null. Имя переменной с OIDC-секретом клиента из
+# VARS/secrets.yml; обязательно. Значение доходит до сервиса через
+# переменную окружения OAUTH2_PROXY_CLIENT_SECRET.
+oauth2_proxy_client_secret_var: null
+
+# String or null. Name of the variable holding the cookie encryption secret
+# (32-byte base64), taken from VARS/secrets.yml; required. Reaches the
+# service through OAUTH2_PROXY_COOKIE_SECRET.
+# Строка или null. Имя переменной с секретом шифрования cookie (32 байта в
+# base64) из VARS/secrets.yml; обязательно. Доходит до сервиса через
+# OAUTH2_PROXY_COOKIE_SECRET.
+oauth2_proxy_cookie_secret_var: null
+
+# String or null. Public callback URL, for example
+# "https://auth.example/oauth2/callback". Required.
+# Строка или null. Публичный URL обратного вызова, например
+# "https://auth.example/oauth2/callback". Обязателен.
+oauth2_proxy_redirect_url: null
+
+# String or null. Cookie scope, normally the parent domain with a leading
+# dot so the SSO cookie is shared across gated subdomains. Required.
+# Строка или null. Область cookie, обычно родительский домен с ведущей
+# точкой, чтобы SSO-cookie разделялся между защищёнными поддоменами.
+# Обязателен.
+oauth2_proxy_cookie_domain: null
+
+# String. Domains allowed as post-login redirect targets; normally the same
+# as the cookie domain.
+# Строка. Домены, разрешённые как цели редиректа после входа; обычно тот же
+# домен, что и cookie domain.
+oauth2_proxy_whitelist_domain: "{{ oauth2_proxy_cookie_domain }}"
+
+# List of strings. Accepted email domains for login; "*" admits every user
+# of the realm. Keycloak users need an email attribute or login fails.
+# Список строк. Принимаемые домены email при входе; "*" допускает всех
+# пользователей realm. Пользователям Keycloak нужен атрибут email, иначе
+# вход не пройдёт.
+oauth2_proxy_email_domains:
+  - "*"
+
+# String. Claim carrying group memberships.
+# Строка. Claim с членством в группах.
+oauth2_proxy_groups_claim: "groups"
+
+# List of strings. Realm groups allowed through the gate; an empty list
+# admits every authenticated user. Set to ["admins"] to make every gated
+# route admin-only (W-04 semantics).
+# Список строк. Группы realm, допускаемые через гейт; пустой список
+# пропускает любого аутентифицированного пользователя. Значение
+# ["admins"] делает каждый защищённый маршрут только для админов
+# (семантика W-04).
+oauth2_proxy_allowed_groups: []
+
+# String. OIDC scope requested at login.
+# Строка. Запрашиваемый при входе OIDC scope.
+oauth2_proxy_scope: "openid profile email"
+
+# Service
+# Сервис
+
+# String. Name of the managed systemd unit.
+# Строка. Имя управляемого systemd-юнита.
+oauth2_proxy_service_name: "oauth2-proxy"
+
+# String. Steady state of the service.
+# Строка. Устойчивое состояние сервиса.
+oauth2_proxy_service_state: "started"
+
+# String. Directory holding the configuration and the secret environment file.
+# Строка. Каталог конфигурации и файла секретного окружения.
+oauth2_proxy_config_dir: "/etc/oauth2-proxy"

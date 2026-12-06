@@ -1,0 +1,25 @@
+# Managed by Ansible; manual edits are overwritten.
+# Управляется Ansible; ручные правки перезаписываются.
+
+provider = "keycloak-oidc"
+provider_display_name = "Keycloak"
+oidc_issuer_url = "{{ oauth2_proxy_oidc_issuer_url }}"
+client_id = "{{ oauth2_proxy_client_id }}"
+redirect_url = "{{ oauth2_proxy_redirect_url }}"
+email_domains = {{ oauth2_proxy_email_domains | to_json }}
+scope = "{{ oauth2_proxy_scope }}"
+code_challenge_method = "S256"
+oidc_groups_claim = "{{ oauth2_proxy_groups_claim }}"
+{% if oauth2_proxy_allowed_groups | length > 0 -%}
+allowed_groups = {{ oauth2_proxy_allowed_groups | to_json }}
+{% endif -%}
+
+http_address = "{{ oauth2_proxy_http_address }}"
+upstreams = ["static://202"]
+reverse_proxy = true
+set_xauthrequest = true
+
+cookie_secure = true
+cookie_httponly = true
+cookie_domains = ["{{ oauth2_proxy_cookie_domain }}"]
+whitelist_domains = ["{{ oauth2_proxy_whitelist_domain }}"]
