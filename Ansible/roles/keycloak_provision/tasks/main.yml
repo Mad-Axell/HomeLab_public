@@ -105,7 +105,9 @@
     first_name: "{{ item.first_name | default(omit) }}"
     last_name: "{{ item.last_name | default(omit) }}"
     enabled: "{{ item.enabled | default(true) }}"
-    groups: "{{ item.groups | default(omit) }}"
+    groups: >-
+      {{ item.groups | map('combine', {'state': 'present'}) | list
+         if item.groups is defined else omit }}
     required_actions: "{{ item.required_actions | default(omit) }}"
     credentials: >-
       {{ [{'type': 'password',

@@ -82,13 +82,14 @@ keycloak_provision_groups: []
 
 # List of dicts. Realm users the role keeps present. Every item takes
 # "username" and accepts "email", "first_name", "last_name", "enabled",
-# "groups" (top-level group names), "required_actions" and
+# "groups" (dicts with "name", e.g. `{name: admins}`),
+# "required_actions" and
 # "password_var" (name of the secrets.yml variable holding the password;
 # when set, the role makes it the only password credential).
 # Список словарей. Пользователи realm, присутствие которых роль
 # поддерживает. Каждый элемент принимает "username" и допускает "email",
-# "first_name", "last_name", "enabled", "groups" (имена групп верхнего
-# уровня), "required_actions" и "password_var" (имя переменной из
+# "first_name", "last_name", "enabled", "groups" (словари с "name", например `{name: admins}`),
+# "required_actions" и "password_var" (имя переменной из
 # secrets.yml с паролем; при установке роль делает его единственным
 # парольным креденшелом).
 keycloak_provision_users: []
