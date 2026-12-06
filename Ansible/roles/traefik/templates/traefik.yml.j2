@@ -21,11 +21,26 @@ entryPoints:
   websecure:
     address: ":{{ traefik_https_port }}"
     http:
-      tls: {}
+      tls:
+{% if traefik_acme_enabled | bool %}
+        certResolver: "{{ traefik_acme_resolver_name }}"
+{% else %}
+        {}
+{% endif %}
 {% if traefik_dashboard_enabled | bool %}
 api:
   dashboard: true
   insecure: true
+{% endif %}
+{% if traefik_acme_enabled | bool %}
+certificatesResolvers:
+  "{{ traefik_acme_resolver_name }}":
+    acme:
+      email: "{{ traefik_acme_email }}"
+      caServer: "{{ traefik_acme_ca_server }}"
+      storage: "{{ traefik_acme_storage_path }}"
+      httpChallenge:
+        entryPoint: "{{ traefik_acme_challenge_entrypoint }}"
 {% endif %}
 providers:
   file:

@@ -140,6 +140,53 @@ traefik_tls_enabled: false
 # соответствующий ключ — внешний секрет vault_traefik_tls_key
 traefik_tls_cert: null
 
+# ACME certificates resolver (e.g. internal step-ca)
+# ACME-провайдер сертификатов (например, внутренний step-ca)
+
+# Boolean. Issue certificates through an ACME server; routers on the secure
+# entry point use this resolver by default
+# Логическое значение. Выпускать сертификаты через ACME-сервер; роутеры
+# защищённой точки входа используют этот resolver по умолчанию
+traefik_acme_enabled: false
+
+# String. certificatesResolvers key used in the static configuration
+# Строка. Ключ certificatesResolvers в статической конфигурации
+traefik_acme_resolver_name: "stepca"
+
+# String or null. ACME directory URL; required when traefik_acme_enabled is true.
+# Must use a name present in the ACME server certificate SAN
+# Строка или null. URL ACME directory; обязателен при traefik_acme_enabled = true.
+# Должен использовать имя из SAN сертификата ACME-сервера
+traefik_acme_ca_server: null
+
+# String or null. ACME account contact email; required when
+# traefik_acme_enabled is true
+# Строка или null. Контактный email аккаунта ACME; обязателен при
+# traefik_acme_enabled = true
+traefik_acme_email: null
+
+# String. Entry point serving HTTP-01 challenges
+# Строка. Точка входа, обслуживающая HTTP-01 challenge
+traefik_acme_challenge_entrypoint: "web"
+
+# String. Certificate storage file; its parent directory is owned by the
+# traefik user so the daemon can write and rotate the account data
+# Строка. Файл хранилища сертификатов; родительский каталог принадлежит
+# пользователю traefik, чтобы демон мог писать и ротировать данные аккаунта
+traefik_acme_storage_path: "{{ traefik_config_dir }}/acme/acme.json"
+
+# String or null. PEM root certificate of the ACME CA. Required when
+# traefik_acme_enabled is true; installed locally and exported to lego through
+# the LEGO_CA_CERTIFICATES environment variable so a private CA is trusted
+# Строка или null. PEM корневого сертификата ACME CA. Обязателен при
+# traefik_acme_enabled = true; устанавливается локально и передаётся lego
+# через переменную окружения LEGO_CA_CERTIFICATES для доверия частному CA
+traefik_acme_root_ca: null
+
+# String. Installed path of the ACME root CA certificate
+# Строка. Путь установленного корневого сертификата ACME CA
+traefik_acme_root_ca_path: "{{ traefik_config_dir }}/acme-root-ca.pem"
+
 # Service
 # Сервис
 

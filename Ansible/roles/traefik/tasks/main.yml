@@ -14,10 +14,24 @@
         or (vault_traefik_tls_key is defined
             and vault_traefik_tls_key is string
             and (vault_traefik_tls_key | trim | length) > 0)
+      - >-
+        not (traefik_acme_enabled | bool)
+        or (traefik_acme_ca_server is string
+            and (traefik_acme_ca_server | trim | length) > 0)
+      - >-
+        not (traefik_acme_enabled | bool)
+        or (traefik_acme_email is string
+            and (traefik_acme_email | trim | length) > 0)
+      - >-
+        not (traefik_acme_enabled | bool)
+        or (traefik_acme_root_ca is string
+            and (traefik_acme_root_ca | trim | length) > 0)
     fail_msg: >-
-      The traefik role supports Debian-family systems. With traefik_tls_enabled
-      set, both traefik_tls_cert and vault_traefik_tls_key (from
-      VARS/secrets.yml) must be non-empty strings.
+      The traefik role supports Debian-family systems. With
+      traefik_tls_enabled set, both traefik_tls_cert and
+      vault_traefik_tls_key (from VARS/secrets.yml) must be non-empty
+      strings. With traefik_acme_enabled set, traefik_acme_ca_server,
+      traefik_acme_email and traefik_acme_root_ca must be non-empty strings.
     quiet: true
 
 # Create the primary group of the dedicated service account.
@@ -201,6 +215,50 @@
   notify: Restart Traefik
   register: traefik_tls_cleanup_result
 
+# Create the ACME storage directory owned by the service account: Traefik
+# writes acme.json with account keys and issued certificates itself.
+# Создание ACME-каталога хранилища, принадлежащего сервисному аккаунту:
+# Traefik сам пишет acme.json с ключами аккаунта и выпущенными сертификатами.
+- name: Create the Traefik ACME storage directory
+  ansible.builtin.file:
+    path: "{{ traefik_acme_storage_path | dirname }}"
+    state: directory
+    owner: "{{ traefik_user }}"
+    group: "{{ traefik_group }}"
+    mode: "0700"
+  when: traefik_acme_enabled | bool
+  register: traefik_acme_dir_result
+
+# Install the ACME CA root certificate referenced by LEGO_CA_CERTIFICATES in
+# the unit so the ACME client trusts the private CA.
+# Установка корневого сертификата ACME CA, на который ссылается
+# LEGO_CA_CERTIFICATES в unit, чтобы ACME-клиент доверял частному CA.
+- name: Install the Traefik ACME CA root certificate
+  ansible.builtin.copy:
+    content: "{{ traefik_acme_root_ca }}"
+    dest: "{{ traefik_acme_root_ca_path }}"
+    owner: "root"
+    group: "{{ traefik_group }}"
+    mode: "0644"
+  when: traefik_acme_enabled | bool
+  notify: Restart Traefik
+  register: traefik_acme_root_result
+
+# Remove ACME material when the resolver is disabled; deleting the storage
+# drops issued certificates, which is the intent of turning the resolver off.
+# Удаление ACME-материалов при выключенном resolver; удаление хранилища
+# уничтожает выпущенные сертификаты - это и есть смысл выключения resolver.
+- name: Remove the Traefik ACME files when ACME is disabled
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ traefik_acme_root_ca_path }}"
+    - "{{ traefik_acme_storage_path | dirname }}"
+  when: not (traefik_acme_enabled | bool)
+  notify: Restart Traefik
+  register: traefik_acme_cleanup_result
+
 # Build the managed file set so stale dynamic files can be identified below.
 # Формирование набора управляемых файлов для поиска устаревших динамических файлов ниже.
 - name: Compute the managed dynamic file set
@@ -316,6 +374,12 @@
           and (traefik_tls_dynamic_result.changed | default(false) | bool))
       or (traefik_tls_cleanup_result is defined
           and (traefik_tls_cleanup_result.changed | default(false) | bool))
+      or (traefik_acme_dir_result is defined
+          and (traefik_acme_dir_result.changed | default(false) | bool))
+      or (traefik_acme_root_result is defined
+          and (traefik_acme_root_result.changed | default(false) | bool))
+      or (traefik_acme_cleanup_result is defined
+          and (traefik_acme_cleanup_result.changed | default(false) | bool))
       or (traefik_dynamic_files_result is defined
           and (traefik_dynamic_files_result.changed | default(false) | bool))
       or (traefik_dynamic_sensitive_result is defined

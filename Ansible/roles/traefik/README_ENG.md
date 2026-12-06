@@ -8,6 +8,7 @@ This role installs the Traefik reverse proxy on Debian as a static binary from t
 - Downloads the pinned Traefik release and unpacks the binary into `/usr/local/bin`; the installed version is recorded in a marker file, so upgrades driven by `traefik_version` are idempotent.
 - Writes the static configuration: `web` (`:80`) with a permanent redirect to `websecure` (`:443`, TLS), and a file provider watching `/etc/traefik/dynamic`.
 - With `traefik_tls_enabled`, writes the certificate, the private key and a dynamic file registering them as the default certificate; when disabled, removes that material.
+- With `traefik_acme_enabled`, adds a `certificatesResolvers` ACME block to the static config (HTTP-01 on the chosen entry point), installs the ACME CA root certificate, exports `LEGO_CA_CERTIFICATES` in the unit so the ACME client trusts a private CA, and makes the resolver the default for the `websecure` entry point; when disabled, removes that material.
 - Writes the files from `traefik_dynamic_config_files` into the file provider directory (reloaded without a restart) and removes files from that directory which are no longer managed by the role.
 - Installs a systemd unit and brings the `traefik` service to its requested state.
 
@@ -19,6 +20,7 @@ Limitation: TLS works only with an already issued certificate. The role implemen
 - `become: true`.
 - Network access from the target host to `github.com` to download the release.
 - With `traefik_tls_enabled` — the `traefik_tls_cert` variable and the `vault_traefik_tls_key` secret from `VARS/secrets.yml`, attached by the playbook through `vars_files`.
+- With `traefik_acme_enabled` — `traefik_acme_ca_server`, `traefik_acme_email` and `traefik_acme_root_ca` (PEM of the ACME CA root, not a secret; fetch from the CA host in the playbook).
 
 ## Managed resources
 
@@ -58,6 +60,14 @@ Limitation: TLS works only with an already issued certificate. The role implemen
 | `traefik_log_level` | string | no | `"INFO"` | Log level. |
 | `traefik_tls_enabled` | boolean | no | `false` | Enable HTTPS with the external certificate and key. |
 | `traefik_tls_cert` | string | yes, when `traefik_tls_enabled` | `null` | PEM certificate chain content; checked by `assert` before any change. |
+| `traefik_acme_enabled` | boolean | no | `false` | Issue certificates through an ACME resolver (e.g. internal step-ca). |
+| `traefik_acme_resolver_name` | string | no | `"stepca"` | `certificatesResolvers` key in the static config. |
+| `traefik_acme_ca_server` | string | yes, when `traefik_acme_enabled` | `null` | ACME directory URL; must match a SAN in the ACME server certificate. |
+| `traefik_acme_email` | string | yes, when `traefik_acme_enabled` | `null` | ACME account contact email. |
+| `traefik_acme_challenge_entrypoint` | string | no | `"web"` | Entry point serving HTTP-01 challenges. |
+| `traefik_acme_storage_path` | string | no | `"/etc/traefik/acme/acme.json"` | Certificate storage file; its parent dir is owned by the traefik user. |
+| `traefik_acme_root_ca` | string | yes, when `traefik_acme_enabled` | `null` | PEM of the ACME CA root; written to `traefik_acme_root_ca_path` and exported via `LEGO_CA_CERTIFICATES`. |
+| `traefik_acme_root_ca_path` | string | no | `"/etc/traefik/acme-root-ca.pem"` | Installed path of the ACME root certificate. |
 | `traefik_service_name` | string | no | `"traefik"` | systemd service name. |
 | `traefik_service_state` | string | no | `"started"` | Steady state (`started`/`stopped`). |
 | `traefik_service_enabled` | boolean | no | `true` | Enable at boot. |

@@ -8,6 +8,7 @@
 - Скачивает зафиксированный релиз Traefik и распаковывает бинарный файл в `/usr/local/bin`; установленная версия хранится в маркерном файле, поэтому обновления при смене `traefik_version` идемпотентны.
 - Записывает статическую конфигурацию: `web` (`:80`) с постоянным редиректом на `websecure` (`:443`, TLS), file provider, отслеживающий `/etc/traefik/dynamic`.
 - При `traefik_tls_enabled` записывает сертификат, закрытый ключ и динамический файл, назначающий их сертификатом по умолчанию; при выключении удаляет это материальные файлы.
+- При `traefik_acme_enabled` добавляет в статическую конфигурацию блок `certificatesResolvers` (HTTP-01 на выбранной точке входа), устанавливает корневой сертификат ACME CA, экспортирует `LEGO_CA_CERTIFICATES` в unit, чтобы ACME-клиент доверял частному CA, и делает resolver умолчанием для `websecure`; при выключении удаляет эти файлы.
 - Записывает файлы из `traefik_dynamic_config_files` в каталог file provider (перечитываются без перезапуска) и удаляет из каталога файлы, которые больше не управляются ролью.
 - Устанавливает systemd-юнит и приводит сервис `traefik` к запрошенному состоянию.
 
@@ -19,6 +20,7 @@
 - `become: true`.
 - Сетевой доступ с целевого хоста к `github.com` для загрузки релиза.
 - При `traefik_tls_enabled` — переменная `traefik_tls_cert` и секрет `vault_traefik_tls_key` из `VARS/secrets.yml`, подключённого playbook'ом через `vars_files`.
+- При `traefik_acme_enabled` — `traefik_acme_ca_server`, `traefik_acme_email` и `traefik_acme_root_ca` (PEM корня ACME CA, не секрет; playbook забирает с хоста CA).
 
 ## Изменяемые ресурсы
 
@@ -58,6 +60,14 @@
 | `traefik_log_level` | string | no | `"INFO"` | Уровень логирования. |
 | `traefik_tls_enabled` | boolean | no | `false` | Включить HTTPS с внешним сертификатом и ключом. |
 | `traefik_tls_cert` | string | yes, при `traefik_tls_enabled` | `null` | Содержимое PEM-цепочки сертификата; проверяется `assert` до изменений. |
+| `traefik_acme_enabled` | boolean | no | `false` | Выпускать сертификаты через ACME-resolver (например, внутренний step-ca). |
+| `traefik_acme_resolver_name` | string | no | `"stepca"` | Ключ `certificatesResolvers` в статической конфигурации. |
+| `traefik_acme_ca_server` | string | yes, при `traefik_acme_enabled` | `null` | URL ACME directory; должен совпадать с SAN сертификата ACME-сервера. |
+| `traefik_acme_email` | string | yes, при `traefik_acme_enabled` | `null` | Контактный email ACME-аккаунта. |
+| `traefik_acme_challenge_entrypoint` | string | no | `"web"` | Точка входа для HTTP-01 challenge. |
+| `traefik_acme_storage_path` | string | no | `"/etc/traefik/acme/acme.json"` | Файл хранилища сертификатов; родительский каталог принадлежит пользователю traefik. |
+| `traefik_acme_root_ca` | string | yes, при `traefik_acme_enabled` | `null` | PEM корня ACME CA; пишется в `traefik_acme_root_ca_path` и экспортируется через `LEGO_CA_CERTIFICATES`. |
+| `traefik_acme_root_ca_path` | string | no | `"/etc/traefik/acme-root-ca.pem"` | Путь установленного корневого сертификата ACME. |
 | `traefik_service_name` | string | no | `"traefik"` | Имя systemd-сервиса. |
 | `traefik_service_state` | string | no | `"started"` | Устойчивое состояние (`started`/`stopped`). |
 | `traefik_service_enabled` | boolean | no | `true` | Автозапуск при загрузке. |
