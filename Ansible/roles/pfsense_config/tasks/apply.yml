@@ -117,7 +117,7 @@
           - "-r"
           - >-
             libxml_use_internal_errors(true);
-            function normxml($f){$x=simplexml_load_file($f,'SimpleXMLElement',LIBXML_NOBLANKS|LIBXML_NOCDATA);if($x===false)return false;unset($x->lastchange,$x->revision);foreach($x->xpath('//tracker|//created|//updated') as $e){unset($e[0]);}return preg_replace('#<\?xml[^>]*>#','',$x->asXML());}
+            function normxml($f){$x=simplexml_load_file($f,'SimpleXMLElement',LIBXML_NOBLANKS|LIBXML_NOCDATA);if($x===false)return false;unset($x->lastchange,$x->revision);foreach($x->xpath('//tracker|//created|//updated') as $e){unset($e[0]);}$s=preg_replace('#<\?xml[^>]*>#','',$x->asXML());while($s!==$d=html_entity_decode($s,ENT_QUOTES|ENT_XML1,'UTF-8'))$s=$d;return $s;}
             $a=normxml($argv[1]);$b=normxml($argv[2]);
             if($a===false||$b===false){fwrite(STDERR,'config XML parse failed'.PHP_EOL);exit(2);}
             if($a!==$b){$n=min(strlen($a),strlen($b));for($i=0;$i<$n;$i++){if($a[$i]!==$b[$i]){file_put_contents('/root/pfsense_config_diff.txt','diverge at '.$i."\nrunning  : ".substr($a,max(0,$i-60),140)."\ncandidate: ".substr($b,max(0,$i-60),140).PHP_EOL);break;}}exit(1);}
