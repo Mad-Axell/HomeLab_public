@@ -120,7 +120,7 @@
             function normxml($f){$x=simplexml_load_file($f,'SimpleXMLElement',LIBXML_NOBLANKS);if($x===false)return false;unset($x->lastchange,$x->revision);return $x->asXML();}
             $a=normxml($argv[1]);$b=normxml($argv[2]);
             if($a===false||$b===false){fwrite(STDERR,'config XML parse failed'.PHP_EOL);exit(2);}
-            if($a!==$b){$n=min(strlen($a),strlen($b));for($i=0;$i<$n;$i++){if($a[$i]!==$b[$i]){file_put_contents('/tmp/pfsense_config_diff.txt','diverge at '.$i."\nrunning  : ".substr($a,max(0,$i-60),140)."\ncandidate: ".substr($b,max(0,$i-60),140).PHP_EOL);break;}}exit(1);}
+            if($a!==$b){$n=min(strlen($a),strlen($b));for($i=0;$i<$n;$i++){if($a[$i]!==$b[$i]){file_put_contents('/root/pfsense_config_diff.txt','diverge at '.$i."\nrunning  : ".substr($a,max(0,$i-60),140)."\ncandidate: ".substr($b,max(0,$i-60),140).PHP_EOL);break;}}exit(1);}
             exit(0);
           - "{{ pfsense_config_destination_path }}"
           - "{{ pfsense_config_upgraded_path }}"
