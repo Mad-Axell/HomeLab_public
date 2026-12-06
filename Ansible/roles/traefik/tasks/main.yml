@@ -276,9 +276,10 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  loop: "{{ traefik_dynamic_config_files | rejectattr('sensitive') | list }}"
+  loop: "{{ traefik_dynamic_config_files }}"
   loop_control:
     label: "{{ item.name }}"
+  when: not (item.sensitive | default(false) | bool)
   register: traefik_dynamic_files_result
 
 # Write the sensitive dynamic configurations without exposing their contents.
@@ -290,9 +291,10 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  loop: "{{ traefik_dynamic_config_files | selectattr('sensitive') | list }}"
+  loop: "{{ traefik_dynamic_config_files }}"
   loop_control:
     label: "{{ item.name }}"
+  when: item.sensitive | default(false) | bool
   no_log: true
   diff: false
   register: traefik_dynamic_sensitive_result
