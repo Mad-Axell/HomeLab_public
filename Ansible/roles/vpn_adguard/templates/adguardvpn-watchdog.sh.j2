@@ -26,9 +26,12 @@ fails=$(cat "$FAIL_FILE" 2>/dev/null || echo 0)
 log() { echo "adguardvpn-watchdog: $*"; }
 
 # Do nothing while the operator keeps the tunnel stopped: a deliberate stop is
-# not a failure and must not be undone by the watchdog.
-if ! systemctl is-active --quiet "$SERVICE"; then
-    log "tunnel service is not active; nothing to check"
+# not a failure and must not be undone by the watchdog. A *failed* unit is the
+# opposite case - it means the tunnel died, so fall through to the health
+# checks below and let the restart budget recover it.
+state=$(systemctl is-active "$SERVICE" 2>/dev/null || true)
+if [ "$state" != "active" ] && [ "$state" != "failed" ]; then
+    log "tunnel service is $state; nothing to check"
     echo 0 > "$FAIL_FILE"
     exit 0
 fi
