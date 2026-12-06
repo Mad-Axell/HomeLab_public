@@ -10,6 +10,7 @@ email_domains = {{ oauth2_proxy_email_domains | to_json }}
 scope = "{{ oauth2_proxy_scope }}"
 code_challenge_method = "S256"
 oidc_groups_claim = "{{ oauth2_proxy_groups_claim }}"
+skip_provider_button = {{ "true" if oauth2_proxy_skip_provider_button | bool else "false" }}
 {% if oauth2_proxy_allowed_groups | length > 0 -%}
 allowed_groups = {{ oauth2_proxy_allowed_groups | to_json }}
 {% endif -%}

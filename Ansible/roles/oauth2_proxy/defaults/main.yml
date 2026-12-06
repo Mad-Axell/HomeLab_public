@@ -131,6 +131,12 @@ oauth2_proxy_allowed_groups: []
 # Строка. Запрашиваемый при входе OIDC scope.
 oauth2_proxy_scope: "openid profile email"
 
+# Boolean. Skip the intermediate "sign in" button page and redirect the
+# browser straight to the OIDC provider; there is exactly one provider.
+# Логическое значение. Пропускать промежуточную страницу кнопки входа и
+# сразу редиректить браузер на OIDC-провайдера; провайдер ровно один.
+oauth2_proxy_skip_provider_button: true
+
 # Upstreams
 # Апстримы
 
