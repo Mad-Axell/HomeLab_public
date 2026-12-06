@@ -38,12 +38,8 @@ step_ca_password_file_mode: "0600"
 
 # Release asset URL templates for step-ca and step-cli .deb packages.
 # Шаблоны URL .deb-пакетов step-ca и step-cli из GitHub releases.
-step_ca_deb_url: >-
-  https://github.com/smallstep/certificates/releases/download/
-  v{{ step_ca_version }}/step-ca_{{ step_ca_version }}-1_amd64.deb
-step_ca_step_cli_deb_url: >-
-  https://github.com/smallstep/cli/releases/download/
-  v{{ step_ca_step_cli_version }}/step-cli_{{ step_ca_step_cli_version }}-1_amd64.deb
+step_ca_deb_url: "https://github.com/smallstep/certificates/releases/download/v{{ step_ca_version }}/step-ca_{{ step_ca_version }}-1_amd64.deb"
+step_ca_step_cli_deb_url: "https://github.com/smallstep/cli/releases/download/v{{ step_ca_step_cli_version }}/step-cli_{{ step_ca_step_cli_version }}-1_amd64.deb"
 
 # Emit short English debug messages after user-visible changes.
 # Выдавать короткие английские debug-сообщения после видимых изменений.
