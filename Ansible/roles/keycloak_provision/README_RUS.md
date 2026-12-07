@@ -13,6 +13,10 @@
 - Поддерживает объявленные группы верхнего уровня (группы не удаляет).
 - Сводит пользователей: существование, `enabled`, членство в группах,
   `required_actions` и, когда задан `password_var`, парольный креденшел.
+
+  `CONFIGURE_TOTP` в `required_actions` автоматически снимается,
+  когда у пользователя уже есть OTP-креденшел, чтобы
+  повторные прогоны не требовали повторной регистрации.
 - Сводит confidential OIDC-клиентов: redirect URI, web origins,
   post-logout redirect URI, секрет клиента и protocol mappers. Клиенты
   создаются с `standard_flow_enabled`, без implicit/direct grants и с

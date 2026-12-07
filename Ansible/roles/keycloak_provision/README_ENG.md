@@ -14,6 +14,9 @@ controller-side work: it targets whatever host runs the play, usually
 - Reconciles users: existence, `enabled`, group membership,
   `required_actions` and, when `password_var` is set, the password
   credential.
+
+  `CONFIGURE_TOTP` in `required_actions` is automatically dropped once the
+  user owns an OTP credential, so repeat runs never force a re-enrollment.
 - Reconciles confidential OIDC clients: redirect URIs, web origins,
   post-logout redirect URIs, the client secret and protocol mappers. Clients
   are created with `standard_flow_enabled`, no implicit/direct grants and

@@ -85,6 +85,69 @@
   no_log: true
   when: keycloak_provision_groups | length > 0
 
+# Request one admin token for the read-only user-state lookups below; the
+# keycloak_* modules manage their own tokens internally.
+# Запрос единого admin-токена для read-only проверок ниже; модули keycloak_*
+# управляют своими токенами самостоятельно.
+- name: Request an admin token for user-state checks
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/realms/{{ keycloak_provision_auth_realm
+      }}/protocol/openid-connect/token
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: "{{ keycloak_provision_auth_client_id }}"
+      grant_type: password
+      username: "{{ keycloak_provision_auth_user }}"
+      password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    status_code: 200
+    return_content: true
+  register: keycloak_provision_token_result
+  no_log: true
+  changed_when: false
+  when: keycloak_provision_users | length > 0
+
+# Fetch the records of declared users that already exist in the realm; the
+# user representation carries the "totp" flag used below.
+# Получение записей объявленных пользователей, уже существующих в realm;
+# представление пользователя содержит флаг "totp", используемый ниже.
+- name: Fetch existing declared users
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm
+      }}/users?username={{ item.username | urlencode }}&exact=true
+    method: GET
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    status_code: 200
+    return_content: true
+  register: keycloak_provision_existing_users
+  loop: "{{ keycloak_provision_users }}"
+  no_log: true
+  changed_when: false
+  when: keycloak_provision_users | length > 0
+
+# Collect the usernames that already own an OTP credential; for them the
+# bootstrap CONFIGURE_TOTP required action is fulfilled and must not be
+# re-applied on later runs.
+# Сбор имён пользователей с уже настроенным OTP-креденшелом; для них
+# bootstrap-действие CONFIGURE_TOTP выполнено и не должно применяться заново.
+- name: Collect usernames with an enrolled OTP credential
+  ansible.builtin.set_fact:
+    keycloak_provision_otp_users: >-
+      {{ keycloak_provision_existing_users.results | default([])
+         | selectattr('json', 'defined')
+         | map(attribute='json')
+         | select
+         | map('first')
+         | selectattr('totp', 'true')
+         | map(attribute='username')
+         | list }}
+  when: keycloak_provision_users | length > 0
+
 # Reconcile the declared realm users: existence, enabled flag, group
 # membership, required actions and, when password_var is given, the password
 # credential.
@@ -109,7 +172,13 @@
     groups: >-
       {{ item.groups | map('combine', {'state': 'present'}) | list
          if item.groups is defined else omit }}
-    required_actions: "{{ item.required_actions | default(omit) }}"
+    required_actions: >-
+      {{ omit if item.required_actions is not defined
+         else item.required_actions
+              | difference(['CONFIGURE_TOTP']
+                           if item.username in
+                              (keycloak_provision_otp_users | default([]))
+                           else []) }}
     credentials: >-
       {{ [{'type': 'password',
            'value': lookup('vars', item.password_var),

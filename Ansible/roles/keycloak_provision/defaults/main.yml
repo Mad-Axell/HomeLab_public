@@ -92,6 +92,9 @@ keycloak_provision_groups: []
 # "email_verified", "required_actions" и "password_var" (имя переменной из
 # secrets.yml с паролем; при установке роль делает его единственным
 # парольным креденшелом).
+# CONFIGURE_TOTP в "required_actions" автоматически снимается
+# после настройки OTP-креденшела у пользователя, чтобы
+# повторные прогоны не требовали повторной регистрации.
 keycloak_provision_users: []
 
 # OIDC clients
