@@ -116,7 +116,17 @@ domain/root_url, встроенный администратор, подключ
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | ID плагинов для `grafana-cli plugins install`. |
 | `grafana_service_name` | string | no | `"grafana-server"` | Имя systemd-юнита. |
 | `grafana_service_state` | string | no | `"started"` | Устойчивое состояние сервиса (`started`/`stopped`). |
-| `grafana_service_enabled` | boolean | no | `true` | Включать сервис при загрузке. |
+| `grafana_service_enabled` | boolean | no | `true` | Включать сервис при загрузке. || `grafana_oauth_enabled` | boolean | no | `false` | Рендерить секцию `[auth.generic_oauth]` (SSO); при `false` остаётся только встроенная форма входа. |
+| `grafana_oauth_name` | string | no | `"SSO"` | Имя провайдера на кнопке страницы входа. |
+| `grafana_oauth_client_id` | string или null | при включённом SSO | `null` | OAuth client id; проверяется `assert` при `grafana_oauth_enabled`. |
+| `grafana_oauth_client_secret_var` | string или null | при включённом SSO | `null` | Имя переменной с секретом клиента в `VARS/secrets.yml`; обязательно при `grafana_oauth_enabled`. |
+| `grafana_oauth_auth_url` | string или null | при включённом SSO | `null` | URL endpoint авторизации провайдера. |
+| `grafana_oauth_token_url` | string или null | при включённом SSO | `null` | URL endpoint токенов (серверные вызовы Grafana). |
+| `grafana_oauth_api_url` | string или null | при включённом SSO | `null` | URL endpoint userinfo (серверные вызовы Grafana). |
+| `grafana_oauth_scopes` | string | no | `"openid profile email groups"` | Запрашиваемые OAuth-скоупы. |
+| `grafana_oauth_role_attribute_path` | string или null | no | `null` | JMESPath-выражение маппинга ролей (`role_attribute_path`); при `null` всем назначается роль по умолчанию. |
+| `grafana_oauth_signout_redirect_url` | string или null | no | `null` | Полный URL логаута провайдера для браузера при выходе; при `null` только локальный выход. |
+| `grafana_oauth_allow_sign_up` | boolean | no | `true` | Создавать учётки Grafana для новых пользователей при первом OAuth-входе. |
 
 ## Секреты
 
@@ -130,6 +140,7 @@ domain/root_url, встроенный администратор, подключ
 | --- | --- | --- | --- |
 | секрет из `grafana_admin_password_var` | string | yes | Пароль встроенного администратора, например ключ `grafana_admin_password`. Проверяется ранним `assert`; роль падает до внесения изменений, если переменная не существует. |
 | секрет из `grafana_database_password_var` | string | при postgres | Пароль подключения к PostgreSQL, например ключ `grafana_db_password`. Обязателен при `grafana_database_type: "postgres"`. |
+| секрет из `grafana_oauth_client_secret_var` | string | при включённом SSO | Секрет OAuth-клиента, например ключ `vault_keycloak_grafana_secret`. Обязателен при `grafana_oauth_enabled: true`. |
 | секрет из `grafana_database_admin_password_var` | string | при postgres и manage | Пароль привилегированной учётной записи `grafana_database_admin_user` на сервере PostgreSQL, например общий ключ `db_admin_password`. Обязателен при `grafana_database_type: "postgres"` и `grafana_database_manage: true`; используется только для создания базы и роли. |
 
 Таска, пишущая `grafana.ini`, использует `no_log: true` и `diff: false`:

@@ -33,6 +33,25 @@
         grafana_database_type != "postgres"
         or not (grafana_database_manage | bool)
         or grafana_database_admin_password_var is not none
+      - >-
+        not (grafana_oauth_enabled | bool)
+        or (grafana_oauth_client_id is string
+            and (grafana_oauth_client_id | trim | length) > 0)
+      - >-
+        not (grafana_oauth_enabled | bool)
+        or grafana_oauth_client_secret_var is not none
+      - >-
+        not (grafana_oauth_enabled | bool)
+        or (grafana_oauth_auth_url is string
+            and (grafana_oauth_auth_url | trim | length) > 0)
+      - >-
+        not (grafana_oauth_enabled | bool)
+        or (grafana_oauth_token_url is string
+            and (grafana_oauth_token_url | trim | length) > 0)
+      - >-
+        not (grafana_oauth_enabled | bool)
+        or (grafana_oauth_api_url is string
+            and (grafana_oauth_api_url | trim | length) > 0)
     fail_msg: >-
       grafana requires a Debian-family host, a grafana_admin_password_var secret
       variable name and well-formed grafana_datasources entries (name, type, url).
@@ -55,7 +74,8 @@
        + ([grafana_database_password_var] if grafana_database_type == "postgres" else [])
        + ([grafana_database_admin_password_var]
           if (grafana_database_type == "postgres" and (grafana_database_manage | bool))
-          else []) }}
+          else [])
+       + ([grafana_oauth_client_secret_var] if (grafana_oauth_enabled | bool) else []) }}
   loop_control:
     label: "redacted"
   no_log: true

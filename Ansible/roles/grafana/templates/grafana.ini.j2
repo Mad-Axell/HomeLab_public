@@ -30,3 +30,27 @@ name = {{ grafana_database_name }}
 user = {{ grafana_database_user }}
 password = {{ lookup("ansible.builtin.vars", grafana_database_password_var) }}
 {% endif %}
+{% if grafana_oauth_enabled %}
+
+[auth.generic_oauth]
+enabled = true
+name = {{ grafana_oauth_name }}
+client_id = {{ grafana_oauth_client_id }}
+# The secret value is resolved from the variable named by
+# grafana_oauth_client_secret_var; only the variable name lives in host_vars.
+# Значение секрета разрешается из переменной, чьё имя задано в
+# grafana_oauth_client_secret_var; в host_vars хранится только имя.
+client_secret = {{ lookup("ansible.builtin.vars", grafana_oauth_client_secret_var) }}
+scopes = {{ grafana_oauth_scopes }}
+auth_url = {{ grafana_oauth_auth_url }}
+token_url = {{ grafana_oauth_token_url }}
+api_url = {{ grafana_oauth_api_url }}
+login_attribute_path = preferred_username
+allow_sign_up = {{ grafana_oauth_allow_sign_up | lower }}
+{% if grafana_oauth_role_attribute_path is not none %}
+role_attribute_path = {{ grafana_oauth_role_attribute_path }}
+{% endif %}
+{% if grafana_oauth_signout_redirect_url is not none %}
+signout_redirect_url = {{ grafana_oauth_signout_redirect_url }}
+{% endif %}
+{% endif %}

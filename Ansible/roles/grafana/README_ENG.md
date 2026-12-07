@@ -119,7 +119,17 @@ of this role.
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | Plugin IDs for `grafana-cli plugins install`. |
 | `grafana_service_name` | string | no | `"grafana-server"` | systemd unit name. |
 | `grafana_service_state` | string | no | `"started"` | Stable service state (`started`/`stopped`). |
-| `grafana_service_enabled` | boolean | no | `true` | Enable the service at boot. |
+| `grafana_service_enabled` | boolean | no | `true` | Enable the service at boot. || `grafana_oauth_enabled` | boolean | no | `false` | Render the `[auth.generic_oauth]` section (SSO); when `false` only the built-in login form remains. |
+| `grafana_oauth_name` | string | no | `"SSO"` | Provider name shown on the login page button. |
+| `grafana_oauth_client_id` | string or null | when SSO enabled | `null` | OAuth client id; checked by `assert` when `grafana_oauth_enabled`. |
+| `grafana_oauth_client_secret_var` | string or null | when SSO enabled | `null` | Name of the `VARS/secrets.yml` variable holding the client secret; required when `grafana_oauth_enabled`. |
+| `grafana_oauth_auth_url` | string or null | when SSO enabled | `null` | Provider authorization endpoint URL. |
+| `grafana_oauth_token_url` | string or null | when SSO enabled | `null` | Token endpoint URL (server-side Grafana calls). |
+| `grafana_oauth_api_url` | string or null | when SSO enabled | `null` | Userinfo endpoint URL (server-side Grafana calls). |
+| `grafana_oauth_scopes` | string | no | `"openid profile email groups"` | Requested OAuth scopes. |
+| `grafana_oauth_role_attribute_path` | string or null | no | `null` | JMESPath role-mapping expression (`role_attribute_path`); `null` leaves the default role for everyone. |
+| `grafana_oauth_signout_redirect_url` | string or null | no | `null` | Full provider logout URL the browser is sent to on sign-out; `null` keeps local sign-out only. |
+| `grafana_oauth_allow_sign_up` | boolean | no | `true` | Create Grafana accounts for unknown users on first OAuth login. |
 
 ## Secrets
 
@@ -133,6 +143,7 @@ secrets.yml and never lands in host_vars. The playbook loads
 | --- | --- | --- | --- |
 | secret named by `grafana_admin_password_var` | string | yes | Password of the built-in administrator, e.g. the `grafana_admin_password` key. Checked by the early `assert`; the role fails before making changes if the variable does not exist. |
 | secret named by `grafana_database_password_var` | string | in postgres mode | PostgreSQL connection password, e.g. the `grafana_db_password` key. Required when `grafana_database_type` is `"postgres"`. |
+| secret named by `grafana_oauth_client_secret_var` | string | when SSO enabled | OAuth client secret, e.g. the `vault_keycloak_grafana_secret` key. Required when `grafana_oauth_enabled: true`. |
 | secret named by `grafana_database_admin_password_var` | string | in postgres+manage mode | Password of the privileged `grafana_database_admin_user` account on the PostgreSQL server, e.g. the shared `db_admin_password` key. Required when `grafana_database_type` is `"postgres"` and `grafana_database_manage` is `true`; used only to create the database and the role. |
 
 The task that renders `grafana.ini` uses `no_log: true` and `diff: false`:

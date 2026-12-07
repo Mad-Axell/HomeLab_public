@@ -220,3 +220,59 @@ grafana_service_state: "started"
 # Boolean. Enable the service at boot.
 # Логическое значение. Включает сервис при загрузке.
 grafana_service_enabled: true
+
+# OIDC SSO (auth.generic_oauth)
+# OIDC SSO (секция auth.generic_oauth)
+
+# Boolean. Render the [auth.generic_oauth] section; false keeps SSO off and
+# leaves only the built-in login form.
+# Логическое значение. Включает секцию [auth.generic_oauth]; при false SSO
+# выключено и остаётся только встроенная форма входа.
+grafana_oauth_enabled: false
+
+# String. Provider name shown on the login page button.
+# Строка. Имя провайдера на кнопке страницы входа.
+grafana_oauth_name: "SSO"
+
+# String or null. OAuth client id; required when grafana_oauth_enabled.
+# Строка или null. ID OAuth-клиента; обязателен при grafana_oauth_enabled.
+grafana_oauth_client_id: null
+
+# String or null. Name of the secrets.yml variable holding the client
+# secret; required when grafana_oauth_enabled.
+# Строка или null. Имя переменной secrets.yml с секретом клиента;
+# обязательно при grafana_oauth_enabled.
+grafana_oauth_client_secret_var: null
+
+# String or null. Authorization endpoint URL; required when enabled.
+# Строка или null. URL endpoint авторизации; обязателен при включённом SSO.
+grafana_oauth_auth_url: null
+
+# String or null. Token endpoint URL; required when enabled.
+# Строка или null. URL endpoint токенов; обязателен при включённом SSO.
+grafana_oauth_token_url: null
+
+# String or null. Userinfo endpoint URL; required when enabled.
+# Строка или null. URL endpoint userinfo; обязателен при включённом SSO.
+grafana_oauth_api_url: null
+
+# String. OAuth scopes requested by Grafana.
+# Строка. OAuth-скоупы, запрашиваемые Grafana.
+grafana_oauth_scopes: "openid profile email groups"
+
+# String or null. JMESPath expression for Grafana role mapping
+# (role_attribute_path); null leaves the default role for everyone.
+# Строка или null. JMESPath-выражение маппинга ролей Grafana
+# (role_attribute_path); при null всем назначается роль по умолчанию.
+grafana_oauth_role_attribute_path: null
+
+# String or null. Full URL the browser is sent to on sign-out (provider
+# logout endpoint); null keeps local sign-out only.
+# Строка или null. Полный URL, куда браузер уходит при выходе (endpoint
+# логаута провайдера); при null выполняется только локальный выход.
+grafana_oauth_signout_redirect_url: null
+
+# Boolean. Create Grafana accounts for unknown users on first OAuth login.
+# Логическое значение. Создавать учётки Grafana для новых пользователей при
+# первом OAuth-входе.
+grafana_oauth_allow_sign_up: true
