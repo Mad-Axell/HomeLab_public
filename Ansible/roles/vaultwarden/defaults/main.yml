@@ -42,6 +42,18 @@ vaultwarden_port: 8222
 # значение не попадало в host_vars; записывается только в compose.yml.
 vaultwarden_admin_token_var: null
 
+# String or null. Name of the variable holding the OIDC SSO client secret,
+# taken from VARS/secrets.yml; when set, SSO_CLIENT_SECRET is written into
+# the container environment. The secret is referenced by name so its value
+# stays out of host_vars (an inline Jinja reference there is resolved in the
+# wrong variable scope and breaks hostvars introspection of other plays).
+# Строка или null. Имя переменной с секретом OIDC SSO-клиента из
+# VARS/secrets.yml; при установке SSO_CLIENT_SECRET записывается в окружение
+# контейнера. Секрет указывается по имени, чтобы его значение не попадало в
+# host_vars (встроенная Jinja-ссылка там разрешается в чужой области
+# переменных и ломает интроспекцию hostvars в других play).
+vaultwarden_sso_client_secret_var: null
+
 # String or null. Public URL of this instance (for example
 # https://vaultwarden.dragons-nest.home.arpa); null leaves DOMAIN unset.
 # Vaultwarden needs a correct DOMAIN for WebAuthn/passkey login and for

@@ -63,6 +63,7 @@ Docker Compose v2 на целевом хосте с уже установлен�
 | `vaultwarden_container_name` | string | no | `"vaultwarden"` | Имя контейнера Vaultwarden. |
 | `vaultwarden_port` | integer | no | `8222` | Порт хоста, публикующий веб-интерфейс (внутри контейнера порт 80). |
 | `vaultwarden_admin_token_var` | string | yes | `null` | Имя переменной из `VARS/secrets.yml` с токеном админ-панели. |
+| `vaultwarden_sso_client_secret_var` | string | no | `null` | Имя переменной из `VARS/secrets.yml` с секретом OIDC SSO-клиента; при установке в окружение пишется `SSO_CLIENT_SECRET`. |
 | `vaultwarden_domain` | string | no | `null` | Публичный URL инстанса; при null переменная `DOMAIN` не задаётся. |
 | `vaultwarden_signups_allowed` | boolean | no | `false` | Разрешить открытую саморегистрацию пользователей. |
 | `vaultwarden_extra_env` | dict | no | `{}` | Дополнительные переменные окружения контейнера (например `SMTP_*` или `SSO_*`). |
@@ -73,6 +74,7 @@ Docker Compose v2 на целевом хосте с уже установлен�
 | Variable | Required | Description |
 | --- | --- | --- |
 | Переменная, названная в `vaultwarden_admin_token_var` (например `vault_vaultwarden_admin_token`) | yes | Токен админ-панели `/admin`. Значение читается из `VARS/secrets.yml` во время прогона и попадает только в `compose.yml`; задача рендера использует `no_log: true` и `diff: false`. |
+| Переменная, названная в `vaultwarden_sso_client_secret_var` (например `vault_keycloak_vaultwarden_secret`) | only when SSO is configured | Секрет confidential OIDC-клиента для нативного SSO; записывается в `SSO_CLIENT_SECRET` по имени переменной, значение не хранится в host_vars. |
 
 ## Использование
 

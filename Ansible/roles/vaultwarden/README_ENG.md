@@ -62,6 +62,7 @@ it has fewer moving parts for the same functionality.
 | `vaultwarden_container_name` | string | no | `"vaultwarden"` | Vaultwarden container name. |
 | `vaultwarden_port` | integer | no | `8222` | Host port publishing the web interface (container listens on port 80). |
 | `vaultwarden_admin_token_var` | string | yes | `null` | Name of the `VARS/secrets.yml` variable holding the admin panel token. |
+| `vaultwarden_sso_client_secret_var` | string | no | `null` | Name of the `VARS/secrets.yml` variable holding the OIDC SSO client secret; when set, `SSO_CLIENT_SECRET` is written into the environment. |
 | `vaultwarden_domain` | string | no | `null` | Public URL of this instance; null leaves `DOMAIN` unset. |
 | `vaultwarden_signups_allowed` | boolean | no | `false` | Allow open user self-registration. |
 | `vaultwarden_extra_env` | dict | no | `{}` | Additional container environment variables (for example `SMTP_*` or `SSO_*`). |
@@ -72,6 +73,7 @@ it has fewer moving parts for the same functionality.
 | Variable | Required | Description |
 | --- | --- | --- |
 | The variable named by `vaultwarden_admin_token_var` (for example `vault_vaultwarden_admin_token`) | yes | Admin panel `/admin` token. The value is read from `VARS/secrets.yml` at run time and lands only in `compose.yml`; the render task uses `no_log: true` and `diff: false`. |
+| The variable named by `vaultwarden_sso_client_secret_var` (for example `vault_keycloak_vaultwarden_secret`) | only when SSO is configured | Confidential OIDC client secret for native SSO; written to `SSO_CLIENT_SECRET` by variable name so the value never lives in host_vars. |
 
 ## Usage
 

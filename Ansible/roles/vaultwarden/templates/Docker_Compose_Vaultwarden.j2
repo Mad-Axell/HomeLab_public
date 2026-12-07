@@ -12,6 +12,9 @@ services:
 {% for env_name, env_value in vaultwarden_extra_env.items() %}
       {{ env_name }}: {{ env_value | string | to_json }}
 {% endfor %}
+{% if vaultwarden_sso_client_secret_var is not none %}
+      SSO_CLIENT_SECRET: {{ lookup('ansible.builtin.vars', vaultwarden_sso_client_secret_var) | to_json }}
+{% endif %}
     volumes:
       - {{ vaultwarden_data_dir }}:/data
       - /etc/localtime:/etc/localtime:ro

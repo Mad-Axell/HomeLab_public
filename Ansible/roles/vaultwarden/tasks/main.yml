@@ -18,17 +18,23 @@
       vaultwarden_admin_token_var naming a variable in VARS/secrets.yml.
     quiet: true
 
-# Verify the secret named by vaultwarden_admin_token_var actually exists;
-# the check reads the variable name, never its value.
-# Проверка, что секрет, названный в vaultwarden_admin_token_var, реально
-# существует; проверяется имя переменной, а не её значение.
+# Verify the secrets named by vaultwarden_admin_token_var and the optional
+# vaultwarden_sso_client_secret_var actually exist; the check reads variable
+# names, never their values.
+# Проверка, что секреты, названные в vaultwarden_admin_token_var и
+# необязательном vaultwarden_sso_client_secret_var, реально существуют;
+# проверяются имена переменных, а не их значения.
 - name: Validate the Vaultwarden admin token secret
   ansible.builtin.assert:
     that:
       - >-
         lookup('ansible.builtin.vars', vaultwarden_admin_token_var,
         default=none) is not none
-    fail_msg: "vaultwarden_admin_token_var must name a variable defined in VARS/secrets.yml."
+      - >-
+        vaultwarden_sso_client_secret_var is none or
+        lookup('ansible.builtin.vars', vaultwarden_sso_client_secret_var,
+        default=none) is not none
+    fail_msg: "vaultwarden_admin_token_var and an optional vaultwarden_sso_client_secret_var must name variables defined in VARS/secrets.yml."
   no_log: true
 
 # Create the Compose project directory and the persistent data directory.
