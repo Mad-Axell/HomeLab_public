@@ -20,8 +20,9 @@ Docker Compose v2 на целевом хосте с уже установлен�
   `vaultwarden_data_dir` (база SQLite, вложения, sends, кэш иконок).
 - Генерирует `compose.yml` из шаблона: образ, имя контейнера, публикация порта,
   bind-монтирование данных, `ADMIN_TOKEN` из именованного секрета,
-  `SIGNUPS_ALLOWED`, опциональный `DOMAIN` и произвольные
-  `vaultwarden_extra_env`. Файл содержит токен, поэтому задача работает с
+  `SIGNUPS_ALLOWED`, опциональный `DOMAIN`, произвольные
+  `vaultwarden_extra_env` и `vaultwarden_extra_volumes`. Файл содержит
+  токен, поэтому задача работает с
   `no_log: true` и `diff: false`.
 - Приводит проект к состоянию `vaultwarden_state` через
   `community.docker.docker_compose_v2`. При изменении `compose.yml` модуль
@@ -64,7 +65,8 @@ Docker Compose v2 на целевом хосте с уже установлен�
 | `vaultwarden_admin_token_var` | string | yes | `null` | Имя переменной из `VARS/secrets.yml` с токеном админ-панели. |
 | `vaultwarden_domain` | string | no | `null` | Публичный URL инстанса; при null переменная `DOMAIN` не задаётся. |
 | `vaultwarden_signups_allowed` | boolean | no | `false` | Разрешить открытую саморегистрацию пользователей. |
-| `vaultwarden_extra_env` | dict | no | `{}` | Дополнительные переменные окружения контейнера (например `SMTP_*`). |
+| `vaultwarden_extra_env` | dict | no | `{}` | Дополнительные переменные окружения контейнера (например `SMTP_*` или `SSO_*`). |
+| `vaultwarden_extra_volumes` | list | no | `[]` | Дополнительные bind-монтирования в `volumes` сервиса (например файл хостового CA для доверия серверных OIDC-вызовов внутреннему сертификату). |
 
 ## Секреты (VARS/secrets.yml)
 
@@ -120,9 +122,13 @@ daemon, поэтому итог check-прогона для задачи раз�
 - `vaultwarden_domain` нужен для корректной работы WebAuthn/passkey и ссылок
   приглашений; без него вход по passkey не работает.
 - `vaultwarden_extra_env` принимает любые переменные окружения, например
-  `SMTP_HOST`/`SMTP_FROM` для почты приглашений; секретные значения передавайте
-  через секреты приватного репозитория - содержимое `compose.yml` не
-  логируется.
+  `SMTP_HOST`/`SMTP_FROM` для почты приглашений или `SSO_*` для нативного
+  входа по OpenID Connect; секретные значения передавайте через секреты
+  приватного репозитория - содержимое `compose.yml` не логируется.
+- `vaultwarden_extra_volumes` добавляет bind-монтирования поверх постоянных
+  томов; типичный случай - файл внутреннего CA в `/etc/ssl/certs` контейнера
+  (плюс `SSL_CERT_FILE` через `vaultwarden_extra_env`), чтобы серверные
+  OIDC-вызовы SSO доверяли сертификату провайдера.
 - Повторный прогон идемпотентен: проект, уже находящийся в требуемом
   состоянии, не дает изменений.
 - Состояние `absent` останавливает и удаляет контейнеры проекта, но файлы

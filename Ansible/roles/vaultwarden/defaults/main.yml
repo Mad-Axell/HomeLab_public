@@ -65,3 +65,11 @@ vaultwarden_signups_allowed: false
 # сервиса compose без изменений (например SMTP_* для почты приглашений).
 # Нестроковые значения приводятся к строкам.
 vaultwarden_extra_env: {}
+
+# List. Additional bind mounts appended verbatim to the compose service
+# volumes (for example a host CA bundle file needed so server-side OIDC
+# calls can trust an internal certificate authority).
+# Список. Дополнительные bind-монтирования, добавляемые в volumes сервиса
+# compose без изменений (например файл хостового CA-бандла, чтобы серверные
+# OIDC-вызовы доверяли внутреннему удостоверяющему центру).
+vaultwarden_extra_volumes: []

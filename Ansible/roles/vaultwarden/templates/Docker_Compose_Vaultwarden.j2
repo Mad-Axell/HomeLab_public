@@ -15,5 +15,8 @@ services:
     volumes:
       - {{ vaultwarden_data_dir }}:/data
       - /etc/localtime:/etc/localtime:ro
+{% for extra_volume in vaultwarden_extra_volumes %}
+      - {{ extra_volume | string | to_json }}
+{% endfor %}
     ports:
       - "{{ vaultwarden_port }}:80"

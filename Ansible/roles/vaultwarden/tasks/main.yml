@@ -12,6 +12,7 @@
       - vaultwarden_state in ["present", "absent"]
       - vaultwarden_admin_token_var is not none
       - vaultwarden_extra_env is mapping
+      - vaultwarden_extra_volumes is iterable
     fail_msg: >-
       vaultwarden requires a Debian-family host and
       vaultwarden_admin_token_var naming a variable in VARS/secrets.yml.

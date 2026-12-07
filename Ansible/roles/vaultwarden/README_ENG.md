@@ -20,8 +20,9 @@ it has fewer moving parts for the same functionality.
   `vaultwarden_data_dir` (SQLite database, attachments, sends, icon cache).
 - Renders `compose.yml` from a template: image, container name, port
   publishing, a data bind mount, `ADMIN_TOKEN` from the named secret,
-  `SIGNUPS_ALLOWED`, an optional `DOMAIN` and arbitrary
-  `vaultwarden_extra_env`. The file carries the token, so the task uses
+  `SIGNUPS_ALLOWED`, an optional `DOMAIN`, arbitrary
+  `vaultwarden_extra_env` and `vaultwarden_extra_volumes`. The file carries
+  the token, so the task uses
   `no_log: true` and `diff: false`.
 - Brings the project to `vaultwarden_state` through
   `community.docker.docker_compose_v2`. When `compose.yml` changes, the module
@@ -63,7 +64,8 @@ it has fewer moving parts for the same functionality.
 | `vaultwarden_admin_token_var` | string | yes | `null` | Name of the `VARS/secrets.yml` variable holding the admin panel token. |
 | `vaultwarden_domain` | string | no | `null` | Public URL of this instance; null leaves `DOMAIN` unset. |
 | `vaultwarden_signups_allowed` | boolean | no | `false` | Allow open user self-registration. |
-| `vaultwarden_extra_env` | dict | no | `{}` | Additional container environment variables (for example `SMTP_*`). |
+| `vaultwarden_extra_env` | dict | no | `{}` | Additional container environment variables (for example `SMTP_*` or `SSO_*`). |
+| `vaultwarden_extra_volumes` | list | no | `[]` | Additional bind mounts appended to the service `volumes` (for example a host CA file so server-side OIDC calls trust an internal certificate). |
 
 ## Secrets (VARS/secrets.yml)
 
@@ -118,8 +120,13 @@ deployment task's check-mode result as an estimate.
 - `vaultwarden_domain` is required for WebAuthn/passkey login and invite
   links; without it passkey sign-in does not work.
 - `vaultwarden_extra_env` accepts any environment variables, for example
-  `SMTP_HOST`/`SMTP_FROM` for invitation mail; feed secret values through the
-  private repo secrets - the `compose.yml` content is never logged.
+  `SMTP_HOST`/`SMTP_FROM` for invitation mail or `SSO_*` for native OpenID
+  Connect sign-in; feed secret values through the private repo secrets - the
+  `compose.yml` content is never logged.
+- `vaultwarden_extra_volumes` adds bind mounts on top of the persistent
+  volumes; a typical case is an internal CA file under the container's
+  `/etc/ssl/certs` (plus `SSL_CERT_FILE` via `vaultwarden_extra_env`) so the
+  server-side OIDC calls of SSO trust the provider's certificate.
 - Reruns are idempotent: a project already in the desired state reports no
   changes.
 - The `absent` state stops and removes the project containers but keeps
