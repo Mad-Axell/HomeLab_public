@@ -10,13 +10,21 @@ frigate_debug_mode: false
 # Строка. Каталог проекта Docker Compose.
 frigate_project_directory: "/opt/frigate"
 
-# String. Directory for persistent Frigate media.
-# Строка. Каталог для постоянных медиа Frigate.
+# String. Existing mount point for Frigate media in the Docker host namespace.
+# Строка. Существующая точка монтирования медиа Frigate в пространстве имен хоста Docker.
 frigate_media_directory: "/mnt/frigate"
+
+# Mapping. Required filesystem type and exact source of the media mount.
+# Словарь. Обязательные тип файловой системы и точный источник точки монтирования медиа.
+frigate_media_mount: null
 
 # String. Frigate container image.
 # Строка. Образ контейнера Frigate.
 frigate_image: "ghcr.io/blakeblackshear/frigate:stable"
+
+# String. Native image entrypoint to execute after the recording mount probe.
+# Строка. Штатная точка входа образа после проверки доступа к хранилищу записей.
+frigate_image_entrypoint: "/init"
 
 # String. Frigate container name.
 # Строка. Имя контейнера Frigate.

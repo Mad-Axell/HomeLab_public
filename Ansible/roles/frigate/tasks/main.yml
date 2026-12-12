@@ -1,17 +1,33 @@
 ---
-# Validate the required Frigate configuration secret and public lists.
-# Проверка обязательного секрета конфигурации Frigate и публичных списков.
+# Validate the Frigate configuration and the expected recording mount.
+# Проверка конфигурации Frigate и ожидаемой точки монтирования записей.
 - name: Validate Frigate deployment configuration
   ansible.builtin.assert:
     that:
       - vault_frigate_config is defined
       - frigate_devices is sequence
       - frigate_ports is sequence
-    fail_msg: "frigate requires vault_frigate_config from VARS/secrets.yml and valid device and port lists."
+      - frigate_media_mount is mapping and frigate_media_mount.fstype is match("^[A-Za-z0-9_]+$")
+      - frigate_media_mount.source is match("^[A-Za-z0-9_/][A-Za-z0-9_./:-]*$")
+      - frigate_media_directory is match("^/[A-Za-z0-9_./-]+$")
+      - frigate_project_directory is match("^/[A-Za-z0-9_./-]+$")
+      - frigate_image_entrypoint is match("^/[A-Za-z0-9_./-]+$")
+    fail_msg: "frigate requires the recording mount identity and vault_frigate_config."
   no_log: true
 
-# Create the Compose project and persistent media directories.
-# Создание каталога Compose-проекта и каталога постоянных медиа.
+# Reject a missing or unexpected LXC mount before preparing the writer.
+# Отклонение отсутствующего или неверного mount в LXC до настройки процесса записи.
+- name: Verify the recording mount in the Frigate LXC
+  ansible.builtin.script:
+    cmd: >-
+      check_media.py {{ frigate_media_directory | quote }}
+      {{ frigate_media_mount.fstype | quote }} {{ frigate_media_mount.source | quote }}
+    executable: "/usr/bin/python3"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Create the Compose project and local application state directories.
+# Создание каталога Compose-проекта и локального состояния приложения.
 - name: Create Frigate directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -20,8 +36,19 @@
   loop:
     - "{{ frigate_project_directory }}"
     - "{{ frigate_project_directory }}/config"
-    - "{{ frigate_media_directory }}"
   register: frigate_directory_result
+
+# Install the same guard for the LXC startup service and the Docker entrypoint.
+# Установка одной проверки для службы запуска LXC и точки входа Docker.
+- name: Install the Frigate recording mount guard
+  ansible.builtin.copy:
+    src: "check_media.py"
+    dest: "{{ frigate_project_directory }}/check_media.py"
+    owner: root
+    group: root
+    mode: "0644"
+  register: frigate_guard_result
+  notify: Restart the guarded Frigate service
 
 # Deploy the Compose definition for the managed Frigate container.
 # Развертывание определения Compose для управляемого контейнера Frigate.
@@ -31,6 +58,7 @@
     dest: "{{ frigate_project_directory }}/compose.yml"
     mode: "0644"
   register: frigate_compose_result
+  notify: Restart the guarded Frigate service
 
 # Deploy the secret-bearing Frigate application configuration safely.
 # Безопасное развертывание конфигурации приложения Frigate, содержащей секреты.
@@ -42,28 +70,50 @@
   no_log: true
   diff: false
   register: frigate_configuration_result
+  notify: Restart the guarded Frigate service
 
-# Start or update Frigate through the Docker Compose v2 module.
-# Запуск или обновление Frigate через модуль Docker Compose v2.
-- name: Deploy Frigate container
-  community.docker.docker_compose_v2:
-    project_src: "{{ frigate_project_directory }}"
-    files:
-      - "compose.yml"
-    state: present
+# Install the guarded lifecycle unit used at boot and during deployment.
+# Установка службы с проверкой хранилища для загрузки и развёртывания.
+- name: Install the guarded Frigate service
+  ansible.builtin.template:
+    src: "frigate.service.j2"
+    dest: "/etc/systemd/system/frigate.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: frigate_service_result
+  notify:
+    - Reload systemd for the Frigate service
+    - Restart the guarded Frigate service
+
+# Apply changes before consumers inspect the Frigate API.
+# Применение изменений до обращения потребителей к API Frigate.
+- name: Apply the guarded Frigate configuration before API checks
+  ansible.builtin.meta: flush_handlers
+
+# Enable the guarded startup and keep Frigate managed by one service.
+# Включение защищённого запуска и управление Frigate одной службой.
+- name: Enable the guarded Frigate service
+  ansible.builtin.systemd_service:
+    name: "frigate.service"
+    enabled: true
+    state: started
   register: frigate_deployment_result
+  when: not ansible_check_mode
 
 # Report the deployment result without exposing the application configuration.
 # Вывод результата развертывания без раскрытия конфигурации приложения.
 - name: Display Frigate change summary
   ansible.builtin.debug:
-    msg: "Frigate deployment {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Frigate deployment."
   when:
     - frigate_debug_mode | bool
     - >-
-      (frigate_directory_result.changed | default(false) | bool)
-      or (frigate_compose_result.changed | default(false) | bool)
-      or (frigate_configuration_result.changed | default(false) | bool)
-      or (frigate_deployment_result.changed | default(false) | bool)
+      (frigate_directory_result is defined and frigate_directory_result is changed)
+      or (frigate_guard_result is defined and frigate_guard_result is changed)
+      or (frigate_compose_result is defined and frigate_compose_result is changed)
+      or (frigate_configuration_result is defined and frigate_configuration_result is changed)
+      or (frigate_service_result is defined and frigate_service_result is changed)
+      or (frigate_deployment_result is defined and frigate_deployment_result is changed)
   tags:
     - debug

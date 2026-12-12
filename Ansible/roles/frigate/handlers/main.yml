@@ -1,0 +1,15 @@
+---
+# Load a changed lifecycle unit before restarting the project.
+# Загрузка изменённой службы до перезапуска проекта.
+- name: Reload systemd for the Frigate service
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode
+
+# Apply a changed Frigate project through its guarded startup unit.
+# Применение изменений проекта Frigate через службу с проверкой хранилища.
+- name: Restart the guarded Frigate service
+  ansible.builtin.systemd_service:
+    name: "frigate.service"
+    state: restarted
+  when: not ansible_check_mode

@@ -2,11 +2,29 @@ services:
   frigate:
     image: {{ frigate_image }}
     container_name: {{ frigate_container_name }}
-    restart: unless-stopped
+    restart: "no"
+    entrypoint:
+      - python3
+      - /usr/local/lib/frigate-check-media.py
+      - --start
+      - {{ frigate_image_entrypoint | to_json }}
+      - /media/frigate
+      - {{ frigate_media_mount.fstype | to_json }}
+      - {{ frigate_media_mount.source | to_json }}
     shm_size: {{ frigate_shm_size }}
     volumes:
       - {{ frigate_project_directory }}/config:/config
-      - {{ frigate_media_directory }}:/media/frigate
+      - type: bind
+        source: {{ frigate_media_directory | to_json }}
+        target: /media/frigate
+        bind:
+          create_host_path: false
+      - type: bind
+        source: {{ (frigate_project_directory ~ '/check_media.py') | to_json }}
+        target: /usr/local/lib/frigate-check-media.py
+        read_only: true
+        bind:
+          create_host_path: false
       - /etc/localtime:/etc/localtime:ro
 {% if frigate_devices | length > 0 %}
     devices:
