@@ -37,8 +37,9 @@ proxmox_lxc_firewall_rules:
 ```
 
 The role requires no secrets, external roles, collections or handlers.
-Publication writes only the owned `/etc/pve/firewall/<VMID>.fw` file and
-backs up the previous version. The interface configuration and UFW remain
+Publication uses the native PVE writer for the owned
+`/etc/pve/firewall/<VMID>.fw` file and preserves the previous version under
+`/var/backups/proxmox-lxc-firewall`. The interface configuration and UFW remain
 outside the role's scope.
 
 With `--check --diff`, compilation uses temporary files and a test

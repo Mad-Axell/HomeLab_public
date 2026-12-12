@@ -198,12 +198,78 @@
     # Publish only the selected guest's file and keep the prior owned version.
     # Записать файл только выбранного гостя и сохранить предыдущую управляемую версию.
     - name: Write native Proxmox LXC firewall file
-      ansible.builtin.copy:
-        content: "{{ proxmox_lxc_firewall_rendered }}"
-        dest: "/etc/pve/firewall/{{ proxmox_lxc_firewall_vmid }}.fw"
-        mode: "0640"
-        backup: true
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - "/usr/bin/perl"
+          - "-MFcntl=:flock"
+          - "-MFile::Temp=tempdir,tempfile"
+          - "-MPVE::Tools=file_get_contents,file_set_contents"
+          - "-e"
+          - |
+            my ($vmid, $mode, $show_diff, $marker) = @ARGV;
+            die "invalid VMID" unless $vmid =~ /^[1-9][0-9]{2,8}$/;
+            my $path = "/etc/pve/firewall/$vmid.fw";
+            my $candidate = do { local $/; <STDIN> };
+            die "missing ownership marker" unless index($candidate, "$marker\n") == 0;
+            my $lock;
+            if ($mode eq 'publish') {
+                open($lock, '>>', "/run/proxmox-lxc-firewall-$vmid.lock") or die "open lock: $!";
+                flock($lock, LOCK_EX) or die "lock: $!";
+            }
+            die "unexpected native firewall file type" if -l $path || (-e $path && !-f $path);
+            my $current = -e $path ? file_get_contents($path) : undef;
+            die "existing native rules require ownership review"
+                if defined($current) && index($current, "$marker\n") != 0;
+            if (defined($current) && $current eq $candidate) {
+                print "UNCHANGED\n";
+                exit 0;
+            }
+            if ($mode eq 'preview') {
+                print "CHANGED\n";
+                if ($show_diff eq 'diff') {
+                    my $dir = tempdir(CLEANUP => 1);
+                    file_set_contents("$dir/before", $current // '', 0600);
+                    file_set_contents("$dir/after", $candidate, 0600);
+                    my $rc = system('/usr/bin/diff', '-u', '--label', "$path (current)",
+                        '--label', "$path (candidate)", "$dir/before", "$dir/after");
+                    die "could not produce candidate diff" if $rc != 256;
+                }
+                exit 0;
+            }
+            die "unsupported publication mode" unless $mode eq 'publish';
+            if (defined($current)) {
+                my $dir = '/var/backups/proxmox-lxc-firewall';
+                mkdir($dir, 0700) or die "create backup directory: $!" unless -e $dir;
+                my @meta = stat($dir);
+                die "insecure backup directory" if -l $dir || !-d $dir || $meta[4] != 0 || ($meta[2] & 0077);
+                my ($file) = tempfile("$vmid.fw-XXXXXXXX", DIR => $dir);
+                print $file $current or die "write backup: $!";
+                close($file) or die "close backup: $!";
+            }
+            file_set_contents($path, $candidate, 0640);
+            print "CHANGED\n";
+          - "{{ proxmox_lxc_firewall_vmid }}"
+          - "{{ 'preview' if ansible_check_mode else 'publish' }}"
+          - "{{ 'diff' if ansible_diff_mode else 'summary' }}"
+          - "{{ proxmox_lxc_firewall_marker }}"
+        stdin: "{{ proxmox_lxc_firewall_rendered }}"
+        stdin_add_newline: false
       register: proxmox_lxc_firewall_result
+      changed_when: "'CHANGED' in proxmox_lxc_firewall_result.stdout_lines"
+      check_mode: false
+
+    # Show the candidate diff produced by the native publication preview.
+    # Показать diff режима моделирования записи штатного файла.
+    - name: Report Proxmox LXC firewall candidate diff
+      ansible.builtin.debug:
+        msg: "{{ proxmox_lxc_firewall_result.stdout_lines | reject('equalto', 'CHANGED') | join('\n') }}"
+      when:
+        - ansible_check_mode and ansible_diff_mode
+        - proxmox_lxc_firewall_result is defined
+        - proxmox_lxc_firewall_result is changed
+      tags:
+        - debug
 
 # Display a safe summary for the checked target.
 # Показать безопасный итог для проверенного гостя.
