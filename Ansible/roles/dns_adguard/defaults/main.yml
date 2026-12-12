@@ -71,6 +71,10 @@ dns_adguard_querylog_interval: "7d"
 # Словарь. Дополнительные поля DNS только для начальной конфигурации.
 dns_adguard_seed_dns_options: {}
 
+# Integer or null. Input schema version for the initial configuration.
+# Целое число или null. Версия входной схемы начальной конфигурации.
+dns_adguard_seed_schema_version: null
+
 # Mapping. DNS seed fields and their expected value types.
 # Словарь. Поля DNS начальной конфигурации и типы их значений.
 dns_adguard_seed_dns_option_types:

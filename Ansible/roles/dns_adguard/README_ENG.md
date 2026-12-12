@@ -30,7 +30,9 @@ and `fallback_dns`, and boolean fields `use_private_ptr_resolvers`,
 `hostsfile_enabled`, `cache_enabled`, `enable_dnssec` and `aaaa_disabled`
 through `dns_adguard_seed_dns_options`. Supply fields supported by your
 version. Use `false` to disable a setting and `[]` to clear a list.
-These fields apply when writing the seed.
+Provide the tested input schema version in `dns_adguard_seed_schema_version`
+for a nonempty mapping. The configuration migrator uses this version.
+It does not select the application release. These fields apply when writing the seed.
 
 ## Requirements
 
@@ -62,6 +64,7 @@ These fields apply when writing the seed.
 | `dns_adguard_upstream_dns` | list | no | `["127.0.0.1:5335"]` | Upstream DNS servers. Creation only. |
 | `vault_dns_adguard_admin_password_hash` | string | yes | - | Administrator password hash from Vault. |
 | `dns_adguard_seed_dns_options` | mapping | no | `{}` | Additional DNS fields for the initial configuration. |
+| `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Input schema version for the seed. |
 | `dns_adguard_seed_dns_option_types` | mapping | internal | See defaults | Supported DNS fields and value types. |
 
 ## Usage

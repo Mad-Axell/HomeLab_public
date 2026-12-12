@@ -9,6 +9,9 @@
       - dns_adguard_upstream_dns | length > 0
       - dns_adguard_seed_dns_options is mapping
       - >-
+        (dns_adguard_seed_schema_version is none and dns_adguard_seed_dns_options | length == 0) or
+        (dns_adguard_seed_schema_version is integer and dns_adguard_seed_schema_version > 0)
+      - >-
         (dns_adguard_seed_dns_options.keys()
         | difference(dns_adguard_seed_dns_option_types.keys()) | length) == 0
       - >-

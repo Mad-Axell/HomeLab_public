@@ -1,3 +1,6 @@
+{% if dns_adguard_seed_schema_version is not none %}
+schema_version: {{ dns_adguard_seed_schema_version }}
+{% endif %}
 http:
   address: 0.0.0.0:{{ dns_adguard_web_port }}
 users:
