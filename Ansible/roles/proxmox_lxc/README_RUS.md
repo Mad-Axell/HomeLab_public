@@ -1,75 +1,128 @@
 # proxmox_lxc
 
-Роль управляет одним Proxmox LXC через `community.proxmox.proxmox` и больше не
-перезаписывает целиком `/etc/pve/lxc/<vmid>.conf`.
+## Действия и ресурсы
 
-Обязательные параметры:
+Роль создаёт или обновляет один LXC через API Proxmox, настраивает
+корневой том, net0, DNS, ресурсы, точки монтирования и автозапуск.
+Для дополнительных строк в `/etc/pve/lxc/<vmid>.conf` используется
+`lineinfile`. Если запуск разрешён, роль ожидает успешного старта с повторами.
+Существующий VMID обрабатывается через `state: present`, `update: true`.
+Переустановка ОС, замена корневой ФС новым шаблоном, удаление гостя
+и обновление пакетов внутри него в задачу роли не входят.
 
-- `proxmox_lxc_target_host` — имя LXC в inventory;
-- `proxmox_lxc_api_user` и `proxmox_lxc_api_password`;
-- `proxmox_lxc_ostemplate` — шаблон ОС в хранилище Proxmox; не требуется, если
-  включена загрузка шаблона из каталога.
+## Выбор шаблона
 
-## Загрузка шаблона из каталога appliance
+1. Укажите `proxmox_lxc_ostemplate: "latest"` и точную ветку в
+   `proxmox_lxc_template_os`. Даже при `proxmox_lxc_template_download: false`
+   запрашивается каталог. Прежний флаг `true` также включает автовыбор
+   и имеет приоритет над явным идентификатором.
+2. При каждом применении с автовыбором роль запускает `pveam update` на
+   узле и требует подтверждения успеха. Из `pvesh get /nodes/<node>/aplinfo`
+   выбираются раздел, ОС и архитектура. Для Debian в разделе system подходит
+   только пакет `<ветка>-standard`. Требуется одно семейство пакетов.
+   Сравниваются числовые версии с точками и необязательной ревизией через
+   дефис. Так `13.10-1` новее `13.9-2`. Предварительные версии исключены.
+3. Для наибольшей версии нужна одна запись с именем архива и SHA-512.
+   `pvesm path` определяет путь на заданном хранилище. Отсутствующий архив
+   загружается модулем `community.proxmox.proxmox_template`. Существующий
+   файл повторно не загружается. Для обоих случаев роль сверяет SHA-512
+   с каталогом до передачи точного `storage:vztmpl/имя-файла` в API.
+   Ошибка обновления, неоднозначность, отсутствие версии или неверная сумма
+   останавливают запуск. Старые файлы не удаляются, подмены на предыдущую версию нет.
+4. Для автономного создания укажите подготовленный `storage:vztmpl/имя-файла`
+   и оставьте флаг загрузки выключенным. Каталог, скачивание и проверка
+   суммы по каталогу пропускаются. Проверьте комплект отдельно.
 
-При `proxmox_lxc_template_download: true` роль сама находит и загружает новейший
-шаблон указанной ОС, а `proxmox_lxc_ostemplate` можно не задавать: он
-переопределяется найденным volid вида `<storage>:vztmpl/<файл>`.
+## Требования и зависимости
 
-| Variable | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `proxmox_lxc_template_download` | boolean | no | `false` | Включает поиск и загрузку шаблона. |
-| `proxmox_lxc_template_os` | string | при включённой загрузке | `null` | Префикс имени ОС в каталоге, например `debian-13`. |
-| `proxmox_lxc_template_storage` | string | no | `"local"` | Хранилище для шаблона. |
-| `proxmox_lxc_template_section` | string | no | `"system"` | Раздел каталога appliance. |
-| `proxmox_lxc_template_arch` | string | no | `"amd64"` | Архитектура для фильтрации записей каталога. |
-| `proxmox_lxc_template_timeout` | integer | no | `600` | Секунды на загрузку шаблона. |
+Нужны узел PVE с правами управления LXC, доступ к API и хранилищу,
+`community.proxmox`, `proxmoxer` и `requests` на контроллере.
+Для автовыбора нужны `community.general.version_sort`, `pveam`, `pvesh`,
+`pvesm`, доступный подписанный каталог и файловое хранилище с типом `vztmpl`.
+При проверке сертификата контроллер должен доверять сертификату API.
 
-Каталог читается командой `pveam` на самом узле Proxmox (`pveam update`, затем
-`pveam available --section <раздел>`); обе задачи не меняют состояние и помечены
-`changed_when: false`. Из записей отбираются подходящие ОС и архитектура, версии
-сортируются фильтром `community.general.version_sort`, берётся наибольшая. Сама
-загрузка выполняется идемпотентным модулем `community.proxmox.proxmox_template`:
-если шаблон уже лежит в хранилище, задача возвращает `ok`.
+Запускайте play только на владельце гостя. API-имя берётся из
+`proxmox.api_node` узла или его inventory alias. Для гостя требуются
+`ansible_host`, `proxmox.type: lxc`, `proxmox.node`, `proxmox.vmid` и
+`network` с полями `interface`, `bridge`, `prefix`, `gateway`,
+`dns_servers`, `search_domain`. Поля `firewall`, `mac` и `vlan_tag`
+необязательны. Сеть читается из inventory гостя. Его настройки ресурсов,
+описания, точек монтирования, дополнительных строк и выбора шаблона имеют
+приоритет над одноимёнными значениями на управляющем узле.
 
-Если каталог не предлагает ни одной записи для `proxmox_lxc_template_os`, роль
-останавливается на общем `assert` до создания контейнера.
+## Переменные
 
-## Зависимости
+| Переменная | Тип | Обязательна | По умолчанию | Назначение |
+|---|---|---|---|---|
+| `proxmox_lxc_target_host` | string | да | `null` | Имя целевого LXC в inventory |
+| `proxmox_lxc_api_host` | string | нет | `ansible_host` | Адрес API на управляющем узле |
+| `proxmox_lxc_api_user` | string | да | `null` | Учётная запись API из play |
+| `proxmox_lxc_api_password` | string | да | `—` | Внешний пароль API |
+| `proxmox_lxc_validate_certs` | boolean | нет | `false` | Проверять TLS-сертификат API PVE |
+| `proxmox_lxc_timeout` | integer | нет | `60` | Секунды на операцию API |
+| `proxmox_lxc_root_password` | string | нет | `—` | Необязательный пароль root при создании из play |
+| `proxmox_lxc_pubkey` | string | нет | `null` | Открытый ключ при создании |
+| `proxmox_lxc_start_after_create` | boolean | нет | `true` | Обеспечить запуск гостя после настройки |
+| `proxmox_lxc_onboot` | boolean | нет | `true` | Автозапуск при загрузке PVE |
+| `proxmox_lxc_start_retries` | integer | нет | `10` | Число повторов запуска во время регистрации гостя |
+| `proxmox_lxc_start_delay` | integer | нет | `3` | Пауза между попытками запуска в секундах |
+| `proxmox_lxc_template_download` | boolean | нет | `false` | Прежний флаг автовыбора даже при явном идентификаторе тома |
+| `proxmox_lxc_template_os` | string | при автовыборе | `null` | Точная ветка ОС для каталога, например debian-13 |
+| `proxmox_lxc_template_storage` | string | нет | `local` | Хранилище PVE для загрузки |
+| `proxmox_lxc_template_section` | string | нет | `system` | Раздел каталога |
+| `proxmox_lxc_template_arch` | string | нет | `amd64` | Точная архитектура из каталога |
+| `proxmox_lxc_template_timeout` | integer | нет | `600` | Ожидание загрузки шаблона в секундах |
+| `proxmox_lxc_ostemplate` | string | без автовыбора | `null` | latest либо явный идентификатор storage:vztmpl/архив |
+| `proxmox_lxc_cores` | integer | нет | `1` | Число виртуальных ядер |
+| `proxmox_lxc_cpus` | number | нет | `null` | Устаревший параметр CPU, оставьте null для сохранения веса CPU |
+| `proxmox_lxc_cpuunits` | integer | нет | `1000` | Вес планировщика CPU |
+| `proxmox_lxc_memory` | integer | нет | `512` | Память в МиБ |
+| `proxmox_lxc_swap` | integer | нет | `512` | Подкачка в МиБ |
+| `proxmox_lxc_disk_storage` | string | нет | `local-lvm` | Хранилище корневой ФС |
+| `proxmox_lxc_disk_size` | integer | нет | `8` | Размер корневого диска в ГиБ |
+| `proxmox_lxc_features` | list | нет | `[]` | Возможности контейнера для API |
+| `proxmox_lxc_unprivileged` | boolean | нет | `true` | Непривилегированный контейнер |
+| `proxmox_lxc_description` | string | нет | `Managed by Ansible` | Описание гостя в PVE |
+| `proxmox_lxc_mount_volumes` | list | нет | `[]` | Полный набор точек монтирования под управлением API |
+| `proxmox_lxc_extra_config_lines` | list | нет | `[]` | Дополнительные строки LXC с regexp, line и необязательным state |
+| `proxmox_lxc_debug_mode` | boolean | нет | `false` | Включить безопасную сводку изменений |
 
-- `community.proxmox` — модули `proxmox` и `proxmox_template`;
-- `community.general` — фильтр `version_sort`, нужен только при включённой
-  загрузке шаблона.
+Play передаёт внешние значения API и при необходимости начальный пароль
+через переменные из файла секретов. Роль сама файл не загружает.
+В `community.proxmox` 1.6.0 параметр `cpus` при создании может заменить
+`cpuunits`, а при обновлении задаёт `cpulimit`. Для числа ядер используйте
+`cores`, для веса планировщика — `cpuunits`.
 
-В inventory целевого объекта требуются `proxmox.node`, `proxmox.type`,
-`proxmox.vmid`, `ansible_host` и объект `network` из `hosts.yml`. Роль запускается
-на узле Proxmox, которому принадлежит контейнер. Сам API-модуль делегируется на
-Ansible-контроллер, где нужны `proxmoxer >= 2.0` и `requests`.
-Если inventory-алиас отличается от реального имени узла в Proxmox API, укажите
-реальное имя в `proxmox.api_node` у объекта гипервизора.
+## Пример
 
-> **`proxmox_lxc_cpus` — это не количество ядер** (ядра — `proxmox_lxc_cores`)
-> и по умолчанию `null`. Задавать ему значение не следует.
->
-> В `community.proxmox` 1.6.0 этот параметр отображается на **две разные**
-> настройки Proxmox в зависимости от ветки кода:
->
-> | Ветка | Строка `proxmox.py` | Во что превращается |
-> |---|---|---|
-> | Создание LXC | 1194 | `kwargs["cpuunits"] = kwargs.pop("cpus")` |
-> | Обновление | 1051 | `kwargs["cpulimit"] = kwargs.pop("cpus")` |
->
-> Роль передаёт и `cpuunits`, поэтому **при создании `cpus` его затирает**.
-> С прежним дефолтом `0` каждый новый контейнер получал `cpuunits: 0`, что
-> запрещено в cgroup v2 (`cpu.weight` — от 1 до 10000): контейнер создавался,
-> но не стартовал, а `pct start` уходил в таймаут с
-> `cgfsng_setup_limits: Numerical result out of range`.
->
-> Одно значение не может одновременно означать и `cpulimit`, и `cpuunits`,
-> поэтому роль `cpulimit` не управляет. Вес CPU задаётся через
-> `proxmox_lxc_cpuunits`.
+Ограничьте `hypervisors` владельцем `example-guest`. Профиль гостя
+в inventory должен соответствовать указанным требованиям.
 
-`proxmox_lxc_mount_volumes` задаёт полный список точек монтирования Proxmox.
-`proxmox_lxc_extra_config_lines` используется только для параметров, которых нет
-в API-модуле. Модуль Proxmox не поддерживает check mode, поэтому при `--check`
-API-задачи пропускаются; syntax-check и lint доступны полностью.
+```yaml
+---
+- name: Provision a guest on its owning node
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+  vars_files:
+    - "../VARS/secrets.yml"
+  roles:
+    - role: proxmox_lxc
+      vars:
+        proxmox_lxc_target_host: "example-guest"
+        proxmox_lxc_api_user: "{{ vault_proxmox_lxc_api_user }}"
+        proxmox_lxc_api_password: "{{ vault_proxmox_lxc_api_password }}"
+        proxmox_lxc_validate_certs: true
+        proxmox_lxc_ostemplate: "latest"
+        proxmox_lxc_template_os: "debian-13"
+```
+
+## Проверка и диагностика
+
+В `--check --diff` роль читает локальный снимок каталога без его обновления
+и проверяет сумму уже существующего файла. Отсутствующий файл не скачивается.
+Прогноз не доказывает свежесть каталога, доступность загрузки и создание гостя.
+При пустом каталоге автовыбор завершается ошибкой. API-задачи без поддержки
+check mode пропускаются. Секреты и результаты API закрыты для журнала и diff.
+Тег `debug` управляет сводками вместе с `proxmox_lxc_debug_mode`.
+Обработчиков нет.

@@ -1,74 +1,128 @@
 # proxmox_lxc
 
-This role manages one Proxmox LXC through `community.proxmox.proxmox` instead
-of replacing `/etc/pve/lxc/<vmid>.conf` wholesale.
+## Actions and resources
 
-Required inputs:
+The role creates or updates one LXC through the Proxmox API and configures
+the root disk, net0, DNS, resources, mount points and boot policy.
+It uses `lineinfile` for extra settings in `/etc/pve/lxc/<vmid>.conf`.
+When startup is enabled, the role retries until the guest starts.
+An existing VMID uses `state: present` and `update: true`.
+The role does not reinstall the OS, replace an existing root filesystem
+with a new image, delete a guest or upgrade packages inside it.
 
-- `proxmox_lxc_target_host`: LXC inventory alias;
-- `proxmox_lxc_api_user` and `proxmox_lxc_api_password`;
-- `proxmox_lxc_ostemplate`, unless the catalog template download is enabled.
+## Template selection
 
-## Appliance template download
+1. Set `proxmox_lxc_ostemplate: "latest"` and the exact OS branch in
+   `proxmox_lxc_template_os`. This requests catalog resolution even with
+   `proxmox_lxc_template_download: false`. The legacy `true` switch also
+   enables automatic selection and takes precedence over an explicit volume ID.
+2. Each apply using the catalog runs `pveam update` on the node and requires
+   explicit success. The role filters `pvesh get /nodes/<node>/aplinfo` by
+   section, OS and architecture. Debian in the system section requires the
+   `<branch>-standard` package. Only one package family is allowed.
+   Dotted numeric versions may include a numeric revision after a hyphen.
+   For example, `13.10-1` sorts after `13.9-2`. Pre-releases are excluded.
+3. The highest version must identify a single archive with a SHA-512 digest.
+   `pvesm path` resolves its path on the selected storage. The role uses
+   `community.proxmox.proxmox_template` to fetch a missing archive. A cached
+   file is reused. Both paths verify SHA-512 against the catalog before
+   passing the exact `storage:vztmpl/filename` to the API. Refresh errors,
+   ambiguity, a missing version or a checksum mismatch stop provisioning.
+   The role does not delete old files or fall back to a previous release.
+4. For offline provisioning, set a prepared `storage:vztmpl/filename` and
+   leave the download switch disabled. This skips catalog access, download
+   and catalog checksum verification. Verify offline materials separately.
 
-With `proxmox_lxc_template_download: true` the role finds and downloads the
-newest template of the requested OS, and `proxmox_lxc_ostemplate` may be left
-unset: it is replaced by the resolved `<storage>:vztmpl/<file>` volid.
+## Requirements and dependencies
+
+The role needs a PVE host with LXC management privileges, API and storage
+access, `community.proxmox`, `proxmoxer` and `requests` on the controller.
+Automatic selection also requires `community.general.version_sort`, `pveam`,
+`pvesh`, `pvesm`, a signed catalog and file-backed storage supporting `vztmpl`.
+For certificate verification the controller must trust the API certificate.
+
+Run the play on the guest's owner only. The API node name comes from
+`proxmox.api_node` or the inventory alias of the node. Guest inventory
+requires `ansible_host`, `proxmox.type: lxc`, `proxmox.node`, `proxmox.vmid`
+and a `network` mapping with `interface`, `bridge`, `prefix`, `gateway`,
+`dns_servers` and `search_domain`. The `firewall`, `mac` and `vlan_tag`
+fields are optional. Network settings come from guest inventory. The guest's
+resource, description, mount, raw configuration and template selection
+settings take precedence over equivalent values on the managing host.
+
+## Variables
 
 | Variable | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `proxmox_lxc_template_download` | boolean | no | `false` | Enables template lookup and download. |
-| `proxmox_lxc_template_os` | string | when download is enabled | `null` | OS name prefix in the catalog, for example `debian-13`. |
-| `proxmox_lxc_template_storage` | string | no | `"local"` | Storage that receives the template. |
-| `proxmox_lxc_template_section` | string | no | `"system"` | Appliance catalog section. |
-| `proxmox_lxc_template_arch` | string | no | `"amd64"` | Architecture used to filter catalog entries. |
-| `proxmox_lxc_template_timeout` | integer | no | `600` | Seconds allowed for the download. |
+|---|---|---|---|---|
+| `proxmox_lxc_target_host` | string | yes | `null` | Inventory alias of the target LXC |
+| `proxmox_lxc_api_host` | string | no | `ansible_host` | PVE API address on the managing host |
+| `proxmox_lxc_api_user` | string | yes | `null` | API principal supplied by the play |
+| `proxmox_lxc_api_password` | string | yes | `—` | External API password input |
+| `proxmox_lxc_validate_certs` | boolean | no | `false` | Verify the PVE TLS certificate |
+| `proxmox_lxc_timeout` | integer | no | `60` | Seconds per API operation |
+| `proxmox_lxc_root_password` | string | no | `—` | Optional initial root password from the play |
+| `proxmox_lxc_pubkey` | string | no | `null` | Optional public key at creation |
+| `proxmox_lxc_start_after_create` | boolean | no | `true` | Ensure the guest is running after provisioning |
+| `proxmox_lxc_onboot` | boolean | no | `true` | Start on PVE boot |
+| `proxmox_lxc_start_retries` | integer | no | `10` | Retry count while PVE registers the new guest |
+| `proxmox_lxc_start_delay` | integer | no | `3` | Seconds between start attempts |
+| `proxmox_lxc_template_download` | boolean | no | `false` | Legacy switch for automatic selection even with an explicit volume ID |
+| `proxmox_lxc_template_os` | string | when auto-selecting | `null` | Exact OS branch for catalog lookup, such as debian-13 |
+| `proxmox_lxc_template_storage` | string | no | `local` | PVE storage for downloaded appliances |
+| `proxmox_lxc_template_section` | string | no | `system` | Appliance catalog section |
+| `proxmox_lxc_template_arch` | string | no | `amd64` | Exact architecture in the catalog |
+| `proxmox_lxc_template_timeout` | integer | no | `600` | Seconds to wait for the template download |
+| `proxmox_lxc_ostemplate` | string | unless auto-selecting | `null` | latest or an explicit storage:vztmpl/archive volume ID |
+| `proxmox_lxc_cores` | integer | no | `1` | Virtual core count |
+| `proxmox_lxc_cpus` | number | no | `null` | Legacy CPU option, leave unset to preserve CPU units |
+| `proxmox_lxc_cpuunits` | integer | no | `1000` | CPU scheduling weight |
+| `proxmox_lxc_memory` | integer | no | `512` | Memory in MiB |
+| `proxmox_lxc_swap` | integer | no | `512` | Swap in MiB |
+| `proxmox_lxc_disk_storage` | string | no | `local-lvm` | Storage for the root filesystem |
+| `proxmox_lxc_disk_size` | integer | no | `8` | Root disk size in GiB |
+| `proxmox_lxc_features` | list | no | `[]` | Container features for the API |
+| `proxmox_lxc_unprivileged` | boolean | no | `true` | Use an unprivileged container |
+| `proxmox_lxc_description` | string | no | `Managed by Ansible` | PVE guest description |
+| `proxmox_lxc_mount_volumes` | list | no | `[]` | Complete set of API-managed mount points |
+| `proxmox_lxc_extra_config_lines` | list | no | `[]` | Raw LXC lines with regexp, line and optional state |
+| `proxmox_lxc_debug_mode` | boolean | no | `false` | Enable safe change summaries |
 
-The catalog is read with `pveam` on the Proxmox node itself (`pveam update`,
-then `pveam available --section <section>`); both tasks change no state and are
-marked `changed_when: false`. Entries are filtered by OS and architecture,
-versions are ordered with the `community.general.version_sort` filter, and the
-highest one wins. The download itself uses the idempotent
-`community.proxmox.proxmox_template` module: when the template already exists on
-the storage, the task reports `ok`.
+The play supplies API credentials and an optional initial root password
+through external secret variables. The role does not load the secrets file.
+With `community.proxmox` 1.6.0 the `cpus` parameter can override `cpuunits`
+during creation and becomes `cpulimit` during updates. Use `cores` for
+the core count and `cpuunits` for the scheduler weight.
 
-If the catalog offers no entry for `proxmox_lxc_template_os`, the role stops at
-the shared `assert` before the container is created.
+## Example
 
-## Dependencies
+Limit `hypervisors` to the owner of `example-guest`. Define the guest
+inventory profile as described above.
 
-- `community.proxmox` for the `proxmox` and `proxmox_template` modules;
-- `community.general` for the `version_sort` filter, needed only when the
-  template download is enabled.
+```yaml
+---
+- name: Provision a guest on its owning node
+  hosts: hypervisors
+  gather_facts: false
+  become: true
+  vars_files:
+    - "../VARS/secrets.yml"
+  roles:
+    - role: proxmox_lxc
+      vars:
+        proxmox_lxc_target_host: "example-guest"
+        proxmox_lxc_api_user: "{{ vault_proxmox_lxc_api_user }}"
+        proxmox_lxc_api_password: "{{ vault_proxmox_lxc_api_password }}"
+        proxmox_lxc_validate_certs: true
+        proxmox_lxc_ostemplate: "latest"
+        proxmox_lxc_template_os: "debian-13"
+```
 
-The target inventory object must provide `proxmox.node`, `proxmox.type`,
-`proxmox.vmid`, `ansible_host`, and the `network` object used by `hosts.yml`.
-The role must run on the owning Proxmox node. The module is delegated to the
-Ansible controller, where `proxmoxer >= 2.0` and `requests` must be installed.
-When an inventory alias differs from the real Proxmox API node name, declare
-that real name as `proxmox.api_node` on the hypervisor inventory object.
+## Check mode and diagnostics
 
-> **`proxmox_lxc_cpus` is not the core count** (that is `proxmox_lxc_cores`)
-> and defaults to `null`. Do not give it a value.
->
-> In `community.proxmox` 1.6.0 this parameter maps to **two different** Proxmox
-> settings depending on the code path:
->
-> | Path | `proxmox.py` line | Becomes |
-> |---|---|---|
-> | LXC creation | 1194 | `kwargs["cpuunits"] = kwargs.pop("cpus")` |
-> | Update | 1051 | `kwargs["cpulimit"] = kwargs.pop("cpus")` |
->
-> The role also sends `cpuunits`, so **on creation `cpus` overwrites it**. With
-> the former default of `0` every new container got `cpuunits: 0`, which cgroup
-> v2 rejects (`cpu.weight` must be 1-10000): the container was created but would
-> not start, and `pct start` timed out with
-> `cgfsng_setup_limits: Numerical result out of range`.
->
-> One value cannot mean both `cpulimit` and `cpuunits`, so this role does not
-> manage `cpulimit`. Set the CPU weight through `proxmox_lxc_cpuunits`.
-
-`proxmox_lxc_mount_volumes` is the complete desired Proxmox mount-point list.
-Use `proxmox_lxc_extra_config_lines` only for settings the module cannot model.
-The Proxmox module does not support check mode, so API tasks are skipped by
-Ansible during `--check`; syntax and lint checks remain available.
+With `--check --diff`, the role reads the local catalog without refreshing
+it and checks the digest of a cached file. It does not fetch missing files.
+The preview cannot establish catalog freshness, download availability or
+successful guest creation. An empty catalog fails automatic selection.
+API tasks without check mode support are skipped. Secrets and API results
+are protected from logging and diff output. Change summaries use the
+`debug` tag and `proxmox_lxc_debug_mode`. There are no handlers.

@@ -1,105 +1,122 @@
 ---
-# Inventory alias of the LXC container managed by this role.
+# String. Inventory alias of the target LXC.
+# Строка. Имя целевого LXC в inventory.
 proxmox_lxc_target_host: null
 
-# Proxmox API connection. The role runs the API module on the controller.
+# String. PVE API address on the managing host.
+# Строка. Адрес API на управляющем узле.
 proxmox_lxc_api_host: "{{ ansible_host }}"
+
+# String. API principal supplied by the play.
+# Строка. Учётная запись API из play.
 proxmox_lxc_api_user: null
-proxmox_lxc_api_password: null
+
+# Boolean. Verify the PVE TLS certificate.
+# Логическое значение. Проверять TLS-сертификат API PVE.
 proxmox_lxc_validate_certs: false
+
+# Integer. Seconds per API operation.
+# Целое число. Секунды на операцию API.
 proxmox_lxc_timeout: 60
 
-# Credentials applied only when the container is created.
-proxmox_lxc_root_password: null
+# String. Optional public key at creation.
+# Строка. Открытый ключ при создании.
 proxmox_lxc_pubkey: null
 
-# Desired container lifecycle. Deletion is intentionally outside this role.
+# Boolean. Ensure the guest is running after provisioning.
+# Логическое значение. Обеспечить запуск гостя после настройки.
 proxmox_lxc_start_after_create: true
+
+# Boolean. Start on PVE boot.
+# Логическое значение. Автозапуск при загрузке PVE.
 proxmox_lxc_onboot: true
 
-# Retry window for the start that follows creation. The API accepts the start request
-# before the node has finished registering a freshly created container, so the first
-# attempt fails and the next one succeeds. Defaults give 30 seconds: 10 attempts, 3 seconds
-# apart. Raising the timeout would not help - the call returns an error at once instead of
-# hanging, so only a retry can wait it out.
-# Окно повторов для старта, следующего за созданием. API принимает запрос на запуск раньше,
-# чем узел закончил регистрировать только что созданный контейнер, поэтому первая попытка
-# падает, а следующая проходит. Умолчания дают 30 секунд: 10 попыток с интервалом 3
-# секунды. Увеличение timeout не помогло бы - вызов не висит, а сразу возвращает ошибку,
-# поэтому переждать её может только повтор.
+# Integer. Retry count while PVE registers the new guest.
+# Целое число. Число повторов запуска во время регистрации гостя.
 proxmox_lxc_start_retries: 10
+
+# Integer. Seconds between start attempts.
+# Целое число. Пауза между попытками запуска в секундах.
 proxmox_lxc_start_delay: 3
 
-# Appliance template download
-# Загрузка шаблона из каталога appliance
-
-# Boolean. Download the newest catalog template for the requested OS and use it instead of proxmox_lxc_ostemplate
-# Логическое значение. Загрузить новейший шаблон каталога для указанной ОС и использовать его вместо proxmox_lxc_ostemplate
+# Boolean. Legacy switch for automatic selection even with an explicit volume ID.
+# Логическое значение. Прежний флаг автовыбора даже при явном идентификаторе тома.
 proxmox_lxc_template_download: false
 
-# String or null. Required OS name prefix in the appliance catalog when the download is enabled, for example "debian-13"
-# Строка или null. Обязательный префикс имени ОС в каталоге appliance при включённой загрузке, например "debian-13"
+# String. Exact OS branch for catalog lookup, such as debian-13.
+# Строка. Точная ветка ОС для каталога, например debian-13.
 proxmox_lxc_template_os: null
 
-# String. Storage that receives the downloaded template
-# Строка. Хранилище, в которое загружается шаблон
+# String. PVE storage for downloaded appliances.
+# Строка. Хранилище PVE для загрузки.
 proxmox_lxc_template_storage: "local"
 
-# String. Appliance catalog section that holds OS templates
-# Строка. Раздел каталога appliance, содержащий шаблоны ОС
+# String. Appliance catalog section.
+# Строка. Раздел каталога.
 proxmox_lxc_template_section: "system"
 
-# String. Template architecture used to filter catalog entries
-# Строка. Архитектура шаблона для фильтрации записей каталога
+# String. Exact architecture in the catalog.
+# Строка. Точная архитектура из каталога.
 proxmox_lxc_template_arch: "amd64"
 
-# Integer. Seconds allowed for the template download, which is slower than other API calls
-# Целое число. Секунды на загрузку шаблона, которая медленнее остальных вызовов API
+# Integer. Seconds to wait for the template download.
+# Целое число. Ожидание загрузки шаблона в секундах.
 proxmox_lxc_template_timeout: 600
 
-# Container resources.
+# String. latest or an explicit storage:vztmpl/archive volume ID.
+# Строка. latest либо явный идентификатор storage:vztmpl/архив.
 proxmox_lxc_ostemplate: null
+
+# Integer. Virtual core count.
+# Целое число. Число виртуальных ядер.
 proxmox_lxc_cores: 1
-# Integer or null. NOT the core count; the core count is proxmox_lxc_cores.
-# Целое число или null. НЕ количество ядер; количество ядер — proxmox_lxc_cores.
-#
-# Default is null: the parameter is omitted and the container keeps whatever it
-# has. Do not set a value without reading why — community.proxmox 1.6.0 maps it
-# to two different Proxmox settings depending on the code path:
-#   create (proxmox.py:1194): kwargs["cpuunits"] = kwargs.pop("cpus")
-#   update (proxmox.py:1051): kwargs["cpulimit"] = kwargs.pop("cpus")
-# The role also sends cpuunits, so on creation cpus overwrites it. With the
-# former default of 0 every new container got cpuunits: 0, which cgroup v2
-# rejects (cpu.weight must be 1-10000), and the container was created but would
-# not start:
-#   cgfsng_setup_limits: Numerical result out of range -
-#   Failed to set "cpu.weight" to "0"
-# Because the same value cannot mean cpulimit and cpuunits at once, this role
-# does not manage cpulimit. Set cpuunits through proxmox_lxc_cpuunits.
-#
-# Дефолт — null: параметр не передаётся, контейнер сохраняет своё значение.
-# Не задавайте значение, не прочитав причину: в community.proxmox 1.6.0 этот
-# параметр отображается на две разные настройки Proxmox в зависимости от ветки —
-# при создании он затирает cpuunits, при обновлении уходит в cpulimit. Прежний
-# дефолт 0 записывал cpuunits: 0, что запрещено в cgroup v2, и контейнер
-# создавался, но не стартовал. Управлять cpulimit этой ролью нельзя; вес CPU
-# задаётся через proxmox_lxc_cpuunits.
+
+# In community.proxmox 1.6.0 cpus can override cpuunits on create and acts as cpulimit on update.
+# В community.proxmox 1.6.0 cpus может заменить cpuunits при создании и действует как cpulimit при обновлении.
+# Number. Legacy CPU option, leave unset to preserve CPU units.
+# Число. Устаревший параметр CPU, оставьте null для сохранения веса CPU.
 proxmox_lxc_cpus: null
+
+# Integer. CPU scheduling weight.
+# Целое число. Вес планировщика CPU.
 proxmox_lxc_cpuunits: 1000
+
+# Integer. Memory in MiB.
+# Целое число. Память в МиБ.
 proxmox_lxc_memory: 512
+
+# Integer. Swap in MiB.
+# Целое число. Подкачка в МиБ.
 proxmox_lxc_swap: 512
+
+# String. Storage for the root filesystem.
+# Строка. Хранилище корневой ФС.
 proxmox_lxc_disk_storage: "local-lvm"
+
+# Integer. Root disk size in GiB.
+# Целое число. Размер корневого диска в ГиБ.
 proxmox_lxc_disk_size: 8
+
+# List. Container features for the API.
+# Список. Возможности контейнера для API.
 proxmox_lxc_features: []
+
+# Boolean. Use an unprivileged container.
+# Логическое значение. Непривилегированный контейнер.
 proxmox_lxc_unprivileged: true
+
+# String. PVE guest description.
+# Строка. Описание гостя в PVE.
 proxmox_lxc_description: "Managed by Ansible"
 
-# Complete set of Proxmox mount points managed through the API module.
+# List. Complete set of API-managed mount points.
+# Список. Полный набор точек монтирования под управлением API.
 proxmox_lxc_mount_volumes: []
 
-# Raw LXC lines unsupported by community.proxmox.proxmox, for example
-# device passthrough or AppArmor settings. Each item needs regexp and line.
+# List. Raw LXC lines with regexp, line and optional state.
+# Список. Дополнительные строки LXC с regexp, line и необязательным state.
 proxmox_lxc_extra_config_lines: []
 
-# Report changes without printing API credentials or container passwords.
+# Boolean. Enable safe change summaries.
+# Логическое значение. Включить безопасную сводку изменений.
 proxmox_lxc_debug_mode: false

@@ -1,4 +1,6 @@
 ---
+# Require an inventory target before reading host variables.
+# Проверяем наличие гостя в inventory до чтения переменных.
 - name: Validate Proxmox LXC target alias
   ansible.builtin.assert:
     that:
@@ -7,10 +9,17 @@
       - proxmox_lxc_target_host in hostvars
     fail_msg: "proxmox_lxc_target_host must name an inventory LXC host."
 
+# Read only the guest identity and network, leaving unrelated host variables unevaluated.
+# Читаем только идентификаторы и сеть гостя без раскрытия прочих переменных.
 - name: Read Proxmox LXC target data from inventory
   ansible.builtin.set_fact:
-    proxmox_lxc_target: "{{ hostvars[proxmox_lxc_target_host] }}"
+    proxmox_lxc_target:
+      ansible_host: "{{ hostvars[proxmox_lxc_target_host].ansible_host }}"
+      proxmox: "{{ hostvars[proxmox_lxc_target_host].proxmox }}"
+      network: "{{ hostvars[proxmox_lxc_target_host].network }}"
 
+# Read guest settings with explicit role defaults.
+# Получаем параметры гостя с учётом значений по умолчанию.
 - name: Resolve target-specific Proxmox LXC settings
   ansible.builtin.set_fact:
     proxmox_lxc_effective:
@@ -19,121 +28,79 @@
           hostvars[inventory_hostname].proxmox.api_node
           | default(inventory_hostname)
         }}
-      cores: "{{ proxmox_lxc_target.proxmox_lxc_cores | default(proxmox_lxc_cores) }}"
-      cpus: "{{ proxmox_lxc_target.proxmox_lxc_cpus | default(proxmox_lxc_cpus) }}"
+      cores: "{{ hostvars[proxmox_lxc_target_host].proxmox_lxc_cores | default(proxmox_lxc_cores) }}"
+      cpus: "{{ hostvars[proxmox_lxc_target_host].proxmox_lxc_cpus | default(proxmox_lxc_cpus) }}"
       cpuunits: >-
-        {{ proxmox_lxc_target.proxmox_lxc_cpuunits | default(proxmox_lxc_cpuunits) }}
-      memory: "{{ proxmox_lxc_target.proxmox_lxc_memory | default(proxmox_lxc_memory) }}"
-      swap: "{{ proxmox_lxc_target.proxmox_lxc_swap | default(proxmox_lxc_swap) }}"
+        {{ hostvars[proxmox_lxc_target_host].proxmox_lxc_cpuunits | default(proxmox_lxc_cpuunits) }}
+      memory: "{{ hostvars[proxmox_lxc_target_host].proxmox_lxc_memory | default(proxmox_lxc_memory) }}"
+      swap: "{{ hostvars[proxmox_lxc_target_host].proxmox_lxc_swap | default(proxmox_lxc_swap) }}"
       disk_storage: >-
-        {{ proxmox_lxc_target.proxmox_lxc_disk_storage | default(proxmox_lxc_disk_storage) }}
+        {{ hostvars[proxmox_lxc_target_host].proxmox_lxc_disk_storage | default(proxmox_lxc_disk_storage) }}
       disk_size: >-
-        {{ proxmox_lxc_target.proxmox_lxc_disk_size | default(proxmox_lxc_disk_size) }}
+        {{ hostvars[proxmox_lxc_target_host].proxmox_lxc_disk_size | default(proxmox_lxc_disk_size) }}
       features: >-
-        {{ proxmox_lxc_target.proxmox_lxc_features | default(proxmox_lxc_features) }}
+        {{ hostvars[proxmox_lxc_target_host].proxmox_lxc_features | default(proxmox_lxc_features) }}
       unprivileged: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_unprivileged
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_unprivileged
           | default(proxmox_lxc_unprivileged)
         }}
       mount_volumes: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_mount_volumes
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_mount_volumes
           | default(proxmox_lxc_mount_volumes)
         }}
       extra_config_lines: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_extra_config_lines
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_extra_config_lines
           | default(proxmox_lxc_extra_config_lines)
         }}
       ostemplate: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_ostemplate
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_ostemplate
           | default(proxmox_lxc_ostemplate)
         }}
       description: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_description
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_description
           | default(proxmox_lxc_description)
         }}
       template_download: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_template_download
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_download
           | default(proxmox_lxc_template_download)
         }}
       template_os: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_template_os
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_os
           | default(proxmox_lxc_template_os)
         }}
       template_storage: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_template_storage
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_storage
           | default(proxmox_lxc_template_storage)
         }}
       template_section: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_template_section
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_section
           | default(proxmox_lxc_template_section)
         }}
       template_arch: >-
         {{
-          proxmox_lxc_target.proxmox_lxc_template_arch
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_arch
           | default(proxmox_lxc_template_arch)
         }}
 
-# Refresh the local appliance catalog so the newest template is visible
-# Обновление локального каталога appliance, чтобы был виден новейший шаблон
-- name: Refresh the Proxmox appliance template catalog
-  ansible.builtin.command:
-    cmd: "pveam update"
-  register: proxmox_lxc_template_catalog_refresh_result
-  changed_when: false
-  failed_when: proxmox_lxc_template_catalog_refresh_result.rc not in [0, 255]
-  check_mode: false
-  when: proxmox_lxc_effective.template_download | bool
-
-# Read the catalog entries offered for the configured section
-# Чтение записей каталога, предлагаемых для настроенного раздела
-- name: List Proxmox appliance templates
-  ansible.builtin.command:
-    cmd: "pveam available --section {{ proxmox_lxc_effective.template_section }}"
-  register: proxmox_lxc_template_catalog_result
-  changed_when: false
-  check_mode: false
-  when: proxmox_lxc_effective.template_download | bool
-
-# Pick the highest version among the catalog entries of the requested OS and architecture
-# Выбор наибольшей версии среди записей каталога для нужной ОС и архитектуры
-- name: Select the newest catalog template for the requested OS
+# Decide once per guest whether the template must be resolved from the catalog.
+# Для каждого гостя заново определяем, нужен ли выбор шаблона из каталога.
+- name: Select Proxmox template resolution mode
   ansible.builtin.set_fact:
-    proxmox_lxc_template_latest: >-
-      {{
-        proxmox_lxc_template_catalog_result.stdout_lines
-        | select('search', '\s' ~ proxmox_lxc_effective.template_os ~ '-\S*_'
-                 ~ proxmox_lxc_effective.template_arch ~ '\.')
-        | map('regex_replace', '^\S+\s+(\S+).*$', '\1')
-        | community.general.version_sort
-        | last | default('')
-      }}
-  when: proxmox_lxc_effective.template_download | bool
+    proxmox_lxc_use_catalog: >-
+      {{ proxmox_lxc_effective.ostemplate == 'latest'
+         or (proxmox_lxc_effective.template_download | bool) }}
 
-# Address the selected template by its storage volid, which is what the API expects
-# Обращение к выбранному шаблону через volid хранилища, как того требует API
-- name: Use the selected catalog template as the OS template
-  ansible.builtin.set_fact:
-    proxmox_lxc_effective: >-
-      {{
-        proxmox_lxc_effective
-        | combine({
-            'ostemplate': proxmox_lxc_effective.template_storage
-                          ~ ':vztmpl/' ~ proxmox_lxc_template_latest
-          })
-      }}
-  when:
-    - proxmox_lxc_effective.template_download | bool
-    - proxmox_lxc_template_latest | default('') | length > 0
-
+# Check the target and template inputs before the first catalog write.
+# Проверяем гостя и параметры шаблона до первой записи в каталог.
 - name: Validate Proxmox LXC API and inventory data
   ansible.builtin.assert:
     that:
@@ -151,59 +118,207 @@
       - proxmox_lxc_target.network.bridge is defined
       - proxmox_lxc_target.network.prefix | int > 0
       - proxmox_lxc_target.network.gateway is defined
-      - proxmox_lxc_effective.ostemplate is string
-      - proxmox_lxc_effective.ostemplate | length > 0
+      - proxmox_lxc_target.network.dns_servers is defined
+      - proxmox_lxc_target.network.search_domain is defined
       - proxmox_lxc_effective.mount_volumes is sequence
       - proxmox_lxc_effective.extra_config_lines is sequence
       - >-
-        not (proxmox_lxc_effective.template_download | bool)
-        or (
-          proxmox_lxc_effective.template_os is string
-          and (proxmox_lxc_effective.template_os | trim | length) > 0
-          and (proxmox_lxc_template_latest | default('') | length) > 0
-        )
-    fail_msg: >-
-      Proxmox credentials, a valid LXC inventory object, and an OS template
-      are required. Run this role on the Proxmox node that owns the target.
-      With proxmox_lxc_template_download enabled, proxmox_lxc_template_os must
-      name an OS that the appliance catalog actually offers.
+        proxmox_lxc_use_catalog or
+        (proxmox_lxc_effective.ostemplate is string and
+         proxmox_lxc_effective.ostemplate is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*:vztmpl/[a-zA-Z0-9][a-zA-Z0-9_.+-]*$'))
+      - >-
+        not proxmox_lxc_use_catalog or
+        (proxmox_lxc_effective.template_os is string and
+         proxmox_lxc_effective.template_os is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$') and
+         proxmox_lxc_effective.template_storage is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$') and
+         proxmox_lxc_effective.template_arch is match('^[a-zA-Z0-9][a-zA-Z0-9_-]*$') and
+         proxmox_lxc_effective.template_section in ['system', 'mail', 'turnkeylinux'] and
+         proxmox_lxc_template_timeout | int > 0)
+    fail_msg: "Check API access, guest placement, network and the LXC template profile."
   no_log: true
 
-# Fetch the selected appliance template so container creation finds it on the storage
-# Загрузка выбранного шаблона appliance, чтобы создание контейнера нашло его в хранилище
-- name: Download the selected Proxmox appliance template
-  community.proxmox.proxmox_template:
-    api_host: "{{ proxmox_lxc_api_host }}"
-    api_user: "{{ proxmox_lxc_api_user }}"
-    api_password: "{{ proxmox_lxc_api_password }}"
-    validate_certs: "{{ proxmox_lxc_validate_certs }}"
-    node: "{{ proxmox_lxc_effective.api_node }}"
-    storage: "{{ proxmox_lxc_effective.template_storage }}"
-    content_type: "vztmpl"
-    template: "{{ proxmox_lxc_template_latest }}"
-    state: present
-    timeout: "{{ proxmox_lxc_template_timeout }}"
-  delegate_to: localhost
-  become: false
-  no_log: true
-  register: proxmox_lxc_template_download_result
-  when: proxmox_lxc_effective.template_download | bool
+# Keep fixed volume IDs independent of network access and cached catalog data.
+# Для явного идентификатора тома доступ к сети и к каталогу не требуется.
+- name: Resolve and verify the latest Proxmox appliance
+  when: proxmox_lxc_use_catalog
+  block:
+    # PVE can signal a failed refresh in its output even when the process exits successfully.
+    # PVE может сообщить об ошибке обновления даже при нулевом коде возврата.
+    - name: Refresh the Proxmox appliance catalog before installation
+      ansible.builtin.command:
+        argv: ["pveam", "update"]
+      register: proxmox_lxc_template_refresh
+      changed_when: false
+      failed_when: >-
+        proxmox_lxc_template_refresh.rc != 0 or
+        'update successful' not in proxmox_lxc_template_refresh.stdout_lines
+      when: not ansible_check_mode
 
-# Report the template download without exposing API credentials
-# Отображение загрузки шаблона без раскрытия учётных данных API
+    # Read structured catalog metadata locally, including the signed archive digest.
+    # Читаем на узле структурированные метаданные и сумму архива из подписанного каталога.
+    - name: Read Proxmox appliance metadata
+      ansible.builtin.command:
+        argv:
+          - pvesh
+          - get
+          - "/nodes/{{ proxmox_lxc_effective.api_node }}/aplinfo"
+          - --output-format
+          - json
+      register: proxmox_lxc_catalog
+      check_mode: false
+      changed_when: false
+      failed_when: proxmox_lxc_catalog.rc != 0
+      no_log: true
+
+    # Match the exact OS, section and architecture before comparing stable versions.
+    # Сравниваем стабильные версии только для точного совпадения ОС, раздела и архитектуры.
+    - name: Find eligible Proxmox templates
+      ansible.builtin.set_fact:
+        proxmox_lxc_candidates: >-
+          {{
+            proxmox_lxc_catalog.stdout | from_json
+            | selectattr('section', 'equalto', proxmox_lxc_effective.template_section)
+            | selectattr('os', 'defined')
+            | selectattr('os', 'equalto', proxmox_lxc_effective.template_os)
+            | selectattr('architecture', 'defined')
+            | selectattr('architecture', 'equalto', proxmox_lxc_effective.template_arch)
+            | selectattr('package', 'match',
+                ('^' ~ (proxmox_lxc_effective.template_os | regex_escape) ~ '-standard$')
+                if (proxmox_lxc_effective.template_os.startswith('debian-') and proxmox_lxc_effective.template_section == 'system')
+                else '.+')
+            | selectattr('version', 'defined')
+            | selectattr('version', 'match', '^[0-9]+([.][0-9]+)*(-[0-9]+)?$')
+            | list
+          }}
+      no_log: true
+
+    # A missing release or an ambiguous package must never select an unrelated image.
+    # При отсутствии выпуска или неоднозначном пакете нельзя выбирать другой образ.
+    - name: Require an unambiguous Proxmox appliance family
+      ansible.builtin.assert:
+        that:
+          - proxmox_lxc_candidates | length > 0
+          - proxmox_lxc_candidates | map(attribute='package') | unique | length == 1
+        fail_msg: >-
+          No unique stable template family for {{ proxmox_lxc_effective.template_os }}
+          ({{ proxmox_lxc_effective.template_arch }}, {{ proxmox_lxc_effective.template_section }}).
+          Check the node catalog and the requested OS.
+
+    # Sort version strings numerically, independent of file names and compression.
+    # Сортируем числовые версии независимо от имени файла и формата сжатия.
+    - name: Select the highest Proxmox appliance version
+      ansible.builtin.set_fact:
+        proxmox_lxc_template_version: >-
+          {{ proxmox_lxc_candidates | map(attribute='version') | list | community.general.version_sort | last }}
+
+    # Never fall back to an older release if the selected entry has invalid metadata.
+    # При неверных метаданных выбранной версии не откатываемся на старый выпуск.
+    - name: Identify the selected Proxmox archive
+      ansible.builtin.set_fact:
+        proxmox_lxc_selected: >-
+          {{ proxmox_lxc_candidates | selectattr('version', 'equalto', proxmox_lxc_template_version) | list }}
+      no_log: true
+
+    # Protect the storage path and require a checksum before any download.
+    # До загрузки проверяем имя файла и наличие контрольной суммы.
+    - name: Validate the selected Proxmox archive metadata
+      ansible.builtin.assert:
+        that:
+          - proxmox_lxc_selected | length == 1
+          - proxmox_lxc_selected[0].template is match('^[a-zA-Z0-9][a-zA-Z0-9_.+-]*[.]tar[.](zst|xz|gz)$')
+          - proxmox_lxc_selected[0].sha512sum | default('') is match('^[0-9a-fA-F]{128}$')
+        fail_msg: "The latest Proxmox release has no unique verified archive."
+
+    # Pass a concrete volume ID to the API even if a previous role invocation used another storage.
+    # Передаём в API точный идентификатор тома текущего гостя.
+    - name: Set the resolved Proxmox template volume ID
+      ansible.builtin.set_fact:
+        proxmox_lxc_effective: >-
+          {{ proxmox_lxc_effective | combine({
+              'ostemplate': proxmox_lxc_effective.template_storage ~ ':vztmpl/' ~ proxmox_lxc_selected[0].template
+          }) }}
+
+    # Ask the node for the storage path instead of assuming a cache directory.
+    # Уточняем путь в хранилище у самого узла.
+    - name: Resolve the local path of the selected template
+      ansible.builtin.command:
+        argv: ["pvesm", "path", "{{ proxmox_lxc_effective.ostemplate }}"]
+      register: proxmox_lxc_template_path
+      changed_when: false
+      failed_when: proxmox_lxc_template_path.rc != 0 or not proxmox_lxc_template_path.stdout.startswith('/')
+      check_mode: false
+
+    # Do not submit a duplicate download for an existing archive.
+    # Не запускаем повторную загрузку уже имеющегося архива.
+    - name: Check whether the selected archive is cached
+      ansible.builtin.stat:
+        path: "{{ proxmox_lxc_template_path.stdout }}"
+        get_checksum: false
+        get_mime: false
+      register: proxmox_lxc_template_cache
+
+    # Use the node's appliance download only for a cache miss outside check mode.
+    # Загружаем недостающий архив только при применении.
+    - name: Download the selected Proxmox appliance template
+      community.proxmox.proxmox_template:
+        api_host: "{{ proxmox_lxc_api_host }}"
+        api_user: "{{ proxmox_lxc_api_user }}"
+        api_password: "{{ proxmox_lxc_api_password }}"
+        validate_certs: "{{ proxmox_lxc_validate_certs }}"
+        node: "{{ proxmox_lxc_effective.api_node }}"
+        storage: "{{ proxmox_lxc_effective.template_storage }}"
+        content_type: "vztmpl"
+        template: "{{ proxmox_lxc_selected[0].template }}"
+        state: present
+        timeout: "{{ proxmox_lxc_template_timeout }}"
+      delegate_to: localhost
+      become: false
+      no_log: true
+      diff: false
+      register: proxmox_lxc_template_download_result
+      when:
+        - not ansible_check_mode
+        - not proxmox_lxc_template_cache.stat.exists
+
+    # Check both previously cached and freshly downloaded files on the owning node.
+    # Проверяем на узле как сохранённый, так и только что загруженный файл.
+    - name: Compute the Proxmox template SHA-512
+      ansible.builtin.stat:
+        path: "{{ proxmox_lxc_template_path.stdout }}"
+        checksum_algorithm: sha512
+        get_mime: false
+      register: proxmox_lxc_template_file
+      when: not ansible_check_mode or proxmox_lxc_template_cache.stat.exists
+
+    # Refuse a missing or damaged file before creating or updating any guest.
+    # Если файл исчез или повреждён, прекращаем работу до изменения гостя.
+    - name: Verify the Proxmox template against the catalog
+      ansible.builtin.assert:
+        that:
+          - proxmox_lxc_template_file.stat.isreg | default(false)
+          - proxmox_lxc_template_file.stat.checksum | default('') == proxmox_lxc_selected[0].sha512sum | lower
+        fail_msg: "The selected archive is missing or corrupt. Check {{ proxmox_lxc_effective.ostemplate }}."
+      when: not ansible_check_mode or proxmox_lxc_template_cache.stat.exists
+
+# Show only the template name if a download was or would be necessary.
+# Показываем только имя шаблона при фактической или ожидаемой загрузке.
 - name: Display Proxmox appliance template download
   ansible.builtin.debug:
     msg: >-
-      Appliance template {{ proxmox_lxc_template_latest }}:
-      {{ 'WOULD DOWNLOAD' if ansible_check_mode else 'DOWNLOADED' }}
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}
+      template download for {{ proxmox_lxc_effective.ostemplate }}.
   when:
     - proxmox_lxc_debug_mode | bool
+    - proxmox_lxc_use_catalog | default(false)
+    - proxmox_lxc_template_cache is defined and proxmox_lxc_template_cache.stat is defined
     - >-
-      proxmox_lxc_template_download_result is defined
-      and (proxmox_lxc_template_download_result.changed | default(false) | bool)
+      (ansible_check_mode and not proxmox_lxc_template_cache.stat.exists)
+      or (proxmox_lxc_template_download_result is defined and proxmox_lxc_template_download_result is changed)
   tags:
     - debug
 
+# Build the guest interface from inventory.
+# Формируем интерфейс гостя по inventory.
 - name: Build the Proxmox net0 definition
   ansible.builtin.set_fact:
     proxmox_lxc_net0: >-
@@ -221,6 +336,8 @@
         ) | join(',')
       }}
 
+# Pass the exact template to creation and preserve an existing root filesystem.
+# При создании передаём точный шаблон, существующую корневую ФС сохраняем.
 - name: Manage the Proxmox LXC through the API
   community.proxmox.proxmox:
     api_host: "{{ proxmox_lxc_api_host }}"
@@ -254,7 +371,7 @@
     mount_volumes: >-
       {{ proxmox_lxc_effective.mount_volumes if proxmox_lxc_effective.mount_volumes | length > 0 else omit }}
     password: >-
-      {{ proxmox_lxc_root_password if proxmox_lxc_root_password is not none else omit }}
+      {{ proxmox_lxc_root_password if proxmox_lxc_root_password | default(none) is not none else omit }}
     pubkey: "{{ proxmox_lxc_pubkey if proxmox_lxc_pubkey is not none else omit }}"
     description: "{{ proxmox_lxc_effective.description }}"
     onboot: "{{ proxmox_lxc_onboot }}"
@@ -264,8 +381,11 @@
   delegate_to: localhost
   become: false
   no_log: true
+  diff: false
   register: proxmox_lxc_api_result
 
+# Check the local config before applying raw lines.
+# Проверяем файл перед применением дополнительных параметров.
 - name: Check the generated LXC configuration file
   ansible.builtin.stat:
     path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
@@ -273,6 +393,8 @@
   when:
     - proxmox_lxc_effective.extra_config_lines | length > 0
 
+# Validate individual configuration line requests.
+# Проверяем каждую заданную строку конфигурации.
 - name: Validate raw LXC configuration lines
   ansible.builtin.assert:
     that:
@@ -288,6 +410,8 @@
   loop_control:
     label: "{{ item.regexp | default('invalid item') }}"
 
+# Manage only the requested extra lines.
+# Управляем только запрошенными дополнительными строками.
 - name: Configure raw LXC settings unsupported by the API module
   ansible.builtin.lineinfile:
     path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
@@ -322,6 +446,7 @@
   delegate_to: localhost
   become: false
   no_log: true
+  diff: false
   when:
     - proxmox_lxc_start_after_create | bool
   register: proxmox_lxc_start_result
@@ -329,16 +454,18 @@
   retries: "{{ proxmox_lxc_start_retries }}"
   delay: "{{ proxmox_lxc_start_delay }}"
 
+# Report only safe guest identifiers for changed operations.
+# Для изменившихся операций выводим только безопасные идентификаторы гостя.
 - name: Display Proxmox LXC change summary
   ansible.builtin.debug:
     msg: >-
-      LXC {{ proxmox_lxc_target.proxmox.vmid }} on
-      {{ proxmox_lxc_effective.api_node }} was processed through the Proxmox API.
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}
+      LXC {{ proxmox_lxc_target.proxmox.vmid }} on {{ proxmox_lxc_effective.api_node }}.
   when:
     - proxmox_lxc_debug_mode | bool
     - >-
-      proxmox_lxc_api_result.changed | default(false) | bool
-      or proxmox_lxc_start_result.changed | default(false) | bool
-      or proxmox_lxc_raw_config_result.changed | default(false) | bool
+      (proxmox_lxc_api_result is defined and proxmox_lxc_api_result is changed)
+      or (proxmox_lxc_start_result is defined and proxmox_lxc_start_result is changed)
+      or (proxmox_lxc_raw_config_result is defined and proxmox_lxc_raw_config_result is changed)
   tags:
     - debug

@@ -1,19 +1,11 @@
 # proxmox_lxc
 
-## Русский
+Создаёт LXC и управляет его настройками через API Proxmox.
+`latest` выбирает свежий шаблон заданной ветки и проверяет SHA-512.
+Существующий контейнер сохраняет корневую ФС.
+[Руководство на русском](README_RUS.md)
 
-Роль создаёт или обновляет один LXC через `community.proxmox.proxmox`.
-VMID, узел и сеть берутся из inventory для `proxmox_lxc_target_host`.
-По запросу сама находит и загружает новейший шаблон указанной ОС из каталога
-appliance.
-
-Документация: [README_RUS.md](README_RUS.md)
-
-## English
-
-The role creates or updates one LXC with `community.proxmox.proxmox`.
-VMID, node, and network data come from inventory for `proxmox_lxc_target_host`.
-On request it also finds and downloads the newest appliance-catalog template for
-the requested OS.
-
-Documentation: [README_ENG.md](README_ENG.md)
+Creates and configures an LXC through the Proxmox API.
+`latest` selects a current template within the chosen OS branch and
+verifies SHA-512. Existing guests keep their root filesystem.
+[English guide](README_ENG.md)
