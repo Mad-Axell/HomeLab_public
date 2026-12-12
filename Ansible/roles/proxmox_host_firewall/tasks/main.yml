@@ -147,7 +147,7 @@
 - name: Report Proxmox host firewall candidate validation
   ansible.builtin.debug:
     msg: "Proxmox host firewall candidate compiled. Publication requested: {{ proxmox_host_firewall_apply }}."
-  when: proxmox_host_firewall_debug_mode and proxmox_host_firewall_compile is defined
+  when: (proxmox_host_firewall_debug_mode | bool) and proxmox_host_firewall_compile is defined
   tags:
     - debug
 
@@ -251,7 +251,7 @@
   ansible.builtin.debug:
     msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Proxmox native host firewall policy."
   when:
-    - proxmox_host_firewall_debug_mode
+    - proxmox_host_firewall_debug_mode | bool
     - >-
       (proxmox_host_firewall_host_result is defined and proxmox_host_firewall_host_result is changed)
       or (proxmox_host_firewall_cluster_result is defined and proxmox_host_firewall_cluster_result is changed)

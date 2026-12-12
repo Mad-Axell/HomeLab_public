@@ -1,0 +1,23 @@
+{{ proxmox_lxc_firewall_marker }}
+[OPTIONS]
+enable: 1
+dhcp: 0
+ndp: 0
+radv: 0
+macfilter: 1
+ipfilter: 1
+policy_in: DROP
+policy_out: DROP
+
+[IPSET ipfilter-net0]
+{{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32
+
+[RULES]
+{% for proxmox_lxc_firewall_rule in proxmox_lxc_firewall_rules | selectattr('direction', 'equalto', 'IN') %}
+IN ACCEPT -i net0 -source {{ proxmox_lxc_firewall_rule.peer }} -dest {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -p {{ proxmox_lxc_firewall_rule.protocol }} -dport {{ proxmox_lxc_firewall_rule.port }}
+{% endfor %}
+IN DROP
+{% for proxmox_lxc_firewall_rule in proxmox_lxc_firewall_rules | selectattr('direction', 'equalto', 'OUT') %}
+OUT ACCEPT -i net0 -source {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -dest {{ proxmox_lxc_firewall_rule.peer }} -p {{ proxmox_lxc_firewall_rule.protocol }} -dport {{ proxmox_lxc_firewall_rule.port }}
+{% endfor %}
+OUT DROP

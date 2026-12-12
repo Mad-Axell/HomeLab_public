@@ -1,0 +1,214 @@
+---
+# Check that a flow can be expressed as an exact transport tuple.
+# Проверить, что поток задаётся корректной парой адреса и порта.
+- name: Resolve Proxmox LXC firewall tuple validity
+  ansible.builtin.set_fact:
+    proxmox_lxc_firewall_rules_valid: >-
+      {%- set ns = namespace(valid=(proxmox_lxc_firewall_rules | type_debug == 'list')) -%}
+      {%- if ns.valid -%}
+        {%- for rule in proxmox_lxc_firewall_rules -%}
+          {%- if rule is not mapping or rule.direction | default('') not in ['IN', 'OUT']
+            or rule.protocol | default('') not in ['tcp', 'udp']
+            or rule.peer | default(none) is not string
+            or rule.peer is not match('^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '/([1-9]|[12][0-9]|3[0-2])$')
+            or rule.port | default(none) is not integer
+            or not (1 <= rule.port <= 65535) -%}
+              {%- set ns.valid = false -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ ns.valid }}
+
+# Validate the target identity and all required inputs before reading or writing its policy.
+# Проверить идентичность цели и входные данные до чтения или записи её политики.
+- name: Validate Proxmox LXC firewall inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - ansible_facts.hostname is match("^[a-zA-Z0-9][a-zA-Z0-9-]*$")
+      - proxmox_lxc_firewall_apply is boolean
+      - proxmox_lxc_firewall_vmid is integer
+      - proxmox_lxc_firewall_vmid >= 100
+      - proxmox_lxc_firewall_cidr is string
+      - proxmox_lxc_firewall_cidr is match('^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '/([1-9]|[12][0-9]|3[0-2])$')
+      - proxmox_lxc_firewall_mac is string
+      - proxmox_lxc_firewall_mac is match('^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+      - proxmox_lxc_firewall_bridge is string
+      - proxmox_lxc_firewall_bridge is match("^[a-zA-Z0-9_.-]+$")
+      - proxmox_lxc_firewall_rules_valid is true
+      - >-
+        not proxmox_lxc_firewall_apply or
+        ['IN', 'OUT'] | difference(proxmox_lxc_firewall_rules | map(attribute='direction') | list) | length == 0
+    fail_msg: "Provide one ordinary LXC identity and a reviewed rule list in both directions before publication."
+
+# Read the current interface settings without including unrelated guest data in logs.
+# Прочитать действующие сетевые параметры без вывода остальных данных гостя.
+- name: Read current Proxmox LXC interface settings
+  ansible.builtin.command:
+    argv: ["/usr/sbin/pct", "config", "{{ proxmox_lxc_firewall_vmid }}", "--current"]
+  register: proxmox_lxc_firewall_config
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# Extract network settings for the one interface that can be guarded.
+# Извлечь параметры единственного интерфейса, для которого предусмотрена защита.
+- name: Extract the Proxmox LXC interface profile
+  ansible.builtin.set_fact:
+    proxmox_lxc_firewall_interfaces: "{{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net[0-9]+: ') | list }}"
+    proxmox_lxc_firewall_net0: >-
+      {{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net0: ')
+         | first | default('net0: ') | regex_replace('^net0: ', '') }}
+
+# Refuse to publish through a stale interface binding or a missing firewall flag.
+# Отклонить применение при устаревшей привязке интерфейса или отсутствующем флаге firewall.
+- name: Require matching static net0 before preparing LXC firewall
+  ansible.builtin.assert:
+    that:
+      - proxmox_lxc_firewall_interfaces | length == 1
+      - "('ip=' ~ proxmox_lxc_firewall_cidr) in proxmox_lxc_firewall_net0.split(',')"
+      - "('hwaddr=' ~ (proxmox_lxc_firewall_mac | lower)) in (proxmox_lxc_firewall_net0 | lower).split(',')"
+      - "('bridge=' ~ proxmox_lxc_firewall_bridge) in proxmox_lxc_firewall_net0.split(',')"
+      - not proxmox_lxc_firewall_apply or 'firewall=1' in proxmox_lxc_firewall_net0.split(',')
+    fail_msg: "The running net0 identity must match inventory; publication requires its native firewall flag."
+
+# Detect the host backend as part of the compilation preflight.
+# Определить механизм фильтрации хоста перед компиляцией.
+- name: Read Proxmox host firewall backend for LXC
+  ansible.builtin.command:
+    argv: ["/usr/bin/pvesh", "get", "/nodes/{{ ansible_facts.hostname }}/firewall/options", "--output-format", "json"]
+  register: proxmox_lxc_firewall_backend
+  changed_when: false
+  check_mode: false
+
+# Check whether the classic native compiler applies to this node.
+# Проверить, применим ли классический компилятор на этом узле.
+- name: Require the classic firewall backend for LXC
+  ansible.builtin.assert:
+    that:
+      - not ((proxmox_lxc_firewall_backend.stdout | from_json).nftables | default(false) | bool)
+
+# Render the guest policy once for the native compiler and publisher.
+# Один раз сформировать политику гостя для компилятора и применения.
+- name: Render Proxmox LXC firewall candidate
+  ansible.builtin.set_fact:
+    proxmox_lxc_firewall_rendered: "{{ lookup('ansible.builtin.template', 'guest.fw.j2') }}"
+
+# Compile the candidate without touching the actual container or its interface.
+# Скомпилировать кандидата без изменения действующего контейнера и интерфейса.
+- name: Compile isolated Proxmox LXC firewall candidate
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - "/usr/bin/perl"
+      - "-MFile::Temp=tempdir"
+      - "-MJSON::PP=decode_json"
+      - "-MPVE::Firewall"
+      - "-e"
+      - |
+        local $SIG{__WARN__} = sub { die @_ };
+        my $data = decode_json(do { local $/; <STDIN> });
+        my $dir = tempdir(CLEANUP => 1);
+        my $vmid = $data->{vmid};
+        my %files = (
+            'cluster.fw' => "[OPTIONS]\nenable: 1\npolicy_in: DROP\npolicy_out: DROP\n\n[ALIASES]\nlocal_network 127.0.0.1/32\n",
+            'host.fw' => "[OPTIONS]\nenable: 1\nndp: 0\n",
+            "$vmid.fw" => $data->{guest},
+        );
+        for my $name (keys %files) {
+            open(my $file, '>', "$dir/$name") or die "open candidate: $!";
+            print $file $files{$name} or die "write candidate: $!";
+            close $file or die "close candidate: $!";
+        }
+        my $net = join(',', grep { !/^firewall=/ } split(',', $data->{net0})) . ',firewall=1';
+        my ($v4, $sets, $v6) = PVE::Firewall::compile(undef, undef, {
+            testdir => $dir, qemu => {}, lxc => { $vmid => {net0 => $net} }
+        }, undef);
+        my $prefix = 'veth' . $vmid . 'i0-';
+        my $ipset = "PVEFW-$vmid-ipfilter-net0-v4";
+        my $ip = quotemeta($data->{ipv4});
+        my @out = @{ $v4->{filter}->{$prefix . 'OUT'} || [] };
+        die "missing anti-spoof rules" unless
+            (grep { /--mac-source/ && /-j DROP/ } @out) &&
+            (grep { /\Q$ipset\E src -j DROP/ } @out) &&
+            (grep { /^add \Q$ipset\E $ip(?:\/32)?$/ } @{ $sets->{$ipset} || [] });
+        for my $rules ($v4, $v6) {
+            for my $direction ('IN', 'OUT') {
+                my $chain = $prefix . $direction;
+                die "missing explicit deny in $chain" unless
+                    grep { /^-A \Q$chain\E\s+-j DROP$/ } @{ $rules->{filter}->{$chain} || [] };
+            }
+        }
+        print "Native Proxmox LXC source guards and deny rules compiled\n";
+    stdin: >-
+      {{ {'vmid': proxmox_lxc_firewall_vmid, 'net0': proxmox_lxc_firewall_net0,
+          'ipv4': proxmox_lxc_firewall_cidr.split('/')[0], 'guest': proxmox_lxc_firewall_rendered} | to_json }}
+  register: proxmox_lxc_firewall_compile
+  changed_when: false
+  check_mode: false
+
+# Preserve native rules owned by another tool or operator before publication.
+# Сохранить действующие правила другого инструмента или владельца при применении.
+- name: Install approved native Proxmox LXC firewall policy
+  when: proxmox_lxc_firewall_apply
+  block:
+    # Read the datacenter state because the same flag controls guest applicability.
+    # Прочитать состояние Datacenter, поскольку этот флаг влияет и на правила гостя.
+    - name: Read Proxmox datacenter firewall state for LXC
+      ansible.builtin.command:
+        argv: ["/usr/bin/pvesh", "get", "/cluster/firewall/options", "--output-format", "json"]
+      register: proxmox_lxc_firewall_datacenter
+      changed_when: false
+      check_mode: false
+
+    # Inspect the existing file before assigning ownership.
+    # Проверить существующий файл перед принятием управления.
+    - name: Inspect the native firewall file for this LXC
+      ansible.builtin.stat:
+        path: "/etc/pve/firewall/{{ proxmox_lxc_firewall_vmid }}.fw"
+        follow: false
+      register: proxmox_lxc_firewall_stat
+
+    # Read a regular file for explicit ownership verification.
+    # Прочитать обычный файл для явной проверки владельца.
+    - name: Read existing Proxmox LXC firewall file
+      ansible.builtin.slurp:
+        src: "/etc/pve/firewall/{{ proxmox_lxc_firewall_vmid }}.fw"
+      when: proxmox_lxc_firewall_stat.stat.isreg | default(false)
+      register: proxmox_lxc_firewall_current
+      no_log: true
+
+    # Require the Datacenter policy and preserve any unowned native configuration.
+    # Проверить политику Datacenter и сохранить чужую конфигурацию гостя.
+    - name: Confirm LXC firewall publication prerequisites
+      ansible.builtin.assert:
+        that:
+          - (proxmox_lxc_firewall_datacenter.stdout | from_json).enable | default(false) | bool
+          - >-
+            not proxmox_lxc_firewall_stat.stat.exists or
+            (proxmox_lxc_firewall_current.content is defined and
+             (proxmox_lxc_firewall_current.content | b64decode).startswith(proxmox_lxc_firewall_marker ~ '\n'))
+        fail_msg: "Enable the approved host firewall first and review ownership of the guest firewall file."
+      no_log: true
+
+    # Publish only the selected guest's file and keep the prior owned version.
+    # Записать файл только выбранного гостя и сохранить предыдущую управляемую версию.
+    - name: Write native Proxmox LXC firewall file
+      ansible.builtin.copy:
+        content: "{{ proxmox_lxc_firewall_rendered }}"
+        dest: "/etc/pve/firewall/{{ proxmox_lxc_firewall_vmid }}.fw"
+        mode: "0640"
+        backup: true
+      register: proxmox_lxc_firewall_result
+
+# Display a safe summary for the checked target.
+# Показать безопасный итог для проверенного гостя.
+- name: Report Proxmox LXC firewall validation and publication
+  ansible.builtin.debug:
+    msg: >-
+      {{ ('WOULD CHANGE' if ansible_check_mode else 'CHANGED')
+         if proxmox_lxc_firewall_result is defined and proxmox_lxc_firewall_result is changed
+         else 'VALIDATED' }} native Proxmox LXC firewall for VMID {{ proxmox_lxc_firewall_vmid }}.
+  when: (proxmox_lxc_firewall_debug_mode | bool) and proxmox_lxc_firewall_compile is defined
+  tags:
+    - debug

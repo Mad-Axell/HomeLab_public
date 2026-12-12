@@ -1,0 +1,36 @@
+---
+# Integer or null. VMID of one ordinary single-interface container.
+# Целое число или null. VMID обычного контейнера с одним интерфейсом.
+proxmox_lxc_firewall_vmid: null
+
+# String or null. Expected static IPv4 and prefix on net0.
+# Строка или null. Ожидаемые статический IPv4 и префикс на net0.
+proxmox_lxc_firewall_cidr: null
+
+# String or null. Expected inventory MAC on net0.
+# Строка или null. Ожидаемый MAC интерфейса net0 из инвентаря.
+proxmox_lxc_firewall_mac: null
+
+# String or null. Expected inventory bridge for net0.
+# Строка или null. Ожидаемый мост для net0 из инвентаря.
+proxmox_lxc_firewall_bridge: null
+
+# List of mappings. Complete directional TCP/UDP flow list for this container.
+# Список словарей. Полный направленный список TCP/UDP-потоков контейнера.
+proxmox_lxc_firewall_rules: []
+
+# Boolean. Publish the verified guest file in an approved change window.
+# Логическое значение. Применить проверенный файл гостя в согласованное окно.
+proxmox_lxc_firewall_apply: false
+
+# Boolean. Show a short compilation and publication summary.
+# Логическое значение. Показать краткий итог компиляции и применения.
+proxmox_lxc_firewall_debug_mode: false
+
+# String. IPv4 syntax fragment reused in address and subnet checks.
+# Строка. Шаблон IPv4 для проверки адреса и подсети.
+proxmox_lxc_firewall_ipv4_pattern: "((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+
+# String. Identifies configuration managed by this role.
+# Строка. Маркер конфигурации, управляемой данной ролью.
+proxmox_lxc_firewall_marker: "# Managed by Ansible: proxmox_lxc_firewall"
