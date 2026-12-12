@@ -1,4 +1,26 @@
 ---
+# Validate the shape and privileges of additional rules before rendering native syntax.
+# Проверить формат и допустимые права дополнительных правил до формирования конфигурации.
+- name: Resolve Proxmox host firewall tuple validity
+  ansible.builtin.set_fact:
+    proxmox_host_firewall_rules_valid: >-
+      {%- set ns = namespace(valid=(proxmox_host_firewall_rules | type_debug == 'list')) -%}
+      {%- if ns.valid -%}
+        {%- for rule in proxmox_host_firewall_rules -%}
+          {%- if rule is not mapping or rule.direction | default('') not in ['IN', 'OUT']
+            or rule.protocol | default('') not in ['tcp', 'udp']
+            or rule.address | default(none) is not string
+            or rule.address is not match(proxmox_host_firewall_ipv4_pattern)
+            or rule.port | default(none) is not integer
+            or not (1 <= rule.port <= 65535)
+            or (rule.direction == 'IN' and rule.protocol == 'tcp'
+              and (rule.port in [22, 3128, 8006] or 5900 <= rule.port <= 5999 or 60000 <= rule.port <= 60050)) -%}
+            {%- set ns.valid = false -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ ns.valid }}
+
 # Validate required addresses, sources and additional tuples before using them in native syntax.
 # Проверить адреса, источники и дополнительные пары до их подстановки в правила.
 - name: Validate Proxmox host firewall inputs
@@ -18,22 +40,7 @@
       - proxmox_host_firewall_controller_address not in proxmox_host_firewall_admin_sources
       - proxmox_host_firewall_address not in proxmox_host_firewall_admin_sources
       - not proxmox_host_firewall_apply or proxmox_host_firewall_admin_sources | length > 0
-      - proxmox_host_firewall_rules | type_debug == 'list'
-      - >-
-        {%- set ns = namespace(valid=true) -%}
-        {%- for rule in proxmox_host_firewall_rules -%}
-          {%- if rule is not mapping or rule.direction | default('') not in ['IN', 'OUT']
-            or rule.protocol | default('') not in ['tcp', 'udp']
-            or rule.address | default(none) is not string
-            or rule.address is not match(proxmox_host_firewall_ipv4_pattern)
-            or rule.port | default(none) is not integer
-            or not (1 <= rule.port <= 65535)
-            or (rule.direction == 'IN' and rule.protocol == 'tcp'
-              and (rule.port in [22, 3128, 8006] or 5900 <= rule.port <= 5999 or 60000 <= rule.port <= 60050)) -%}
-              {%- set ns.valid = false -%}
-          {%- endif -%}
-        {%- endfor -%}
-        {{ ns.valid }}
+      - proxmox_host_firewall_rules_valid is true
     fail_msg: "Provide exact IPv4 sources, TCP/UDP tuples and confirmed ADMIN sources before applying."
 
 # Identify the installed Proxmox release without changing the node.
@@ -95,6 +102,7 @@
 # Скомпилировать только временные файлы и отклонить предупреждения или неверный порядок запретов.
 - name: Compile isolated Proxmox host firewall candidate
   ansible.builtin.command:
+    expand_argument_vars: false
     argv:
       - "/usr/bin/perl"
       - "-MFile::Temp=tempdir"
