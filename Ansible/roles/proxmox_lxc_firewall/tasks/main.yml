@@ -156,7 +156,11 @@
     # Прочитать состояние Datacenter, поскольку этот флаг влияет и на правила гостя.
     - name: Read Proxmox datacenter firewall state for LXC
       ansible.builtin.command:
-        argv: ["/usr/bin/pvesh", "get", "/cluster/firewall/options", "--output-format", "json"]
+        argv:
+          - "/usr/bin/perl"
+          - "-MPVE::Firewall"
+          - "-e"
+          - "print(PVE::Firewall::load_clusterfw_conf()->{options}->{enable} ? 1 : 0)"
       register: proxmox_lxc_firewall_datacenter
       changed_when: false
       check_mode: false
@@ -183,7 +187,7 @@
     - name: Confirm LXC firewall publication prerequisites
       ansible.builtin.assert:
         that:
-          - (proxmox_lxc_firewall_datacenter.stdout | from_json).enable | default(false) | bool
+          - proxmox_lxc_firewall_datacenter.stdout == '1'
           - >-
             not proxmox_lxc_firewall_stat.stat.exists or
             (proxmox_lxc_firewall_current.content is defined and

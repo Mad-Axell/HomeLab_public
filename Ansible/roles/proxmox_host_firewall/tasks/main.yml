@@ -160,7 +160,11 @@
     # Прочитать состояние Datacenter перед проверкой первого включения.
     - name: Read current Proxmox datacenter firewall state
       ansible.builtin.command:
-        argv: ["/usr/bin/pvesh", "get", "/cluster/firewall/options", "--output-format", "json"]
+        argv:
+          - "/usr/bin/perl"
+          - "-MPVE::Firewall"
+          - "-e"
+          - "print(PVE::Firewall::load_clusterfw_conf()->{options}->{enable} ? 1 : 0)"
       register: proxmox_host_firewall_datacenter
       changed_when: false
       check_mode: false
@@ -208,7 +212,7 @@
             | map(attribute='content') | map('b64decode')
             | reject('match', '^' ~ (proxmox_host_firewall_marker | regex_escape) ~ '\n') | list | length) == 0
           - >-
-            ((proxmox_host_firewall_datacenter.stdout | from_json).enable | default(false) | bool) or
+            proxmox_host_firewall_datacenter.stdout == '1' or
             proxmox_host_firewall_guest_files.matched == 0
         fail_msg: "Existing native files require ownership review before publication."
       no_log: true
