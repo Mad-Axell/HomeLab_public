@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh package repository addresses in the Proxmox firewall
+Wants=network-online.target
+After=network-online.target pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 {{ proxmox_host_firewall_repository_refresh_path }} refresh
+TimeoutStartSec=90

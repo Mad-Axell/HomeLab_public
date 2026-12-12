@@ -16,4 +16,7 @@ IN DROP
 {% for proxmox_host_firewall_rule in proxmox_host_firewall_rules | selectattr('direction', 'equalto', 'OUT') %}
 OUT ACCEPT -source local_network -dest {{ proxmox_host_firewall_rule.address }}/32 -p {{ proxmox_host_firewall_rule.protocol }} -dport {{ proxmox_host_firewall_rule.port }}
 {% endfor %}
+{% for proxmox_host_firewall_port in proxmox_host_firewall_repositories | map(attribute='port') | unique | sort %}
+OUT ACCEPT -source local_network -dest +package_tcp_{{ proxmox_host_firewall_port }} -p tcp -dport {{ proxmox_host_firewall_port }}
+{% endfor %}
 OUT DROP

@@ -15,6 +15,18 @@ proxmox_host_firewall_admin_sources: []
 # Список словарей. Точные TCP/UDP-пары с направлением, адресом и портом.
 proxmox_host_firewall_rules: []
 
+# String or null. IPv4 resolver queried for approved repository names.
+# Строка или null. IPv4-адрес DNS-сервера для разрешения утверждённых имён репозиториев.
+proxmox_host_firewall_repository_resolver: null
+
+# List of mappings. Approved repository FQDN and TCP port (80 or 443) pairs.
+# Список словарей. Утверждённые пары имени репозитория и TCP-порта (80 или 443).
+proxmox_host_firewall_repositories: []
+
+# String. Installed repository updater path on the Proxmox node.
+# Строка. Путь установленного обновления адресов репозиториев на узле Proxmox.
+proxmox_host_firewall_repository_refresh_path: "/usr/local/sbin/proxmox-firewall-repositories"
+
 # Boolean. Publish the native policy during an approved network change.
 # Логическое значение. Применить правила в согласованное окно сетевых работ.
 proxmox_host_firewall_apply: false

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the Proxmox firewall package repository address sets
+
+[Timer]
+OnActiveSec=25s
+OnUnitActiveSec=25s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

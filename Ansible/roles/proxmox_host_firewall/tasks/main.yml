@@ -21,6 +21,22 @@
       {%- endif -%}
       {{ ns.valid }}
 
+# Check approved package repository endpoint tuples before resolving them.
+# Проверить пары разрешённых имён репозиториев и портов до разрешения DNS.
+- name: Resolve Proxmox repository input validity
+  ansible.builtin.set_fact:
+    proxmox_host_firewall_repositories_valid: >-
+      {%- set ns = namespace(valid=(proxmox_host_firewall_repositories | type_debug == 'list')) -%}
+      {%- if ns.valid -%}
+        {%- for repo in proxmox_host_firewall_repositories -%}
+          {%- if repo is not mapping or repo.fqdn | default(none) is not string
+            or repo.port | default(none) is not integer or repo.port not in [80, 443] -%}
+            {%- set ns.valid = false -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ ns.valid }}
+
 # Validate required addresses, sources and additional tuples before using them in native syntax.
 # Проверить адреса, источники и дополнительные пары до их подстановки в правила.
 - name: Validate Proxmox host firewall inputs
@@ -41,7 +57,12 @@
       - proxmox_host_firewall_address not in proxmox_host_firewall_admin_sources
       - not proxmox_host_firewall_apply or proxmox_host_firewall_admin_sources | length > 0
       - proxmox_host_firewall_rules_valid is true
-    fail_msg: "Provide exact IPv4 sources, TCP/UDP tuples and confirmed ADMIN sources before applying."
+      - proxmox_host_firewall_repositories_valid is true
+      - >-
+        not proxmox_host_firewall_repositories or
+        (proxmox_host_firewall_repository_resolver is string and
+         proxmox_host_firewall_repository_resolver is match(proxmox_host_firewall_ipv4_pattern))
+    fail_msg: "Provide exact IPv4 sources, valid firewall tuples and repository inputs before compilation."
 
 # Identify the installed Proxmox release without changing the node.
 # Определить установленный выпуск Proxmox без изменения узла.
@@ -90,6 +111,24 @@
       - not ((proxmox_host_firewall_options.stdout | from_json).nftables | default(false) | bool)
     fail_msg: "This role supports standalone Proxmox VE 9 with the classic firewall."
 
+# Derive public repository addresses through the approved resolver in both run modes.
+# Получить публичные адреса репозиториев через утверждённый DNS в обоих режимах.
+- name: Resolve Proxmox package repository IPv4 sets
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/repository_firewall.py') }}"
+      - "resolve"
+    stdin: >-
+      {{ {'resolver': proxmox_host_firewall_repository_resolver,
+          'repositories': proxmox_host_firewall_repositories} | to_json }}
+  register: proxmox_host_firewall_repository_sets
+  when: proxmox_host_firewall_repositories | length > 0
+  changed_when: false
+  check_mode: false
+
 # Render the desired native files once for compilation and publication.
 # Один раз сформировать файлы Proxmox для компиляции и применения.
 - name: Render Proxmox host firewall policy
@@ -135,9 +174,17 @@
         my $source = quotemeta($data->{controller});
         die "missing explicit controller access"
             unless grep { /-s $source(?:\/32)?\b.*--dports 22,8006\b/ } @input;
+        my @output = @{ $v4->{filter}->{"PVEFW-HOST-OUT"} };
+        for my $port (@{ $data->{repo_ports} }) {
+            my ($drop) = grep { $output[$_] =~ /^-A PVEFW-HOST-OUT\s+-j DROP$/ } 0 .. $#output;
+            die "missing repository allow ahead of deny for TCP $port"
+                unless grep { $output[$_] =~ /package_tcp_\Q$port\E-v4 dst\b/ &&
+                              $output[$_] =~ /--dport \Q$port\E\b/ } 0 .. $drop - 1;
+        }
         print "Native Proxmox host policy compiled\n";
     stdin: >-
-      {{ proxmox_host_firewall_rendered | combine({'controller': proxmox_host_firewall_controller_address}) | to_json }}
+      {{ proxmox_host_firewall_rendered | combine({'controller': proxmox_host_firewall_controller_address,
+         'repo_ports': proxmox_host_firewall_repositories | map(attribute='port') | unique | list}) | to_json }}
   register: proxmox_host_firewall_compile
   changed_when: false
   check_mode: false
@@ -217,6 +264,62 @@
         fail_msg: "Existing native files require ownership review before publication."
       no_log: true
 
+    # Inspect the existing timer to support both check mode and removal of the repository profile.
+    # Проверить таймер для режима моделирования и удаления профиля репозиториев.
+    - name: Inspect the Proxmox repository refresh timer
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/proxmox-firewall-repositories.timer"
+      register: proxmox_host_firewall_repository_timer
+
+    # Install the updater and its units before publishing a policy that uses repository sets.
+    # Установить обновление адресов и юниты до записи использующей их политики.
+    - name: Install Proxmox repository refresh files
+      when: proxmox_host_firewall_repositories | length > 0
+      block:
+        # Install the resolver and serialized policy writer.
+        # Установить разрешение DNS и согласованную запись политики.
+        - name: Install Proxmox repository updater
+          ansible.builtin.copy:
+            src: "repository_firewall.py"
+            dest: "{{ proxmox_host_firewall_repository_refresh_path }}"
+            owner: "root"
+            group: "root"
+            mode: "0750"
+
+        # Install the oneshot unit that updates only the managed repository sets.
+        # Установить разовый юнит для обновления управляемых наборов репозиториев.
+        - name: Install Proxmox repository refresh service
+          ansible.builtin.template:
+            src: "proxmox-firewall-repositories.service.j2"
+            dest: "/etc/systemd/system/proxmox-firewall-repositories.service"
+            mode: "0644"
+          notify: Reload Proxmox host firewall systemd unit definitions
+
+        # Install the periodic refresh interval for the repository addresses.
+        # Установить таймер периодического обновления адресов репозиториев.
+        - name: Install Proxmox repository refresh timer
+          ansible.builtin.copy:
+            src: "proxmox-firewall-repositories.timer"
+            dest: "/etc/systemd/system/proxmox-firewall-repositories.timer"
+            mode: "0644"
+          notify: Reload Proxmox host firewall systemd unit definitions
+
+        # Load new unit definitions before trying to start their timer.
+        # Загрузить определения юнитов перед запуском таймера.
+        - name: Load installed Proxmox repository refresh units
+          ansible.builtin.meta: flush_handlers
+
+    # Start refresh for the selected repositories or stop a previously configured timer.
+    # Включить обновление репозиториев или остановить прежний таймер.
+    - name: Set the Proxmox repository refresh timer state
+      ansible.builtin.systemd_service:
+        name: "proxmox-firewall-repositories.timer"
+        state: "{{ 'started' if proxmox_host_firewall_repositories else 'stopped' }}"
+        enabled: "{{ proxmox_host_firewall_repositories | length > 0 }}"
+      when: >-
+        proxmox_host_firewall_repository_timer.stat.exists or
+        (not ansible_check_mode and proxmox_host_firewall_repositories | length > 0)
+
     # Put host rules in place before setting the datacenter enable flag.
     # Сначала записать правила узла, затем установить флаг включения Datacenter.
     - name: Install Proxmox host firewall file
@@ -227,15 +330,33 @@
         backup: true
       register: proxmox_host_firewall_host_result
 
-    # Activate the separately authorized host policy at datacenter level.
-    # Активировать отдельно согласованную политику хоста на уровне Datacenter.
+    # Publish Datacenter policy under the same lock used by repository refresh.
+    # Записать политику Datacenter под общей с обновлением репозиториев блокировкой.
     - name: Install Proxmox datacenter firewall file
-      ansible.builtin.copy:
-        content: "{{ proxmox_host_firewall_rendered.cluster }}"
-        dest: "/etc/pve/firewall/cluster.fw"
-        mode: "0640"
-        backup: true
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/repository_firewall.py') }}"
+          - "{{ 'preview' if ansible_check_mode else 'publish' }}"
+        stdin: "{{ proxmox_host_firewall_rendered.cluster }}"
+        stdin_add_newline: false
       register: proxmox_host_firewall_cluster_result
+      changed_when: proxmox_host_firewall_cluster_result.stdout_lines | first | default('') == 'CHANGED'
+      check_mode: false
+
+    # Display the native candidate diff when the operator explicitly requests it.
+    # Показать diff кандидата в штатном формате по явному запросу.
+    - name: Report Proxmox datacenter firewall candidate diff
+      ansible.builtin.debug:
+        msg: "{{ proxmox_host_firewall_cluster_result.stdout_lines[1:] | join('\n') }}"
+      when:
+        - ansible_check_mode and ansible_diff_mode
+        - proxmox_host_firewall_cluster_result is defined
+        - proxmox_host_firewall_cluster_result is changed
+      tags:
+        - debug
 
     # Confirm the native service reports the selected enabled configuration.
     # Проверить, что штатная служба сообщает о включённой конфигурации.

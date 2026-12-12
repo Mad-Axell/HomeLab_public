@@ -11,3 +11,7 @@ local_network {{ proxmox_host_firewall_address }}/32
 {% for proxmox_host_firewall_admin in proxmox_host_firewall_admin_sources | unique | sort %}
 {{ proxmox_host_firewall_admin }}/32
 {% endfor %}
+{% if proxmox_host_firewall_repositories %}
+
+{{ proxmox_host_firewall_repository_sets.stdout }}
+{% endif %}
