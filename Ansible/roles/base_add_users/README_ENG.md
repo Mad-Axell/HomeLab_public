@@ -1,4 +1,4 @@
-# add_users
+# base_add_users
 
 This role manages local Linux accounts, supplementary groups, and `sudo` membership. It does not configure PAM, password policy, or SSH.
 
@@ -42,6 +42,8 @@ This role manages local Linux accounts, supplementary groups, and `sudo` members
 - name: Manage local accounts
   hosts: linux
   become: true
+  vars_files:
+    - "../VARS/secrets.yml"
   roles:
     - role: base_add_users
       vars:
@@ -57,6 +59,14 @@ This role manages local Linux accounts, supplementary groups, and `sudo` members
 ## Check mode and diff mode
 
 Most tasks support `--check --diff`. Tasks that use password hashes have `no_log: true` and `diff: false`, so password values and diffs are not displayed.
+
+In `--check`, the role validates inputs and hash references and predicts
+group creation. If a supplementary group is pending or `sudo` would be
+installed for a user with `sudo: true`, the user module cannot verify
+membership yet. The role defers checks of that account and its home
+directory permissions. It checks other accounts as usual. Repeat
+`--check --diff` once the prerequisites exist for a full prediction.
+The order of operations during a normal run is unchanged.
 
 ## Dependencies
 

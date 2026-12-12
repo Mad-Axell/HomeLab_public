@@ -63,8 +63,8 @@
     label: "{{ item.1 }}"
   register: add_users_user_group_result
 
-# Create or update user accounts without logging password hashes.
-# Создание или обновление учетных записей без вывода хэшей паролей.
+# In check mode, defer only accounts whose supplementary groups are not created yet.
+# В режиме проверки отложить только записи, которым нужны ещё не созданные группы.
 - name: Manage user accounts
   ansible.builtin.user:
     name: "{{ item.name }}"
@@ -83,10 +83,23 @@
     label: "redacted user"
   no_log: true
   diff: false
+  when: >-
+    not ansible_check_mode or
+    (
+      (item.groups | default([]))
+      | ansible.builtin.intersect(
+          add_users_user_group_result.results
+          | selectattr('changed')
+          | map(attribute='item.1')
+          | list
+        )
+      | length == 0
+      and not (item.sudo | default(false) | bool and add_users_sudo_package_result is changed)
+    )
   register: add_users_user_result
 
-# Apply the requested permissions to created home directories.
-# Применение запрошенных прав к созданным домашним каталогам.
+# In check mode, defer home permissions for an account whose check was deferred.
+# При отложенной проверке пользователя отложить и проверку прав его домашнего каталога.
 - name: Set managed home directory permissions
   ansible.builtin.file:
     path: "{{ item.home if item.home is defined and item.home != '' else add_users_home_prefix + '/' + item.name }}"
@@ -97,14 +110,17 @@
   loop: "{{ add_users_users }}"
   loop_control:
     label: "{{ item.name }}"
-  when: item.create_home | default(add_users_create_home) | bool
+    index_var: add_users_home_index
+  when:
+    - item.create_home | default(add_users_create_home) | bool
+    - not ansible_check_mode or add_users_user_result.results[add_users_home_index] is not skipped
   register: add_users_home_result
 
 # Report the aggregate account-management result without revealing secrets.
 # Вывод агрегированного результата управления учетными записями без раскрытия секретов.
 - name: Display user account change summary
   ansible.builtin.debug:
-    msg: "User account configuration {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "User account configuration {{ 'WOULD CHANGE' if ansible_check_mode else 'changed' }}."
   when:
     - add_users_debug_mode | bool
     - >-
