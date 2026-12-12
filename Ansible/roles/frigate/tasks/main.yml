@@ -71,6 +71,8 @@
   diff: false
   register: frigate_configuration_result
   notify: Restart the guarded Frigate service
+  tags:
+    - frigate_app_config
 
 # Install the guarded lifecycle unit used at boot and during deployment.
 # Установка службы с проверкой хранилища для загрузки и развёртывания.

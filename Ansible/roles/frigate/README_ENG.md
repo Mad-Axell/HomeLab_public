@@ -63,6 +63,10 @@ This role creates a Frigate Docker Compose project and manages its startup throu
 
 Check mode previews file changes. Mount verification, the write probe and service startup run in normal mode after PVE has delivered the mount to the guest. The application configuration diff is disabled.
 
+For a storage-guard rollout in an existing LXC, use
+`--tags frigate --skip-tags frigate_app_config` to preserve the deployed
+`config/config.yml`. Use the normal playbook run for a fresh deployment.
+
 ## Dependencies
 
 - Docker Compose v2 and ready storage. The project plan specifies storage provisioning and the separate runtime controller.
