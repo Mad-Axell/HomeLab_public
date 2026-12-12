@@ -11,6 +11,9 @@ dns:
 {% for dns_adguard_upstream in dns_adguard_upstream_dns %}
     - {{ dns_adguard_upstream }}
 {% endfor %}
+{% if dns_adguard_seed_dns_options %}
+{{ dns_adguard_seed_dns_options | to_nice_yaml(indent=2) | indent(2, true) }}
+{% endif %}
 querylog:
   enabled: true
   file_enabled: true

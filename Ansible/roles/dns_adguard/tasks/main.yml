@@ -7,6 +7,18 @@
       - ansible_facts.os_family == 'Debian'
       - dns_adguard_upstream_dns is sequence
       - dns_adguard_upstream_dns | length > 0
+      - dns_adguard_seed_dns_options is mapping
+      - >-
+        (dns_adguard_seed_dns_options.keys()
+        | difference(dns_adguard_seed_dns_option_types.keys()) | length) == 0
+      - >-
+        (dns_adguard_seed_dns_options | dict2items | map(attribute='value')
+        | map('type_debug') | list) ==
+        (dns_adguard_seed_dns_options.keys() | map('extract', dns_adguard_seed_dns_option_types) | list)
+      - >-
+        (dns_adguard_seed_dns_options | dict2items | selectattr('value', 'sequence')
+        | map(attribute='value') | flatten(levels=1, skip_nulls=false)
+        | reject('string') | list | length) == 0
       - vault_dns_adguard_admin_password_hash is defined
     fail_msg: "dns_adguard requires Debian, at least one upstream DNS server, and vault_dns_adguard_admin_password_hash from VARS/secrets.yml."
   no_log: true

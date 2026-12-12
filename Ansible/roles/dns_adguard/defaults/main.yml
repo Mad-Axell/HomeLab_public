@@ -66,3 +66,20 @@ dns_adguard_upstream_dns:
 # String. Query log retention period seeded on first install (AdGuard duration, e.g. "7d").
 # Строка. Срок хранения журнала запросов при первичной установке (длительность AdGuard, напр. "7d").
 dns_adguard_querylog_interval: "7d"
+
+# Mapping. Optional supported DNS fields applied only to the initial configuration.
+# Словарь. Дополнительные поля DNS только для начальной конфигурации.
+dns_adguard_seed_dns_options: {}
+
+# Mapping. DNS seed fields and their expected value types.
+# Словарь. Поля DNS начальной конфигурации и типы их значений.
+dns_adguard_seed_dns_option_types:
+  local_ptr_upstreams: "list"
+  private_networks: "list"
+  bootstrap_dns: "list"
+  fallback_dns: "list"
+  use_private_ptr_resolvers: "bool"
+  hostsfile_enabled: "bool"
+  cache_enabled: "bool"
+  enable_dnssec: "bool"
+  aaaa_disabled: "bool"
