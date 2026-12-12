@@ -228,7 +228,7 @@
     # Прочитать действующие файлы, чтобы не заменить правила другого владельца.
     - name: Read existing Proxmox firewall files
       ansible.builtin.slurp:
-        src: "{{ proxmox_host_firewall_existing.path }}"
+        src: "{{ proxmox_host_firewall_existing.proxmox_host_firewall_path }}"
       loop: "{{ proxmox_host_firewall_paths.results[1:] }}"
       loop_control:
         loop_var: proxmox_host_firewall_existing
