@@ -1,0 +1,13 @@
+{{ proxmox_host_firewall_marker }}
+[OPTIONS]
+enable: 1
+policy_in: DROP
+policy_out: DROP
+
+[ALIASES]
+local_network {{ proxmox_host_firewall_address }}/32
+
+[IPSET management]
+{% for proxmox_host_firewall_admin in proxmox_host_firewall_admin_sources | unique | sort %}
+{{ proxmox_host_firewall_admin }}/32
+{% endfor %}

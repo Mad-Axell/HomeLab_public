@@ -1,0 +1,32 @@
+---
+# String or null. Managed IPv4 address of the independent Proxmox node.
+# Строка или null. Управляющий IPv4-адрес отдельного узла Proxmox.
+proxmox_host_firewall_address: null
+
+# String or null. IPv4 address of the controller approved for SSH and API.
+# Строка или null. IPv4-адрес контроллера с разрешением на SSH и API.
+proxmox_host_firewall_controller_address: null
+
+# List of strings. Independently verified administrative IPv4 sources.
+# Список строк. Независимо подтверждённые административные IPv4-источники.
+proxmox_host_firewall_admin_sources: []
+
+# List of mappings. Named TCP/UDP tuples with direction, address and port.
+# Список словарей. Точные TCP/UDP-пары с направлением, адресом и портом.
+proxmox_host_firewall_rules: []
+
+# Boolean. Publish the native policy during an approved network change.
+# Логическое значение. Применить правила в согласованное окно сетевых работ.
+proxmox_host_firewall_apply: false
+
+# Boolean. Show the planned or applied changes without dumping live rules.
+# Логическое значение. Показать планируемые или применённые изменения без вывода действующих правил.
+proxmox_host_firewall_debug_mode: false
+
+# String. Canonical dotted IPv4 address with no prefix or whitespace.
+# Строка. IPv4-адрес в десятичной записи без префикса и пробелов.
+proxmox_host_firewall_ipv4_pattern: "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$"
+
+# String. First line used to recognize the two files owned by this role.
+# Строка. Первая строка для определения двух файлов, управляемых этой ролью.
+proxmox_host_firewall_marker: "# Managed by Ansible: proxmox_host_firewall"

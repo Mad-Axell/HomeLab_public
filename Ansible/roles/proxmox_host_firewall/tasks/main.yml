@@ -1,0 +1,251 @@
+---
+# Validate required addresses, sources and additional tuples before using them in native syntax.
+# Проверить адреса, источники и дополнительные пары до их подстановки в правила.
+- name: Validate Proxmox host firewall inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - ansible_facts.hostname is match("^[a-zA-Z0-9][a-zA-Z0-9-]*$")
+      - proxmox_host_firewall_apply is boolean
+      - proxmox_host_firewall_address is string
+      - proxmox_host_firewall_address is match(proxmox_host_firewall_ipv4_pattern)
+      - proxmox_host_firewall_controller_address is string
+      - proxmox_host_firewall_controller_address is match(proxmox_host_firewall_ipv4_pattern)
+      - proxmox_host_firewall_address != proxmox_host_firewall_controller_address
+      - proxmox_host_firewall_admin_sources | type_debug == 'list'
+      - proxmox_host_firewall_admin_sources | reject('string') | list | length == 0
+      - proxmox_host_firewall_admin_sources | reject('match', proxmox_host_firewall_ipv4_pattern) | list | length == 0
+      - proxmox_host_firewall_controller_address not in proxmox_host_firewall_admin_sources
+      - proxmox_host_firewall_address not in proxmox_host_firewall_admin_sources
+      - not proxmox_host_firewall_apply or proxmox_host_firewall_admin_sources | length > 0
+      - proxmox_host_firewall_rules | type_debug == 'list'
+      - >-
+        {%- set ns = namespace(valid=true) -%}
+        {%- for rule in proxmox_host_firewall_rules -%}
+          {%- if rule is not mapping or rule.direction | default('') not in ['IN', 'OUT']
+            or rule.protocol | default('') not in ['tcp', 'udp']
+            or rule.address | default(none) is not string
+            or rule.address is not match(proxmox_host_firewall_ipv4_pattern)
+            or rule.port | default(none) is not integer
+            or not (1 <= rule.port <= 65535)
+            or (rule.direction == 'IN' and rule.protocol == 'tcp'
+              and (rule.port in [22, 3128, 8006] or 5900 <= rule.port <= 5999 or 60000 <= rule.port <= 60050)) -%}
+              {%- set ns.valid = false -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.valid }}
+    fail_msg: "Provide exact IPv4 sources, TCP/UDP tuples and confirmed ADMIN sources before applying."
+
+# Identify the installed Proxmox release without changing the node.
+# Определить установленный выпуск Proxmox без изменения узла.
+- name: Read Proxmox VE release
+  ansible.builtin.command:
+    argv: ["/usr/bin/pveversion"]
+  register: proxmox_host_firewall_version
+  changed_when: false
+  check_mode: false
+
+# Check the configuration surfaces and confirm this is an independent node.
+# Проверить наличие файлов конфигурации и убедиться, что узел независимый.
+- name: Inspect Proxmox host firewall paths
+  ansible.builtin.stat:
+    path: "{{ proxmox_host_firewall_path }}"
+    follow: false
+  loop:
+    - "/etc/pve/corosync.conf"
+    - "/etc/pve/nodes/{{ ansible_facts.hostname }}/host.fw"
+    - "/etc/pve/firewall/cluster.fw"
+  loop_control:
+    loop_var: proxmox_host_firewall_path
+  register: proxmox_host_firewall_paths
+
+# Detect the active backend selection before using its compiler.
+# Определить выбранный механизм фильтрации до вызова компилятора.
+- name: Read Proxmox host firewall backend option
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/pvesh"
+      - "get"
+      - "/nodes/{{ ansible_facts.hostname }}/firewall/options"
+      - "--output-format"
+      - "json"
+  register: proxmox_host_firewall_options
+  changed_when: false
+  check_mode: false
+
+# Refuse to change clustered nodes or switch their firewall backend.
+# Отклонить кластерные узлы и смену механизма фильтрации.
+- name: Require independent Proxmox VE 9 with the classic firewall
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_firewall_version.stdout is match('^pve-manager/9[.]')
+      - not proxmox_host_firewall_paths.results[0].stat.exists
+      - not ((proxmox_host_firewall_options.stdout | from_json).nftables | default(false) | bool)
+    fail_msg: "This role supports standalone Proxmox VE 9 with the classic firewall."
+
+# Render the desired native files once for compilation and publication.
+# Один раз сформировать файлы Proxmox для компиляции и применения.
+- name: Render Proxmox host firewall policy
+  ansible.builtin.set_fact:
+    proxmox_host_firewall_rendered:
+      cluster: "{{ lookup('ansible.builtin.template', 'cluster.fw.j2') }}"
+      host: "{{ lookup('ansible.builtin.template', 'host.fw.j2') }}"
+
+# Compile only temporary candidates and reject native parser warnings or misplaced drops.
+# Скомпилировать только временные файлы и отклонить предупреждения или неверный порядок запретов.
+- name: Compile isolated Proxmox host firewall candidate
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/perl"
+      - "-MFile::Temp=tempdir"
+      - "-MJSON::PP=decode_json"
+      - "-MPVE::Firewall"
+      - "-e"
+      - |
+        local $SIG{__WARN__} = sub { die @_ };
+        my $data = decode_json(do { local $/; <STDIN> });
+        my $dir = tempdir(CLEANUP => 1);
+        for my $name ('cluster', 'host') {
+            open(my $file, '>', "$dir/$name.fw") or die "open candidate: $!";
+            print $file $data->{$name} or die "write candidate: $!";
+            close $file or die "close candidate: $!";
+        }
+        my ($v4, undef, $v6) = PVE::Firewall::compile(
+            undef, undef, {testdir => $dir, qemu => {}, lxc => {}}, undef
+        );
+        for my $rules ($v4, $v6) {
+            for my $direction ('IN', 'OUT') {
+                my $name = "PVEFW-HOST-$direction";
+                my @chain = @{ $rules->{filter}->{$name} || [] };
+                my ($drop) = grep { $chain[$_] =~ /^-A \Q$name\E\s+-j DROP$/ } 0 .. $#chain;
+                die "missing explicit terminal deny in $name" unless defined($drop);
+                my ($implicit) = grep { $chain[$_] =~ /--dport (?:3128|5900:5999|60000:60050)\b/ } 0 .. $#chain;
+                die "implicit access precedes deny in $name" if defined($implicit) && $implicit < $drop;
+            }
+        }
+        my @input = @{ $v4->{filter}->{"PVEFW-HOST-IN"} };
+        my $source = quotemeta($data->{controller});
+        die "missing explicit controller access"
+            unless grep { /-s $source(?:\/32)?\b.*--dports 22,8006\b/ } @input;
+        print "Native Proxmox host policy compiled\n";
+    stdin: >-
+      {{ proxmox_host_firewall_rendered | combine({'controller': proxmox_host_firewall_controller_address}) | to_json }}
+  register: proxmox_host_firewall_compile
+  changed_when: false
+  check_mode: false
+
+# Show a summary without printing the assembled rules or the live configuration.
+# Показать итог проверки без вывода собранных правил и рабочей конфигурации.
+- name: Report Proxmox host firewall candidate validation
+  ansible.builtin.debug:
+    msg: "Proxmox host firewall candidate compiled. Publication requested: {{ proxmox_host_firewall_apply }}."
+  when: proxmox_host_firewall_debug_mode and proxmox_host_firewall_compile is defined
+  tags:
+    - debug
+
+# Publish only in the approved mode and keep unrelated files outside role ownership.
+# Применять только в согласованном режиме и сохранять файлы вне зоны ответственности роли.
+- name: Publish the approved Proxmox host firewall policy
+  when: proxmox_host_firewall_apply
+  block:
+    # Read the existing datacenter state before considering first activation.
+    # Прочитать состояние Datacenter перед проверкой первого включения.
+    - name: Read current Proxmox datacenter firewall state
+      ansible.builtin.command:
+        argv: ["/usr/bin/pvesh", "get", "/cluster/firewall/options", "--output-format", "json"]
+      register: proxmox_host_firewall_datacenter
+      changed_when: false
+      check_mode: false
+
+    # Require the selected backend service to be ready before publishing files.
+    # Проверить, что служба выбранного механизма готова принять файлы.
+    - name: Confirm the classic Proxmox firewall service is running
+      ansible.builtin.command:
+        argv: ["/usr/bin/systemctl", "is-active", "--quiet", "pve-firewall.service"]
+      changed_when: false
+      check_mode: false
+
+    # Read existing files to avoid replacing independently managed native rules.
+    # Прочитать действующие файлы, чтобы не заменить правила другого владельца.
+    - name: Read existing Proxmox firewall files
+      ansible.builtin.slurp:
+        src: "{{ proxmox_host_firewall_existing.path }}"
+      loop: "{{ proxmox_host_firewall_paths.results[1:] }}"
+      loop_control:
+        loop_var: proxmox_host_firewall_existing
+      when: proxmox_host_firewall_existing.stat.exists and proxmox_host_firewall_existing.stat.isreg
+      register: proxmox_host_firewall_current
+      no_log: true
+
+    # Identify guest configs that could be activated by the datacenter switch.
+    # Найти конфигурации гостей, на которые может повлиять включение Datacenter.
+    - name: Inspect existing Proxmox guest firewall files
+      ansible.builtin.find:
+        paths: "/etc/pve/firewall"
+        patterns: "[0-9]*.fw"
+        file_type: file
+        recurse: false
+      register: proxmox_host_firewall_guest_files
+
+    # Confirm the existing policy is role-owned and first activation cannot enable unmanaged guest rules.
+    # Убедиться, что правила принадлежат роли, а первый запуск не включит сторонний firewall гостей.
+    - name: Confirm Proxmox firewall publication prerequisites
+      ansible.builtin.assert:
+        that:
+          - >-
+            (proxmox_host_firewall_paths.results[1:] | selectattr('stat.exists') | list | length) ==
+            (proxmox_host_firewall_current.results | selectattr('content', 'defined') | list | length)
+          - >-
+            (proxmox_host_firewall_current.results | selectattr('content', 'defined')
+            | map(attribute='content') | map('b64decode')
+            | reject('match', '^' ~ (proxmox_host_firewall_marker | regex_escape) ~ '\n') | list | length) == 0
+          - >-
+            ((proxmox_host_firewall_datacenter.stdout | from_json).enable | default(false) | bool) or
+            proxmox_host_firewall_guest_files.matched == 0
+        fail_msg: "Existing native files require ownership review before publication."
+      no_log: true
+
+    # Put host rules in place before setting the datacenter enable flag.
+    # Сначала записать правила узла, затем установить флаг включения Datacenter.
+    - name: Install Proxmox host firewall file
+      ansible.builtin.copy:
+        content: "{{ proxmox_host_firewall_rendered.host }}"
+        dest: "/etc/pve/nodes/{{ ansible_facts.hostname }}/host.fw"
+        mode: "0640"
+        backup: true
+      register: proxmox_host_firewall_host_result
+
+    # Activate the separately authorized host policy at datacenter level.
+    # Активировать отдельно согласованную политику хоста на уровне Datacenter.
+    - name: Install Proxmox datacenter firewall file
+      ansible.builtin.copy:
+        content: "{{ proxmox_host_firewall_rendered.cluster }}"
+        dest: "/etc/pve/firewall/cluster.fw"
+        mode: "0640"
+        backup: true
+      register: proxmox_host_firewall_cluster_result
+
+    # Confirm the native service reports the selected enabled configuration.
+    # Проверить, что штатная служба сообщает о включённой конфигурации.
+    - name: Read back Proxmox firewall status after publication
+      ansible.builtin.command:
+        argv: ["/usr/sbin/pve-firewall", "status"]
+      register: proxmox_host_firewall_status
+      changed_when: false
+      until: "'Status: enabled/running' in proxmox_host_firewall_status.stdout"
+      retries: 5
+      delay: 2
+      when: not ansible_check_mode
+
+# Report whether either owned file changed.
+# Сообщить, изменился ли один из управляемых файлов.
+- name: Report Proxmox firewall publication
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Proxmox native host firewall policy."
+  when:
+    - proxmox_host_firewall_debug_mode
+    - >-
+      (proxmox_host_firewall_host_result is defined and proxmox_host_firewall_host_result is changed)
+      or (proxmox_host_firewall_cluster_result is defined and proxmox_host_firewall_cluster_result is changed)
+  tags:
+    - debug
