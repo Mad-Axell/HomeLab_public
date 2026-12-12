@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 POLICY = Path("/etc/pve/firewall/cluster.fw")
-LOCK = Path("/run/lock/proxmox-host-firewall.lock")
+LOCK = Path("/run/proxmox-host-firewall.lock")
 BACKUPS = Path("/var/backups/proxmox-host-firewall")
 OWNER = "# Managed by Ansible: proxmox_host_firewall"
 BEGIN = "# Begin managed package repository IP sets"
@@ -148,7 +148,7 @@ def main(mode):
         fcntl.flock(lock, fcntl.LOCK_EX)
         current = owned_contents(POLICY)
         desired = sys.stdin.read() if mode == "publish" else refreshed_policy(current)
-        if desired and not desired.startswith(OWNER + "\n"):
+        if (mode == "publish" or desired) and not desired.startswith(OWNER + "\n"):
             raise ValueError("Candidate firewall policy lacks the role ownership marker")
         publish(POLICY, current, desired, backup=mode == "publish")
 
