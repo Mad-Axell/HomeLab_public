@@ -6,6 +6,7 @@ import fcntl
 import ipaddress
 import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -117,7 +118,9 @@ def publish(path, current, desired, backup=False):
         raise ValueError("Firewall policy changed during reconciliation")
     if backup and current:
         BACKUPS.mkdir(mode=0o700, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", dir=BACKUPS, prefix="cluster.fw-",
+        if BACKUPS.is_symlink() or BACKUPS.stat().st_uid != 0 or BACKUPS.stat().st_mode & 0o077:
+            raise ValueError("Firewall policy backup directory is not private")
+        with tempfile.NamedTemporaryFile(mode="w", dir=BACKUPS, prefix=path.name + "-",
                                          delete=False) as copy:
             copy.write(current)
     subprocess.run(
@@ -128,33 +131,39 @@ def publish(path, current, desired, backup=False):
     print("CHANGED")
 
 
-def main(mode):
+def main(mode, node=None):
     if mode == "resolve":
         print(render_block(json.load(sys.stdin)))
         return
+    path = POLICY
+    if mode in ("preview-host", "publish-host"):
+        if node != socket.gethostname().split(".")[0] or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]*", node):
+            raise ValueError("Host firewall node does not match the local hostname")
+        path = Path("/etc/pve/nodes") / node / "host.fw"
+        mode = mode.removesuffix("-host")
     if mode == "preview":
         desired = sys.stdin.read()
-        current = owned_contents(POLICY)
+        current = owned_contents(path)
         print("CHANGED" if current != desired else "UNCHANGED")
         if current != desired:
             sys.stdout.writelines(difflib.unified_diff(
                 current.splitlines(keepends=True), desired.splitlines(keepends=True),
-                fromfile=str(POLICY) + " (current)", tofile=str(POLICY) + " (candidate)",
+                fromfile=str(path) + " (current)", tofile=str(path) + " (candidate)",
             ))
         return
     if mode not in ("publish", "refresh") or Path("/etc/pve/corosync.conf").exists():
         raise ValueError("This operation requires a standalone Proxmox node")
     with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        current = owned_contents(POLICY)
+        current = owned_contents(path)
         desired = sys.stdin.read() if mode == "publish" else refreshed_policy(current)
         if (mode == "publish" or desired) and not desired.startswith(OWNER + "\n"):
             raise ValueError("Candidate firewall policy lacks the role ownership marker")
-        publish(POLICY, current, desired, backup=mode == "publish")
+        publish(path, current, desired, backup=mode == "publish")
 
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        main(*sys.argv[1:])
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         sys.exit(f"Repository firewall update failed: {error}")

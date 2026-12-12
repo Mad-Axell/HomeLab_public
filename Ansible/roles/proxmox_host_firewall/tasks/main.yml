@@ -320,15 +320,22 @@
         proxmox_host_firewall_repository_timer.stat.exists or
         (not ansible_check_mode and proxmox_host_firewall_repositories | length > 0)
 
-    # Put host rules in place before setting the datacenter enable flag.
-    # Сначала записать правила узла, затем установить флаг включения Datacenter.
+    # Use the native pmxcfs writer for host policy before enabling Datacenter.
+    # Сначала записать правила узла штатным средством pmxcfs, затем включать Datacenter.
     - name: Install Proxmox host firewall file
-      ansible.builtin.copy:
-        content: "{{ proxmox_host_firewall_rendered.host }}"
-        dest: "/etc/pve/nodes/{{ ansible_facts.hostname }}/host.fw"
-        mode: "0640"
-        backup: true
+      ansible.builtin.command:
+        expand_argument_vars: false
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/repository_firewall.py') }}"
+          - "{{ 'preview-host' if ansible_check_mode else 'publish-host' }}"
+          - "{{ ansible_facts.hostname }}"
+        stdin: "{{ proxmox_host_firewall_rendered.host }}"
+        stdin_add_newline: false
       register: proxmox_host_firewall_host_result
+      changed_when: proxmox_host_firewall_host_result.stdout_lines | first | default('') == 'CHANGED'
+      check_mode: false
 
     # Publish Datacenter policy under the same lock used by repository refresh.
     # Записать политику Datacenter под общей с обновлением репозиториев блокировкой.
@@ -348,13 +355,16 @@
 
     # Display the native candidate diff when the operator explicitly requests it.
     # Показать diff кандидата в штатном формате по явному запросу.
-    - name: Report Proxmox datacenter firewall candidate diff
+    - name: Report Proxmox host and datacenter firewall candidate diff
       ansible.builtin.debug:
-        msg: "{{ proxmox_host_firewall_cluster_result.stdout_lines[1:] | join('\n') }}"
+        msg: >-
+          {{ (proxmox_host_firewall_host_result.stdout_lines[1:] +
+              proxmox_host_firewall_cluster_result.stdout_lines[1:]) | join('\n') }}
       when:
         - ansible_check_mode and ansible_diff_mode
+        - proxmox_host_firewall_host_result is defined
         - proxmox_host_firewall_cluster_result is defined
-        - proxmox_host_firewall_cluster_result is changed
+        - proxmox_host_firewall_host_result is changed or proxmox_host_firewall_cluster_result is changed
       tags:
         - debug
 
