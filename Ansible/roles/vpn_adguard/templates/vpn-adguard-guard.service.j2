@@ -11,6 +11,7 @@ ExecStartPre=/usr/sbin/sysctl -qw net.ipv4.ip_forward=0
 ExecStart={{ vpn_adguard_nft_command }} -f {{ vpn_adguard_nftables_file }}
 ExecStartPost=/usr/sbin/sysctl -qw net.ipv4.ip_forward=1
 ExecReload={{ vpn_adguard_nft_command }} -f {{ vpn_adguard_nftables_file }}
+ExecReload=/usr/sbin/sysctl -qw net.ipv4.ip_forward=1
 ExecStopPost=/usr/sbin/sysctl -qw net.ipv4.ip_forward=0
 
 [Install]

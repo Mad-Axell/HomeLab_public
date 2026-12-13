@@ -225,6 +225,37 @@
     - vpn_adguard_gateway_enabled | bool
     - not ansible_check_mode or vpn_adguard_guard_unit_stat.stat.exists
 
+# Request repair if an owned table vanished while the gateway service remained active.
+# Запрос восстановления, если собственная таблица исчезла при активном сервисе шлюза.
+- name: Schedule gateway reload for missing live tables
+  ansible.builtin.command:
+    cmd: "{{ vpn_adguard_nft_command }} list table {{ vpn_adguard_live_table }}"
+  loop:
+    - "inet {{ vpn_adguard_guard_table }}"
+    - "ip {{ vpn_adguard_nftables_table }}"
+  loop_control:
+    loop_var: vpn_adguard_live_table
+  register: vpn_adguard_live_table_result
+  changed_when: vpn_adguard_live_table_result.rc == 1
+  failed_when: vpn_adguard_live_table_result.rc not in [0, 1]
+  notify: Reload AdGuard VPN gateway rules
+  when: vpn_adguard_gateway_enabled | bool and not ansible_check_mode
+
+# Close forwarding before repairing a missing filter or NAT table.
+# Отключение пересылки перед восстановлением отсутствующей таблицы фильтрации или NAT.
+- name: Disable forwarding while repairing missing gateway tables
+  ansible.posix.sysctl:
+    name: "net.ipv4.ip_forward"
+    value: "0"
+    sysctl_file: "{{ vpn_adguard_sysctl_file }}"
+    sysctl_set: true
+    reload: false
+    state: present
+  when:
+    - vpn_adguard_gateway_enabled | bool
+    - not ansible_check_mode
+    - vpn_adguard_live_table_result is changed
+
 # Activate a changed policy before writing or starting the client unit.
 # Загрузка изменённой политики до записи или запуска юнита клиента.
 - name: Activate changed gateway rules before the tunnel
