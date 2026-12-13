@@ -5,3 +5,4 @@
   ansible.builtin.systemd:
     name: "{{ dns_unbound_service_name }}"
     state: restarted
+  when: dns_unbound_service_state == 'started'

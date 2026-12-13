@@ -5,6 +5,8 @@ server:
   port: {{ dns_unbound_listen_port }}
   num-threads: {{ dns_unbound_num_threads }}
   root-hints: "{{ dns_unbound_root_hints_path }}"
+{% if not dns_unbound_package_anchor_result.stat.exists %}
   auto-trust-anchor-file: "{{ dns_unbound_root_key_path }}"
+{% endif %}
   hide-identity: yes
   hide-version: yes

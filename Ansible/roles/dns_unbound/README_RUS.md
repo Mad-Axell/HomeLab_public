@@ -5,8 +5,9 @@
 ## Что делает
 
 - Устанавливает `unbound` и `unbound-anchor`.
-- Создает trust anchor и скачивает root hints.
-- Создает проверяемую конфигурацию и управляет сервисом Unbound.
+- Использует пакетную директиву trust anchor при её наличии. Проверяет, что она указывает на выбранный root key. При отсутствии пакетной конфигурации добавляет эту директиву в управляемый файл.
+- Создаёт root key при его отсутствии и скачивает root hints.
+- Проверяет управляемый фрагмент и полную конфигурацию Unbound. При ошибке полной проверки возвращает прежний фрагмент или удаляет впервые созданный. При успешной проверке изменения уведомляет handler активного сервиса.
 
 ## Требования
 
@@ -16,7 +17,7 @@
 ## Изменяемые ресурсы
 
 - Packages: `unbound`, `unbound-anchor`.
-- Files: root key, root hints и `/etc/unbound/unbound.conf.d/10-server.conf`.
+- Files: root key, root hints, `/etc/unbound/unbound.conf.d/10-server.conf` и его резервная копия при изменении.
 - Services: `unbound`.
 - Users/groups: none.
 - Firewall/API objects: none.
@@ -34,7 +35,8 @@
 | `dns_unbound_num_threads` | integer | no | `2` | Число рабочих потоков. |
 | `dns_unbound_root_hints_url` | string | no | Internic URL | URL root hints. |
 | `dns_unbound_config_path` | string | no | путь Debian | Путь конфигурации. |
-| `dns_unbound_root_key_path` | string | no | путь Debian | Путь trust anchor. |
+| `dns_unbound_package_anchor_config_path` | string | internal | `"/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"` | Файл директивы trust anchor, установленной пакетом. |
+| `dns_unbound_root_key_path` | string | no | `"/var/lib/unbound/root.key"` | Путь trust anchor. При существующей пакетной директиве её путь должен совпадать с этой настройкой. |
 | `dns_unbound_root_hints_path` | string | no | путь Debian | Путь root hints. |
 
 ## Использование
@@ -52,7 +54,9 @@
 
 ## Check mode и diff mode
 
-Создание trust anchor и скачивание root hints имеют ограничения check mode. Конфигурация перед заменой проверяется `unbound-checkconf`; ее изменение вызывает handler перезапуска.
+Создание trust anchor и скачивание root hints имеют ограничения check mode.
+Полная проверка через `unbound-checkconf` выполняется при реальном прогоне после рендера.
+На хосте без пакета check mode показывает фрагмент до появления пакетной директивы.
 
 ## Зависимости
 

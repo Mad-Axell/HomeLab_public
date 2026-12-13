@@ -38,6 +38,10 @@ dns_unbound_root_hints_url: "https://www.internic.net/domain/named.cache"
 # Строка. Путь к управляемой конфигурации Unbound.
 dns_unbound_config_path: "/etc/unbound/unbound.conf.d/10-server.conf"
 
+# String. Internal path to the Debian package trust-anchor configuration.
+# Строка. Внутренний путь к конфигурации trust anchor из пакета Debian.
+dns_unbound_package_anchor_config_path: "/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"
+
 # String. DNSSEC trust-anchor path.
 # Строка. Путь к DNSSEC trust anchor.
 dns_unbound_root_key_path: "/var/lib/unbound/root.key"

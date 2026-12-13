@@ -20,6 +20,32 @@
     update_cache: true
   register: dns_unbound_package_result
 
+# Detect the package-owned root anchor before rendering the resolver configuration.
+# Проверка конфигурации корневого trust anchor из пакета до рендера резолвера.
+- name: Inspect Debian trust anchor configuration
+  ansible.builtin.stat:
+    path: "{{ dns_unbound_package_anchor_config_path }}"
+  register: dns_unbound_package_anchor_result
+
+# Read the package directive to verify it points to the requested trust anchor.
+# Чтение пакетной директивы для проверки пути к требуемому trust anchor.
+- name: Read Debian trust anchor configuration
+  ansible.builtin.slurp:
+    src: "{{ dns_unbound_package_anchor_config_path }}"
+  register: dns_unbound_package_anchor_config_result
+  when: dns_unbound_package_anchor_result.stat.exists
+
+# Require a single owner of the requested root anchor.
+# Проверка, что корневой trust anchor задаёт один владелец.
+- name: Verify Debian trust anchor configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        (dns_unbound_package_anchor_config_result.content | b64decode)
+        is search('(?m)^\s*auto-trust-anchor-file:\s*"' ~ (dns_unbound_root_key_path | regex_escape) ~ '"\s*(?:#.*)?$')
+    fail_msg: "The package-owned Unbound trust anchor does not match dns_unbound_root_key_path."
+  when: dns_unbound_package_anchor_result.stat.exists
+
 # Create the DNSSEC trust anchor only when it does not already exist.
 # Создание DNSSEC trust anchor только при его отсутствии.
 - name: Create Unbound DNSSEC trust anchor
@@ -41,18 +67,58 @@
     mode: "0644"
   register: dns_unbound_hints_result
 
-# Write and validate the resolver configuration before requesting a restart.
-# Запись и проверка конфигурации резолвера до запроса перезапуска.
+# Check the complete configuration and roll back the managed file if it is invalid.
+# Проверка полной конфигурации и возврат управляемого файла при ошибке.
 - name: Configure Unbound resolver
-  ansible.builtin.template:
-    src: "10-server.conf.j2"
-    dest: "{{ dns_unbound_config_path }}"
-    owner: "root"
-    group: "root"
-    mode: "0644"
-    validate: "unbound-checkconf %s"
-  notify: Restart Unbound
-  register: dns_unbound_configuration_result
+  block:
+    # Keep the prior file available until all included fragments pass validation.
+    # Сохранение прежнего файла до проверки всех подключённых фрагментов.
+    - name: Render Unbound configuration
+      ansible.builtin.template:
+        src: "10-server.conf.j2"
+        dest: "{{ dns_unbound_config_path }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        validate: "unbound-checkconf %s"
+        backup: true
+      register: dns_unbound_configuration_result
+
+    # Validate the effective configuration before starting or restarting Unbound.
+    # Проверка действующей конфигурации до запуска или перезапуска Unbound.
+    - name: Validate full Unbound configuration
+      ansible.builtin.command: unbound-checkconf
+      changed_when: dns_unbound_configuration_result.changed
+      when: not ansible_check_mode
+      notify: Restart Unbound
+  rescue:
+    # Restore the previous version of an existing managed file.
+    # Возврат прежней версии существующего управляемого файла.
+    - name: Restore previous Unbound configuration
+      ansible.builtin.copy:
+        src: "{{ dns_unbound_configuration_result.backup_file }}"
+        dest: "{{ dns_unbound_config_path }}"
+        remote_src: true
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      when: dns_unbound_configuration_result.backup_file is defined
+
+    # Remove the new managed file if it had no previous version.
+    # Удаление нового управляемого файла при отсутствии предыдущей версии.
+    - name: Remove rejected new Unbound configuration
+      ansible.builtin.file:
+        path: "{{ dns_unbound_config_path }}"
+        state: absent
+      when:
+        - dns_unbound_configuration_result.changed | default(false)
+        - dns_unbound_configuration_result.backup_file is not defined
+
+    # Stop before any service action when the effective configuration is invalid.
+    # Остановка до действий с сервисом при ошибке полной конфигурации.
+    - name: Report rejected Unbound configuration
+      ansible.builtin.fail:
+        msg: "The Unbound configuration task failed. The service was left in its prior state."
 
 # Ensure the resolver reaches its requested steady state.
 # Обеспечение запрошенного устойчивого состояния резолвера.
@@ -67,7 +133,7 @@
 # Вывод изменений резолвера без опроса или раскрытия DNS-трафика.
 - name: Display Unbound change summary
   ansible.builtin.debug:
-    msg: "Unbound resolver {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Unbound resolver."
   when:
     - dns_unbound_debug_mode | bool
     - >-
