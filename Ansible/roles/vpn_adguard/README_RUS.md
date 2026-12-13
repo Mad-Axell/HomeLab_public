@@ -21,9 +21,9 @@ VPN-сервер и не принимает входящие подключен�
 - Применяет настройки клиента: режим работы, режим маршрутизации TUN,
   запрет на перезапись системного резолвера, DNS туннеля и отключение
   интерактивных подсказок.
-- При включённом шлюзе включает `net.ipv4.ip_forward`, пишет таблицу
-  маскарадинга nftables для заданных подсетей и подключает её из
-  `/etc/nftables.conf`.
+- В режиме шлюза сохраняет выключенную IPv4-пересылку при загрузке. Отдельный
+  сервис атомарно устанавливает фильтр OUTPUT/FORWARD и NAT туннеля, затем
+  включает пересылку. Остановка туннеля сохраняет фильтр.
 - Создаёт systemd-юнит, который поднимает туннель при загрузке и после
   подключения восстанавливает маршруты для подсетей, которые не должны уходить
   в туннель.
@@ -40,9 +40,10 @@ VPN-сервер и не принимает входящие подключен�
   `adguardvpn-cli login` выполняется один раз вручную до первого запуска сервиса
   туннеля. Пока вход не выполнен, `connect` завершится ошибкой и юнит перейдёт в
   `failed`.
-- Роль не ограничивает форвардинг: маскарадинг применяется только к подсетям из
-  `vpn_adguard_lan_subnets`, но сам форвардинг разрешён политикой ядра по
-  умолчанию. Фильтрация выполняется вышестоящим межсетевым экраном.
+- Шлюзу нужны подтверждённые IPv4-пары. Между uplink и туннелем проходит
+  только разрешённый TCP. Исходящий трафик ограничен заданными DNS и NTP,
+  транспортом провайдера, адресами через туннель и ответами управления.
+  Вышестоящий firewall и политика INPUT хоста сохраняются.
 - Клиент хранит конфигурацию и сессию для пользователя, от имени которого он
   запущен. Роль работает и создаёт юнит от `root`, поэтому вход также нужно
   выполнять от `root`.
@@ -89,12 +90,12 @@ VPN-сервер и не принимает входящие подключен�
   `/etc/systemd/system/<vpn_adguard_service_name>.service`;
   при включённом watchdog — `vpn_adguard_watchdog_script_path` и юниты
   `/etc/systemd/system/<vpn_adguard_watchdog_unit_name>.service`/`.timer`.
-- Services: `nftables` при включённом шлюзе;
+- Services: `vpn-adguard-guard` при включённом шлюзе;
   `<vpn_adguard_service_name>`;
   `<vpn_adguard_watchdog_unit_name>.timer` при включённом watchdog.
 - Users/groups: none
-- Firewall/API objects: таблица nftables `ip vpn_adguard_nat` с цепочкой
-  `postrouting`.
+- Firewall/API objects: `inet vpn_adguard_guard` для OUTPUT/FORWARD и
+  `ip vpn_adguard_nat` для маскарадинга туннеля.
 
 ## Переменные
 
@@ -106,7 +107,7 @@ VPN-сервер и не принимает входящие подключен�
 | `vpn_adguard_version` | string or null | no | `null` | Фиксация версии через `-V`; `null` — последняя сборка канала. |
 | `vpn_adguard_mode` | string | no | `"TUN"` | Режим клиента: `TUN` или `SOCKS`. |
 | `vpn_adguard_tun_routing_mode` | string | no | `"AUTO"` | Режим маршрутизации TUN: `NONE`, `AUTO` или `SCRIPT`. |
-| `vpn_adguard_dns_server` | string or null | no | `null` | DNS туннеля; `null` оставляет значение клиента. |
+| `vpn_adguard_dns_server` | string or null | yes при включённом шлюзе | `null` | DNS клиента и разрешённый IPv4-резолвер через uplink. |
 | `vpn_adguard_change_system_dns` | string | no | `"off"` | Разрешить клиенту переписывать системный резолвер: `on` или `off`. |
 | `vpn_adguard_show_hints` | string | no | `"off"` | Интерактивные подсказки клиента: `on` или `off`. |
 | `vpn_adguard_location` | string or null | no | `null` | Локация для `connect -l`; `null` — быстрейшая или последняя. |
@@ -114,6 +115,7 @@ VPN-сервер и не принимает входящие подключен�
 | `vpn_adguard_service_state` | string | no | `"started"` | Устойчивое состояние сервиса: `started` или `stopped`. |
 | `vpn_adguard_service_enabled` | boolean | no | `true` | Запускать сервис туннеля при загрузке. |
 | `vpn_adguard_gateway_enabled` | boolean | no | `true` | Готовить контейнер к работе шлюзом. |
+| `vpn_adguard_gateway_policy` | mapping or null | yes при включённом шлюзе | `null` | Подтверждённые IPv4-пары и uplink. Формат описан ниже. |
 | `vpn_adguard_lan_subnets` | list of strings | yes при включённом шлюзе | `[]` | Исходные CIDR, чей трафик маскарадится в туннель. Включайте сюда и транзитную подсеть до роутера, а не только клиентские сегменты — см. defaults. |
 | `vpn_adguard_tunnel_interface` | string | no | `"tun0"` | Интерфейс туннеля, создаваемый клиентом. |
 | `vpn_adguard_bypass_networks` | list of strings | no | `[]` | CIDR, выведенные из туннеля ради сохранения управляемости. |
@@ -130,9 +132,12 @@ VPN-сервер и не принимает входящие подключен�
 | `vpn_adguard_binary_path` | string | no | `"/opt/adguardvpn_cli/adguardvpn-cli"` | Внутреннее. Путь исполняемого файла клиента. |
 | `vpn_adguard_ip_command` | string | no | `"/usr/sbin/ip"` | Внутреннее. Путь `ip` для обходных маршрутов в юните. |
 | `vpn_adguard_nft_command` | string | no | `"/usr/sbin/nft"` | Внутреннее. Путь `nft` для валидации набора правил. |
-| `vpn_adguard_sysctl_file` | string | no | `"/etc/sysctl.d/99-vpn-adguard-forward.conf"` | Внутреннее. Файл sysctl с форвардингом. |
-| `vpn_adguard_nftables_file` | string | no | `"/etc/nftables.d/vpn-adguard.nft"` | Внутреннее. Файл таблицы маскарадинга. |
+| `vpn_adguard_sysctl_file` | string | no | `"/etc/sysctl.d/99-vpn-adguard-forward.conf"` | Внутреннее. Файл sysctl с выключенной пересылкой при загрузке. |
+| `vpn_adguard_nftables_file` | string | no | `"/etc/nftables.d/vpn-adguard.nft"` | Внутреннее. Файл таблиц фильтрации и маскарадинга. |
 | `vpn_adguard_nftables_table` | string | no | `"vpn_adguard_nat"` | Внутреннее. Имя таблицы nftables; шаблон и проверка обязаны использовать одно имя. |
+| `vpn_adguard_guard_table` | string | no | `"vpn_adguard_guard"` | Внутреннее. Имя таблицы фильтрации. |
+| `vpn_adguard_guard_service_name` | string | no | `"vpn-adguard-guard"` | Внутреннее. Сервис, управляющий пересылкой. |
+| `vpn_adguard_ipv4_pattern` | string | no | шаблон IPv4 | Внутреннее. Проверка входов правил. |
 | `vpn_adguard_nftables_main_config` | string | no | `"/etc/nftables.conf"` | Внутреннее. Основная конфигурация nftables. |
 | `vpn_adguard_packages` | list of strings | no | `["ca-certificates", "curl"]` | Внутреннее. Пакеты для установщика. |
 | `vpn_adguard_gateway_packages` | list of strings | no | `["nftables"]` | Внутреннее. Пакеты только для шлюза. |
@@ -140,6 +145,25 @@ VPN-сервер и не принимает входящие подключен�
 
 Секретов роль не принимает: учётные данные AdGuard вводятся вручную при
 `adguardvpn-cli login` и не хранятся в inventory.
+
+## Параметры политики шлюза
+
+Заполните следующие поля `vpn_adguard_gateway_policy`.
+
+| Поле | Значение |
+| --- | --- |
+| `uplink` | Интерфейс, отличный от туннеля и loopback. |
+| `ntp_server` | Один IPv4-адрес или `null`. |
+| `transport` | Непустой список `{address, protocol, port}`. Протокол `tcp` либо `udp`. |
+| `forward_tcp` | Список `{source, address, port}`. Источник задаётся IPv4-адресом или IPv4 CIDR. |
+| `tunnel_tcp` | Список локальных назначений `{address, port}` через туннель. При включённом watchdog включите сюда адрес HTTPS-пробы. |
+| `management_tcp` | Список пар для ответа `{address, port}`. Адрес принадлежит администратору, порт — локальному TCP-сервису. |
+
+Назначения задаются IPv4-адресами, порты — целыми числами. Задайте IPv4
+резолвера в `vpn_adguard_dns_server` для локального правила DNS.
+До включения фильтра на новом шлюзе подготовьте пакеты и доступ к
+установщику. Для смены выпуска на защищённом шлюзе нужен разрешённый
+путь получения пакетов и дистрибутива.
 
 ## Использование
 
@@ -151,12 +175,13 @@ VPN-сервер и не принимает входящие подключен�
   roles:
     - role: vpn_adguard
       vars:
+        vpn_adguard_gateway_policy: "{{ accepted_vpn_gateway_policy }}"
         vpn_adguard_lan_subnets:
-          - "172.20.20.0/24"
+          - "192.0.2.0/24"
         vpn_adguard_bypass_networks:
-          - "172.20.10.0/24"
-        vpn_adguard_bypass_gateway: "172.25.250.1"
-        vpn_adguard_dns_server: "172.25.26.11"
+          - "198.51.100.0/24"
+        vpn_adguard_bypass_gateway: "203.0.113.1"
+        vpn_adguard_dns_server: "203.0.113.53"
         vpn_adguard_debug_mode: true
 ```
 
@@ -165,14 +190,8 @@ VPN-сервер и не принимает входящие подключен�
 - `Restart AdGuard VPN tunnel` — пересоздаёт туннель после изменения юнита;
   пропускается, если `vpn_adguard_service_state` не равно `started`.
 
-> **Набор правил намеренно не перезагружается handler'ом.** Handlers выполняются
-> в конце *успешного* play, а первый прогон этой роли по замыслу падает раньше —
-> на сервисе туннеля, пока вручную не выполнен `adguardvpn-cli login`. Значит на
-> первом прогоне handler не сработает, а на втором файл уже не меняется и
-> `notify` не происходит: таблица маскарадинга не загрузилась бы **никогда**,
-> притом что внешне всё выглядит исправным. Таблица загружается обычным таском,
-> который читает состояние работающего ядра через `nft list table`, поэтому шлюз
-> сходится в пределах одного прогона.
+- `Reload AdGuard VPN gateway rules` перечитывает только две таблицы роли
+  до запуска юнита туннеля.
 
 ## Tags
 
@@ -180,9 +199,8 @@ VPN-сервер и не принимает входящие подключен�
 
 ## Templates
 
-- `vpn-adguard.nft.j2` — таблица `ip {{ vpn_adguard_nftables_table }}`. Файл начинается с
-  объявления и удаления таблицы, поэтому его можно перечитывать многократно без
-  дублирования правил и без влияния на чужие таблицы.
+- `vpn-adguard.nft.j2` атомарно заменяет таблицы фильтрации и NAT шлюза.
+- `vpn-adguard-guard.service.j2` управляет загрузкой фильтра и IPv4-пересылкой.
 - `adguardvpn-tunnel.service.j2` — юнит типа `oneshot` с `RemainAfterExit`,
   потому что `connect` уходит в фон и возвращает управление.
 - `adguardvpn-watchdog.sh.j2` — health-check скрипт: туннель считается живым,
@@ -199,6 +217,10 @@ VPN-сервер и не принимает входящие подключен�
   загрузки.
 
 ## Check mode и diff mode
+
+Новые systemd-юниты видны в diff. Состояние сервиса проверяется, когда его
+юнит уже есть на диске. Прогон без изменений не проверяет прохождение
+пакетов и порядок запуска в systemd.
 
 Роль запускается так:
 

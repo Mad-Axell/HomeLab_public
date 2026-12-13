@@ -1,12 +1,11 @@
 ---
-# The ruleset is deliberately NOT reloaded from a handler. Handlers run at the end of a
-# successful play, and the first run of this role is expected to fail earlier, at the tunnel
-# service, until the AdGuard account login is done manually. The masquerade table is therefore
-# loaded by an ordinary task that reads the running kernel; see tasks/main.yml.
-# Набор правил намеренно НЕ перезагружается handler'ом. Handlers выполняются в конце успешного
-# play, а первый прогон этой роли по замыслу падает раньше — на сервисе туннеля, пока вручную
-# не выполнен вход в аккаунт AdGuard. Поэтому таблица маскарадинга загружается обычным таском,
-# который читает состояние работающего ядра; см. tasks/main.yml.
+# Reconcile only the two owned nftables tables before the tunnel starts.
+# Согласование только двух собственных таблиц nftables до запуска туннеля.
+- name: Reload AdGuard VPN gateway rules
+  ansible.builtin.systemd_service:
+    name: "{{ vpn_adguard_guard_service_name }}"
+    state: "reloaded"
+  when: vpn_adguard_gateway_enabled | bool and not ansible_check_mode
 
 # Rebuild the tunnel after a unit change; skipped when the operator keeps the tunnel stopped
 # Пересоздание туннеля после изменения юнита; пропускается, когда оператор держит туннель остановленным

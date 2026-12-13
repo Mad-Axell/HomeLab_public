@@ -70,6 +70,10 @@ vpn_adguard_service_enabled: true
 # Логическое значение. Подготовить контейнер к форвардингу и маскарадингу трафика других хостов в туннель
 vpn_adguard_gateway_enabled: true
 
+# Mapping or null. Exact IPv4 provider, client, package and management tuples for gateway mode.
+# Словарь или null. Точные IPv4-пары транспорта, клиентов, пакетов и управления для режима шлюза.
+vpn_adguard_gateway_policy: null
+
 # List of strings. Source CIDRs whose forwarded traffic is masqueraded into the tunnel; required when the gateway is enabled
 # Список строк. Исходные CIDR, чей форвардящийся трафик маскарадится в туннель; обязателен при включённом шлюзе
 #
@@ -168,6 +172,18 @@ vpn_adguard_nftables_file: "/etc/nftables.d/vpn-adguard.nft"
 # Строка. Внутреннее. Имя таблицы nftables, которой владеет роль; роль проверяет её наличие
 # в работающем ядре, поэтому шаблон и проверка обязаны использовать одно имя
 vpn_adguard_nftables_table: "vpn_adguard_nat"
+
+# String. Internal. The dedicated nftables filter table owned by the gateway.
+# Строка. Внутреннее. Отдельная таблица фильтрации nftables шлюза.
+vpn_adguard_guard_table: "vpn_adguard_guard"
+
+# String. Internal. Name of the service controlling the forwarding lifecycle.
+# Строка. Внутреннее. Имя сервиса, управляющего состоянием пересылки.
+vpn_adguard_guard_service_name: "vpn-adguard-guard"
+
+# String. Internal. Strict IPv4 address syntax for the rule renderer.
+# Строка. Внутреннее. Строгий синтаксис IPv4 для генерации правил.
+vpn_adguard_ipv4_pattern: "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}"
 
 # String. Internal. Main nftables configuration that includes the file above
 # Строка. Внутреннее. Основная конфигурация nftables, подключающая файл выше
