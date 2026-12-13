@@ -65,9 +65,14 @@
     url: "{{ dns_adguard_archive_url }}"
     dest: "{{ dns_adguard_verified_archive_path }}"
     checksum: "sha256:{{ dns_adguard_archive_sha256 }}"
+    timeout: 30
     owner: root
     group: root
     mode: "0600"
+  register: dns_adguard_verified_download_result
+  until: dns_adguard_verified_download_result is succeeded
+  retries: 3
+  delay: 2
   when:
     - dns_adguard_archive_sha256 is not none
     - not dns_adguard_install_binary.stat.exists

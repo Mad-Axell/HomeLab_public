@@ -53,7 +53,7 @@ It does not select the application release. These fields apply when writing the 
 | --- | --- | --- | --- | --- |
 | `dns_adguard_debug_mode` | boolean | no | `false` | Reports whether the role changed anything. |
 | `dns_adguard_archive_url` | string | no | official URL | AdGuard Home archive. |
-| `dns_adguard_archive_sha256` | string / null | no | `null` | Publisher SHA-256 as 64 hex characters. When set, the archive is downloaded and verified before extraction. |
+| `dns_adguard_archive_sha256` | string / null | no | `null` | Publisher SHA-256 as 64 hex characters. When set, the role downloads and verifies the archive before extraction. Downloads use a 30-second timeout and bounded retries. |
 | `dns_adguard_verified_archive_path` | string | no | `{{ dns_adguard_install_dir }}/.install-archive.tar.gz` | Temporary file for the verified archive. Removed after successful extraction. |
 | `dns_adguard_install_dir` | string | no | `"/opt/AdGuardHome"` | Installation directory. The role applies mode 0755 when creating it and after extraction. |
 | `dns_adguard_service_name` | string | no | `"AdGuardHome"` | systemd service name. |
