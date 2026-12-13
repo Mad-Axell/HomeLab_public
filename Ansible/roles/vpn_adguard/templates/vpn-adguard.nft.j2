@@ -16,6 +16,9 @@ table inet {{ vpn_adguard_guard_table }} {
 {% for tuple in vpn_adguard_gateway_policy.forward_tcp %}
         iifname "{{ vpn_adguard_gateway_policy.uplink }}" oifname "{{ vpn_adguard_tunnel_interface }}" ip saddr {{ tuple.source }} ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} ct direction original ct state new,established counter accept
 {% endfor %}
+{% for subnet in vpn_adguard_gateway_policy.forward_sources %}
+        iifname "{{ vpn_adguard_gateway_policy.uplink }}" oifname "{{ vpn_adguard_tunnel_interface }}" ip saddr {{ subnet }} ct direction original ct state new,established counter accept
+{% endfor %}
     }
 
     chain output {
@@ -25,9 +28,15 @@ table inet {{ vpn_adguard_guard_table }} {
 {% if vpn_adguard_gateway_policy.ntp_server is not none %}
         oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ vpn_adguard_gateway_policy.ntp_server }} udp dport 123 counter accept
 {% endif %}
+{% if vpn_adguard_gateway_policy.transport_any_443 %}
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" meta l4proto { tcp, udp } th dport 443 counter accept
+{% endif %}
 {% for tuple in vpn_adguard_gateway_policy.transport %}
         oifname { "{{ vpn_adguard_gateway_policy.uplink }}", "{{ vpn_adguard_tunnel_interface }}" } ip daddr {{ tuple.address }} {{ tuple.protocol }} dport {{ tuple.port }} counter accept
 {% endfor %}
+{% if (vpn_adguard_gateway_policy.tunnel_tcp_any_ports | length) > 0 %}
+        oifname "{{ vpn_adguard_tunnel_interface }}" tcp dport { {{ vpn_adguard_gateway_policy.tunnel_tcp_any_ports | join(', ') }} } counter accept
+{% endif %}
 {% for tuple in vpn_adguard_gateway_policy.tunnel_tcp %}
         oifname "{{ vpn_adguard_tunnel_interface }}" ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} counter accept
 {% endfor %}

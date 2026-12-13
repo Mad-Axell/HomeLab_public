@@ -13,7 +13,16 @@
       - >-
         vpn_adguard_gateway_policy.ntp_server is none
         or vpn_adguard_gateway_policy.ntp_server is regex(vpn_adguard_ipv4_pattern, match_type='fullmatch')
-      - (vpn_adguard_gateway_policy.transport | length) > 0
+      - vpn_adguard_gateway_policy.transport_any_443 is boolean
+      - >-
+        (vpn_adguard_gateway_policy.transport | length) > 0
+        or vpn_adguard_gateway_policy.transport_any_443
+      - >-
+        (vpn_adguard_gateway_policy.forward_tcp | length)
+        + (vpn_adguard_gateway_policy.forward_sources | length) > 0
+      - >-
+        (vpn_adguard_gateway_policy.tunnel_tcp | length)
+        + (vpn_adguard_gateway_policy.tunnel_tcp_any_ports | length) > 0
     quiet: true
 
 # Ensure list inputs cannot expand dictionary keys or individual characters into tuples.
@@ -30,7 +39,9 @@
     {{
       [
         vpn_adguard_gateway_policy.transport, vpn_adguard_gateway_policy.forward_tcp,
-        vpn_adguard_gateway_policy.tunnel_tcp, vpn_adguard_gateway_policy.management_tcp,
+        vpn_adguard_gateway_policy.forward_sources, vpn_adguard_gateway_policy.tunnel_tcp,
+        vpn_adguard_gateway_policy.tunnel_tcp_any_ports,
+        vpn_adguard_gateway_policy.management_tcp,
         vpn_adguard_lan_subnets
       ]
     }}
@@ -77,6 +88,22 @@
     that:
       - vpn_adguard_source is regex(vpn_adguard_ipv4_pattern ~ '(/[1-9]|/[12][0-9]|/3[0-2])?', match_type='fullmatch')
     quiet: true
-  loop: "{{ (vpn_adguard_gateway_policy.forward_tcp | map(attribute='source') | list) + vpn_adguard_lan_subnets }}"
+  loop: >-
+    {{
+      (vpn_adguard_gateway_policy.forward_tcp | map(attribute='source') | list)
+      + vpn_adguard_gateway_policy.forward_sources + vpn_adguard_lan_subnets
+    }}
   loop_control:
     loop_var: vpn_adguard_source
+
+# Allow only literal TCP ports in the broad local tunnel egress list.
+# Разрешение только буквальных TCP-портов в широком списке локального выхода в туннель.
+- name: Validate broad tunnel TCP ports
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_tunnel_port is integer
+      - vpn_adguard_tunnel_port >= 1 and vpn_adguard_tunnel_port <= 65535
+    quiet: true
+  loop: "{{ vpn_adguard_gateway_policy.tunnel_tcp_any_ports }}"
+  loop_control:
+    loop_var: vpn_adguard_tunnel_port

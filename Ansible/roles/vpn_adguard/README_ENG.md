@@ -153,9 +153,12 @@ Provide the following fields in `vpn_adguard_gateway_policy`.
 | --- | --- |
 | `uplink` | Interface distinct from the tunnel and loopback. |
 | `ntp_server` | One IPv4 address or `null`. |
-| `transport` | Nonempty list of `{address, protocol, port}`. Protocol is `tcp` or `udp`. |
-| `forward_tcp` | List of `{source, address, port}`. Source is IPv4 or an IPv4 CIDR. |
-| `tunnel_tcp` | List of local `{address, port}` destinations through the tunnel. Include the HTTPS probe endpoint if the watchdog is enabled. |
+| `transport_any_443` | Boolean. When `true`, permits local TCP/UDP 443 to any uplink destination — for providers without a stable endpoint list. |
+| `transport` | List of `{address, protocol, port}` pinpoint provider endpoints. Protocol is `tcp` or `udp`. May be empty when `transport_any_443` is `true`. |
+| `forward_sources` | List of IPv4/CIDR sources allowed to forward into the tunnel with any protocol. Destination selection stays on the upstream router. |
+| `forward_tcp` | List of `{source, address, port}`. Source is IPv4 or an IPv4 CIDR. Pinpoint alternative to `forward_sources`; the lists add up, but at least one must be nonempty. |
+| `tunnel_tcp_any_ports` | List of literal TCP ports to any tunnel destination for local sockets (for example `[80, 443]` for packages and the watchdog HTTPS probe). |
+| `tunnel_tcp` | List of local `{address, port}` destinations through the tunnel. At least one of `tunnel_tcp`/`tunnel_tcp_any_ports` must be nonempty; cover the HTTPS probe if the watchdog is enabled. |
 | `management_tcp` | List of `{address, port}` reply pairs. Address is the admin IPv4 and port is the local TCP listener. |
 
 Destination addresses are IPv4 literals and ports are integers. Provide an IPv4

@@ -72,6 +72,22 @@ vpn_adguard_gateway_enabled: true
 
 # Mapping or null. Exact IPv4 provider, client, package and management tuples for gateway mode.
 # Словарь или null. Точные IPv4-пары транспорта, клиентов, пакетов и управления для режима шлюза.
+#
+# Required keys: uplink, ntp_server (null allowed), transport_any_443 (bool),
+# transport, forward_sources, forward_tcp, tunnel_tcp_any_ports, tunnel_tcp,
+# management_tcp. transport_any_443 permits local TCP/UDP 443 to any uplink
+# destination; forward_sources lists source prefixes allowed to forward into
+# the tunnel (destination selection stays on the upstream router);
+# tunnel_tcp_any_ports lists literal TCP ports allowed to any tunnel
+# destination for local sockets.
+#
+# Обязательные ключи: uplink, ntp_server (допускается null), transport_any_443
+# (логическое), transport, forward_sources, forward_tcp,
+# tunnel_tcp_any_ports, tunnel_tcp, management_tcp. transport_any_443 разрешает
+# локальный TCP/UDP 443 к любому назначению uplink; forward_sources задаёт
+# префиксы источников, которым разрешён форвардинг в туннель (выбор назначений
+# остаётся на вышестоящем маршрутизаторе); tunnel_tcp_any_ports задаёт
+# буквальные TCP-порты к любому назначению туннеля для локальных сокетов.
 vpn_adguard_gateway_policy: null
 
 # List of strings. Source CIDRs whose forwarded traffic is masqueraded into the tunnel; required when the gateway is enabled
