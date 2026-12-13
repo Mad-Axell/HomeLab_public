@@ -8,11 +8,12 @@
       {%- if ns.valid -%}
         {%- for rule in proxmox_lxc_firewall_rules -%}
           {%- if rule is not mapping or rule.direction | default('') not in ['IN', 'OUT']
-            or rule.protocol | default('') not in ['tcp', 'udp']
+            or rule.protocol | default('') not in ['tcp', 'udp', 'icmp']
             or rule.peer | default(none) is not string
             or rule.peer is not match('^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '/([1-9]|[12][0-9]|3[0-2])$')
-            or rule.port | default(none) is not integer
-            or not (1 <= rule.port <= 65535) -%}
+            or (rule.protocol != 'icmp' and
+                (rule.port | default(none) is not integer or not (1 <= rule.port <= 65535)))
+            or (rule.protocol == 'icmp' and rule.port is defined) -%}
               {%- set ns.valid = false -%}
           {%- endif -%}
         {%- endfor -%}
@@ -36,6 +37,11 @@
       - proxmox_lxc_firewall_bridge is string
       - proxmox_lxc_firewall_bridge is match("^[a-zA-Z0-9_.-]+$")
       - proxmox_lxc_firewall_rules_valid is true
+      - proxmox_lxc_firewall_migration_internal_networks | type_debug == 'list'
+      - >-
+        proxmox_lxc_firewall_migration_internal_networks
+        | reject('match', '^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '/([1-9]|[12][0-9]|3[0-2])$')
+        | list | length == 0
       - >-
         not proxmox_lxc_firewall_apply or
         ['IN', 'OUT'] | difference(proxmox_lxc_firewall_rules | map(attribute='direction') | list) | length == 0

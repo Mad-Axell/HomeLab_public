@@ -14,10 +14,16 @@ policy_out: DROP
 
 [RULES]
 {% for proxmox_lxc_firewall_rule in proxmox_lxc_firewall_rules | selectattr('direction', 'equalto', 'IN') %}
-IN ACCEPT -i net0 -source {{ proxmox_lxc_firewall_rule.peer }} -dest {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -p {{ proxmox_lxc_firewall_rule.protocol }} -dport {{ proxmox_lxc_firewall_rule.port }}
+IN ACCEPT -i net0 -source {{ proxmox_lxc_firewall_rule.peer }} -dest {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -p {{ proxmox_lxc_firewall_rule.protocol }} {{ '-icmp-type echo-request' if proxmox_lxc_firewall_rule.protocol == 'icmp' else ('-dport ' ~ proxmox_lxc_firewall_rule.port) }}
 {% endfor %}
 IN DROP
 {% for proxmox_lxc_firewall_rule in proxmox_lxc_firewall_rules | selectattr('direction', 'equalto', 'OUT') %}
-OUT ACCEPT -i net0 -source {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -dest {{ proxmox_lxc_firewall_rule.peer }} -p {{ proxmox_lxc_firewall_rule.protocol }} -dport {{ proxmox_lxc_firewall_rule.port }}
+OUT ACCEPT -i net0 -source {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32 -dest {{ proxmox_lxc_firewall_rule.peer }} -p {{ proxmox_lxc_firewall_rule.protocol }} {{ '-icmp-type echo-request' if proxmox_lxc_firewall_rule.protocol == 'icmp' else ('-dport ' ~ proxmox_lxc_firewall_rule.port) }}
 {% endfor %}
+{% if proxmox_lxc_firewall_migration_internal_networks %}
+{% for proxmox_lxc_firewall_network in proxmox_lxc_firewall_migration_internal_networks %}
+OUT DROP -i net0 -dest {{ proxmox_lxc_firewall_network }}
+{% endfor %}
+OUT ACCEPT -i net0 -source {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32
+{% endif %}
 OUT DROP

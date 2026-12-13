@@ -3,7 +3,9 @@
 Роль проверяет идентичность `net0` по inventory и компилирует кандидат штатным
 классическим firewall Proxmox. Политика разрешает заданные TCP/UDP-потоки,
 фильтрует исходные MAC и IPv4 и отклоняет новые соединения вне списка в обоих
-направлениях. IPv6-потоки не разрешены.
+направлениях. IPv6-потоки не разрешены. При переходе непустой список
+локальных сетей включает ограничения на входе и на локальном выходе,
+с сохранением действующего WAN-выхода для заданного IPv4.
 
 ## Требования
 
@@ -18,7 +20,8 @@ Proxmox VE 9 с классическим backend, один статически�
 | `proxmox_lxc_firewall_cidr` | `null` | Точный IPv4 и префикс интерфейса. |
 | `proxmox_lxc_firewall_mac` | `null` | MAC из inventory. |
 | `proxmox_lxc_firewall_bridge` | `null` | Имя моста из inventory. |
-| `proxmox_lxc_firewall_rules` | `[]` | Полный список `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`), `peer` (IPv4 CIDR), `port` (целое число). |
+| `proxmox_lxc_firewall_rules` | `[]` | Список `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`/`icmp`), `peer` (IPv4 CIDR). Для TCP/UDP требуется целый `port`. ICMP допускает только echo request и записывается без `port`. |
+| `proxmox_lxc_firewall_migration_internal_networks` | `[]` | IPv4 CIDR локальных сетей для поэтапного применения. После точных OUT-разрешений роль блокирует эти назначения и сохраняет выход заданного IPv4 в остальные сети. Пустой список включает полный default deny. |
 | `proxmox_lxc_firewall_apply` | `false` | Разрешить запись файла гостя. |
 | `proxmox_lxc_firewall_debug_mode` | `false` | Показать безопасный итог с тегом `debug`. |
 | `proxmox_lxc_firewall_ipv4_pattern` | regexp | Внутренний шаблон проверки IPv4. |

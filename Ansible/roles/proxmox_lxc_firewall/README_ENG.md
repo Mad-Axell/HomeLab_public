@@ -3,7 +3,9 @@
 The role checks the inventory identity of `net0` and compiles a candidate
 with the native classic Proxmox firewall. The policy admits the specified
 TCP/UDP flows, filters source MAC and IPv4 and denies other new connections in
-both directions. The policy admits no IPv6 flows.
+both directions. The policy admits no IPv6 flows. A non-empty migration network
+list enforces inbound and local outbound rules while preserving existing
+WAN egress from the configured IPv4 address.
 
 ## Requirements
 
@@ -18,7 +20,8 @@ The role is intended for ordinary LXCs without forwarded traffic.
 | `proxmox_lxc_firewall_cidr` | `null` | Exact interface IPv4 and prefix. |
 | `proxmox_lxc_firewall_mac` | `null` | Inventory MAC. |
 | `proxmox_lxc_firewall_bridge` | `null` | Inventory bridge name. |
-| `proxmox_lxc_firewall_rules` | `[]` | Complete list of `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`), `peer` (IPv4 CIDR), and `port` (integer). |
+| `proxmox_lxc_firewall_rules` | `[]` | List of `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`/`icmp`), and `peer` (IPv4 CIDR). TCP/UDP requires an integer `port`. ICMP permits echo requests and omits `port`. |
+| `proxmox_lxc_firewall_migration_internal_networks` | `[]` | Local IPv4 CIDRs for staged deployment. After explicit outbound allows, the role drops traffic to these networks and preserves egress from the configured IPv4 to other networks. An empty list enforces full default deny. |
 | `proxmox_lxc_firewall_apply` | `false` | Permit writing the guest file. |
 | `proxmox_lxc_firewall_debug_mode` | `false` | Show a safe summary with the `debug` tag. |
 | `proxmox_lxc_firewall_ipv4_pattern` | regexp | Internal IPv4 validation pattern. |

@@ -15,9 +15,13 @@ proxmox_lxc_firewall_mac: null
 # Строка или null. Ожидаемый мост для net0 из инвентаря.
 proxmox_lxc_firewall_bridge: null
 
-# List of mappings. Complete directional TCP/UDP flow list for this container.
-# Список словарей. Полный направленный список TCP/UDP-потоков контейнера.
+# List of mappings. Directional TCP, UDP and ICMP echo flows.
+# Список словарей. Направленные потоки TCP, UDP и ICMP echo.
 proxmox_lxc_firewall_rules: []
+
+# List of IPv4 CIDRs. During migration, preserve outbound IPv4 only outside these networks.
+# Список подсетей IPv4. При миграции сохранить исходящий IPv4 только за пределы этих сетей.
+proxmox_lxc_firewall_migration_internal_networks: []
 
 # Boolean. Publish the verified guest file in an approved change window.
 # Логическое значение. Применить проверенный файл гостя в согласованное окно.
