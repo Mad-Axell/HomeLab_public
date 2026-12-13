@@ -17,26 +17,34 @@
     update_cache: true
   register: dns_stack_base_package_result
 
-# Stop systemd-resolved when a local DNS service must listen on port 53.
-# Остановка systemd-resolved, когда локальный DNS-сервис должен слушать порт 53.
+# Check whether the image includes a systemd-resolved unit.
+# Проверяем, есть ли в образе unit systemd-resolved.
+- name: Gather DNS host service facts
+  ansible.builtin.service_facts:
+  when: dns_stack_base_disable_systemd_resolved | bool
+
+# Stop an installed systemd-resolved before the local DNS service takes port 53.
+# Останавливаем установленный systemd-resolved перед запуском локального DNS на порту 53.
 - name: Disable systemd-resolved
-  ansible.builtin.systemd:
+  ansible.builtin.systemd_service:
     name: "systemd-resolved"
     state: stopped
     enabled: false
     masked: true
-  when: dns_stack_base_disable_systemd_resolved | bool
+  when:
+    - dns_stack_base_disable_systemd_resolved | bool
+    - ansible_facts.services['systemd-resolved.service'].status | default('not-found') != 'not-found'
   register: dns_stack_base_resolved_result
 
 # Report whether base DNS preparation changed the host.
 # Вывод информации о том, изменила ли подготовка DNS хост.
 - name: Display DNS host preparation summary
   ansible.builtin.debug:
-    msg: "DNS host preparation {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} DNS host preparation."
   when:
     - dns_stack_base_debug_mode | bool
     - >-
-      (dns_stack_base_package_result.changed | default(false) | bool)
+      (dns_stack_base_package_result is defined and dns_stack_base_package_result.changed | default(false) | bool)
       or (dns_stack_base_resolved_result is defined and dns_stack_base_resolved_result.changed | default(false) | bool)
   tags:
     - debug

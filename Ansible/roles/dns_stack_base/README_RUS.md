@@ -5,7 +5,7 @@
 ## Что делает
 
 - Устанавливает список базовых пакетов.
-- По выбору останавливает, отключает и маскирует `systemd-resolved`.
+- По выбору останавливает, отключает и маскирует установленный `systemd-resolved`. На образе без этого unit пропускает шаг.
 
 ## Требования
 
@@ -16,7 +16,7 @@
 
 - Packages: `dns_stack_base_packages`.
 - Files: none.
-- Services: `systemd-resolved`, только если включено отключение.
+- Services: `systemd-resolved`, если он установлен и включено его отключение.
 - Users/groups: none.
 - Firewall/API objects: none.
 
@@ -26,7 +26,7 @@
 | --- | --- | --- | --- | --- |
 | `dns_stack_base_debug_mode` | boolean | no | `false` | Показывает факт изменения. |
 | `dns_stack_base_packages` | list | no | базовый список | Пакеты для DNS-хоста. |
-| `dns_stack_base_disable_systemd_resolved` | boolean | no | `true` | Освобождает порт 53 для локального резолвера. |
+| `dns_stack_base_disable_systemd_resolved` | boolean | no | `true` | Освобождает порт 53, когда установлен `systemd-resolved`. |
 
 ## Использование
 

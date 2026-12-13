@@ -2,12 +2,12 @@
 
 ## Русский
 
-Подготавливает Debian-хост для локального DNS-сервиса: устанавливает базовые пакеты и при необходимости освобождает порт 53 от `systemd-resolved`.
+Устанавливает базовые пакеты для локального DNS на Debian. При включённой опции освобождает порт 53, если в образе установлен `systemd-resolved`.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
 ## English
 
-Prepares a Debian host for a local DNS service: installs base packages and, when requested, frees port 53 from `systemd-resolved`.
+Installs base packages for a local DNS service on Debian. When enabled, it frees port 53 if the image includes `systemd-resolved`.
 
 Full documentation: [README_ENG.md](README_ENG.md)

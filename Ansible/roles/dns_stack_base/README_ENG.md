@@ -5,7 +5,7 @@ This role prepares Debian/Ubuntu for a local DNS service without configuring the
 ## What it does
 
 - Installs a base package list.
-- Optionally stops, disables, and masks `systemd-resolved`.
+- Optionally stops, disables, and masks an installed `systemd-resolved`. Skips the step on images without the unit.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ This role prepares Debian/Ubuntu for a local DNS service without configuring the
 
 - Packages: `dns_stack_base_packages`.
 - Files: none.
-- Services: `systemd-resolved` only when disabling is enabled.
+- Services: `systemd-resolved` when it is installed and disabling is enabled.
 - Users/groups: none.
 - Firewall/API objects: none.
 
@@ -26,7 +26,7 @@ This role prepares Debian/Ubuntu for a local DNS service without configuring the
 | --- | --- | --- | --- | --- |
 | `dns_stack_base_debug_mode` | boolean | no | `false` | Reports whether the role changed anything. |
 | `dns_stack_base_packages` | list | no | base list | Packages for the DNS host. |
-| `dns_stack_base_disable_systemd_resolved` | boolean | no | `true` | Frees port 53 for a local resolver. |
+| `dns_stack_base_disable_systemd_resolved` | boolean | no | `true` | Frees port 53 when `systemd-resolved` is installed. |
 
 ## Usage
 
