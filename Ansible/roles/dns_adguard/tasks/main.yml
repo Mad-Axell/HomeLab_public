@@ -41,13 +41,21 @@
     fail_msg: "dns_adguard requires Debian, at least one upstream DNS server, and vault_dns_adguard_admin_password_hash from VARS/secrets.yml."
   no_log: true
 
-# Create the application directory before unpacking the release archive.
-# Создание каталога приложения до распаковки архива релиза.
+# Read the directory metadata before choosing permissions for a new installation.
+# Читаем состояние каталога перед выбором прав для новой установки.
+- name: Inspect AdGuard Home installation directory
+  ansible.builtin.stat:
+    path: "{{ dns_adguard_install_dir }}"
+    follow: true
+  register: dns_adguard_install_directory
+
+# Give new directories an explicit mode and keep permissions set by AdGuard after startup.
+# Задаём права новому каталогу и сохраняем права, назначенные AdGuard после запуска.
 - name: Create AdGuard Home installation directory
   ansible.builtin.file:
     path: "{{ dns_adguard_install_dir }}"
     state: directory
-    mode: "0755"
+    mode: "{{ '0755' if not dns_adguard_install_directory.stat.exists else omit }}"
   register: dns_adguard_directory_result
 
 # Avoid downloading a verified install archive when the application is already present.
@@ -88,15 +96,6 @@
     creates: "{{ dns_adguard_install_dir }}/AdGuardHome"
   register: dns_adguard_archive_result
   when: dns_adguard_archive_sha256 is none or not ansible_check_mode
-
-# Reapply the installation directory mode after extraction applies archive metadata.
-# После распаковки восстанавливаем режим каталога, который мог изменить архив.
-- name: Restore AdGuard Home installation directory permissions
-  ansible.builtin.file:
-    path: "{{ dns_adguard_install_dir }}"
-    state: directory
-    mode: "0755"
-  when: dns_adguard_archive_result is changed
 
 # Remove the verified installer after successful extraction.
 # Удаляем проверенный установочный архив после успешной распаковки.

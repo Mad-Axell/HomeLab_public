@@ -62,7 +62,7 @@
 | `dns_adguard_archive_url` | string | no | официальный URL | Архив AdGuard Home. |
 | `dns_adguard_archive_sha256` | string / null | no | `null` | SHA-256 издателя из 64 hex-символов. При заданном значении роль скачивает и проверяет архив до распаковки. Для загрузки действует тайм-аут 30 секунд и ограниченный повтор. |
 | `dns_adguard_verified_archive_path` | string | no | `{{ dns_adguard_install_dir }}/.install-archive.tar.gz` | Временный файл проверяемого архива. Удаляется после успешной распаковки. |
-| `dns_adguard_install_dir` | string | no | `"/opt/AdGuardHome"` | Каталог установки. Роль устанавливает режим 0755 при создании и после распаковки. |
+| `dns_adguard_install_dir` | string | no | `"/opt/AdGuardHome"` | Каталог установки. При создании роль задаёт режим 0755, при повторном прогоне сохраняет существующие права. |
 | `dns_adguard_service_name` | string | no | `"AdGuardHome"` | Имя systemd-сервиса. |
 | `dns_adguard_service_state` | string | no | `"started"` | Устойчивое состояние сервиса. |
 | `dns_adguard_service_enabled` | boolean | no | `true` | Включает сервис при загрузке. |
