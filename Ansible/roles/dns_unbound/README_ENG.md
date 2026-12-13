@@ -8,6 +8,7 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 - Reuses the package-owned trust-anchor directive when it exists and verifies that it points to the requested root key. Adds the directive to the managed file when the package configuration is absent.
 - Creates the root key when absent and downloads root hints.
 - Checks the managed fragment and the full Unbound configuration. On a full-check failure it restores the prior fragment or removes a newly created one. Validated changes notify the handler for a running service.
+- Migrates a Debian service that explicitly starts with the managed fragment to the complete validated configuration. An unfamiliar path requires a separate decision.
 
 ## Requirements
 
@@ -18,6 +19,7 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 
 - Packages: `unbound`, `unbound-anchor`.
 - Files: root key, root hints, `/etc/unbound/unbound.conf.d/10-server.conf`, and its backup on change.
+- Files: `/etc/default/unbound` and its backup when migrating the service configuration path.
 - Services: `unbound`.
 - Users/groups: none.
 - Firewall/API objects: none.
@@ -35,6 +37,8 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 | `dns_unbound_num_threads` | integer | no | `2` | Worker thread count. |
 | `dns_unbound_root_hints_url` | string | no | Internic URL | Root-hints URL. |
 | `dns_unbound_config_path` | string | no | Debian path | Configuration path. |
+| `dns_unbound_main_config_path` | string | internal | `"/etc/unbound/unbound.conf"` | Complete configuration checked and used by the service. |
+| `dns_unbound_debian_defaults_path` | string | internal | `"/etc/default/unbound"` | Debian service environment file. |
 | `dns_unbound_package_anchor_config_path` | string | internal | `"/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"` | Package-owned trust-anchor configuration file. |
 | `dns_unbound_root_key_path` | string | no | `"/var/lib/unbound/root.key"` | Trust-anchor path. It must agree with the package directive when that directive exists. |
 | `dns_unbound_root_hints_path` | string | no | Debian path | Root-hints path. |
@@ -60,6 +64,7 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 Trust-anchor creation and root-hints download have check-mode limitations.
 A real run executes the full `unbound-checkconf` after rendering.
 On a host without the package, check mode shows the fragment before the package directive is installed.
+The service environment diff is disabled because adjacent settings may be sensitive.
 
 ## Dependencies
 

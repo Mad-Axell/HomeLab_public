@@ -24,6 +24,44 @@
     update_cache: true
   register: dns_unbound_package_result
 
+# Locate the optional environment file used by the Debian service.
+# Поиск необязательного файла окружения службы Debian.
+- name: Inspect Debian Unbound service defaults
+  ansible.builtin.stat:
+    path: "{{ dns_unbound_debian_defaults_path }}"
+  register: dns_unbound_debian_defaults_stat
+
+# Read the service configuration path without logging service options.
+# Чтение пути конфигурации службы без вывода параметров запуска.
+- name: Read Debian Unbound service defaults
+  ansible.builtin.slurp:
+    src: "{{ dns_unbound_debian_defaults_path }}"
+  register: dns_unbound_debian_defaults_content
+  no_log: true
+  when: dns_unbound_debian_defaults_stat.stat.exists
+
+# Detect an explicit configuration passed to the Debian service.
+# Определение явно заданной конфигурации службы Debian.
+- name: Extract the Unbound service configuration override
+  ansible.builtin.set_fact:
+    dns_unbound_config_overrides: >-
+      {{
+        (dns_unbound_debian_defaults_content.content | default('') | b64decode)
+        | regex_findall('(?m)^[ \t]*DAEMON_OPTS[ \t]*=[^\n]*?[ \t"\x27]-c[ \t]+([^ \t"\x27#\n]+)')
+      }}
+  no_log: true
+
+# Accept the full configuration or the known legacy path to this role's fragment.
+# Разрешение полной конфигурации или известного старого пути к фрагменту роли.
+- name: Verify the Unbound service configuration override
+  ansible.builtin.assert:
+    that:
+      - dns_unbound_config_overrides | length <= 1
+      - >-
+        not dns_unbound_config_overrides
+        or dns_unbound_config_overrides[0] in [dns_unbound_main_config_path, dns_unbound_config_path]
+    fail_msg: "Unbound has a different service configuration override. Resolve it before applying this role."
+
 # Detect the package-owned root anchor before rendering the resolver configuration.
 # Проверка конфигурации корневого trust anchor из пакета до рендера резолвера.
 - name: Inspect Debian trust anchor configuration
@@ -91,7 +129,10 @@
     # Validate the effective configuration before starting or restarting Unbound.
     # Проверка действующей конфигурации до запуска или перезапуска Unbound.
     - name: Validate full Unbound configuration
-      ansible.builtin.command: unbound-checkconf
+      ansible.builtin.command:
+        argv:
+          - "unbound-checkconf"
+          - "{{ dns_unbound_main_config_path }}"
       changed_when: dns_unbound_configuration_result.changed
       when: not ansible_check_mode
       notify: Restart Unbound
@@ -124,6 +165,21 @@
       ansible.builtin.fail:
         msg: "The Unbound configuration task failed. The service was left in its prior state."
 
+# Switch a legacy Debian service invocation to the complete validated configuration.
+# Перевод старого запуска службы Debian на полную проверенную конфигурацию.
+- name: Migrate legacy Unbound service configuration override
+  ansible.builtin.replace:
+    path: "{{ dns_unbound_debian_defaults_path }}"
+    regexp: >-
+      (?m)^([ \t]*DAEMON_OPTS[ \t]*=[^\n]*?[ \t"\x27]-c[ \t]+){{ dns_unbound_config_path | regex_escape }}(?=[ \t"\x27]|$)
+    replace: '\g<1>{{ dns_unbound_main_config_path }}'
+    backup: true
+  register: dns_unbound_service_config_result
+  when: dns_unbound_config_overrides == [dns_unbound_config_path]
+  no_log: true
+  diff: false
+  notify: Restart Unbound
+
 # Ensure the resolver reaches its requested steady state.
 # Обеспечение запрошенного устойчивого состояния резолвера.
 - name: Manage Unbound service
@@ -145,6 +201,7 @@
       or (dns_unbound_anchor_result.changed | default(false) | bool)
       or (dns_unbound_hints_result.changed | default(false) | bool)
       or (dns_unbound_configuration_result.changed | default(false) | bool)
+      or (dns_unbound_service_config_result.changed | default(false) | bool)
       or (dns_unbound_service_result.changed | default(false) | bool)
   tags:
     - debug

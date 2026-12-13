@@ -8,6 +8,7 @@
 - Использует пакетную директиву trust anchor при её наличии. Проверяет, что она указывает на выбранный root key. При отсутствии пакетной конфигурации добавляет эту директиву в управляемый файл.
 - Создаёт root key при его отсутствии и скачивает root hints.
 - Проверяет управляемый фрагмент и полную конфигурацию Unbound. При ошибке полной проверки возвращает прежний фрагмент или удаляет впервые созданный. При успешной проверке изменения уведомляет handler активного сервиса.
+- Если в параметрах службы Debian явно указан файл управляемого фрагмента, переключает службу на полную проверенную конфигурацию. Неизвестный путь требует отдельного решения.
 
 ## Требования
 
@@ -18,6 +19,7 @@
 
 - Packages: `unbound`, `unbound-anchor`.
 - Files: root key, root hints, `/etc/unbound/unbound.conf.d/10-server.conf` и его резервная копия при изменении.
+- Files: `/etc/default/unbound` и его резервная копия при миграции пути конфигурации службы.
 - Services: `unbound`.
 - Users/groups: none.
 - Firewall/API objects: none.
@@ -35,6 +37,8 @@
 | `dns_unbound_num_threads` | integer | no | `2` | Число рабочих потоков. |
 | `dns_unbound_root_hints_url` | string | no | Internic URL | URL root hints. |
 | `dns_unbound_config_path` | string | no | путь Debian | Путь конфигурации. |
+| `dns_unbound_main_config_path` | string | internal | `"/etc/unbound/unbound.conf"` | Полная конфигурация, которую проверяет и использует служба. |
+| `dns_unbound_debian_defaults_path` | string | internal | `"/etc/default/unbound"` | Файл окружения службы Debian. |
 | `dns_unbound_package_anchor_config_path` | string | internal | `"/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"` | Файл директивы trust anchor, установленной пакетом. |
 | `dns_unbound_root_key_path` | string | no | `"/var/lib/unbound/root.key"` | Путь trust anchor. При существующей пакетной директиве её путь должен совпадать с этой настройкой. |
 | `dns_unbound_root_hints_path` | string | no | путь Debian | Путь root hints. |
@@ -60,6 +64,7 @@
 Создание trust anchor и скачивание root hints имеют ограничения check mode.
 Полная проверка через `unbound-checkconf` выполняется при реальном прогоне после рендера.
 На хосте без пакета check mode показывает фрагмент до появления пакетной директивы.
+Diff файла окружения службы скрыт, поскольку рядом могут быть чувствительные параметры.
 
 ## Зависимости
 
