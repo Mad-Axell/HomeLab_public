@@ -84,6 +84,15 @@
   register: dns_adguard_archive_result
   when: dns_adguard_archive_sha256 is none or not ansible_check_mode
 
+# Reapply the installation directory mode after extraction applies archive metadata.
+# После распаковки восстанавливаем режим каталога, который мог изменить архив.
+- name: Restore AdGuard Home installation directory permissions
+  ansible.builtin.file:
+    path: "{{ dns_adguard_install_dir }}"
+    state: directory
+    mode: "0755"
+  when: dns_adguard_archive_result is changed
+
 # Remove the verified installer after successful extraction.
 # Удаляем проверенный установочный архив после успешной распаковки.
 - name: Remove the verified AdGuard Home archive
@@ -100,7 +109,6 @@
     chdir: "{{ dns_adguard_install_dir }}"
     creates: "/etc/systemd/system/{{ dns_adguard_service_name }}.service"
   register: dns_adguard_service_install_result
-  changed_when: dns_adguard_service_install_result.rc == 0
 
 # Read whether a configuration already exists, so the role can refuse to destroy it
 # Чтение того, существует ли уже конфигурация, чтобы роль отказалась её уничтожать
