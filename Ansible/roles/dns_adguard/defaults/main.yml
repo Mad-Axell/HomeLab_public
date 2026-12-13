@@ -10,6 +10,14 @@ dns_adguard_debug_mode: false
 # Строка. URL архива релиза AdGuard Home.
 dns_adguard_archive_url: "https://static.adguard.com/adguardhome/release/AdGuardHome_linux_amd64.tar.gz"
 
+# Optional string. Publisher SHA-256 for the release archive.
+# Необязательная строка. SHA-256 архива релиза от издателя.
+dns_adguard_archive_sha256: null
+
+# String. Temporary path inside the installation directory for the verified archive.
+# Строка. Временный путь в установочном каталоге для проверенного архива.
+dns_adguard_verified_archive_path: "{{ dns_adguard_install_dir }}/.install-archive.tar.gz"
+
 # String. Installation directory for AdGuard Home.
 # Строка. Каталог установки AdGuard Home.
 dns_adguard_install_dir: "/opt/AdGuardHome"

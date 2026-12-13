@@ -60,6 +60,8 @@
 | --- | --- | --- | --- | --- |
 | `dns_adguard_debug_mode` | boolean | no | `false` | Показывает факт изменения. |
 | `dns_adguard_archive_url` | string | no | официальный URL | Архив AdGuard Home. |
+| `dns_adguard_archive_sha256` | string / null | no | `null` | SHA-256 издателя из 64 hex-символов. При заданном значении архив скачивается и проверяется до распаковки. |
+| `dns_adguard_verified_archive_path` | string | no | `{{ dns_adguard_install_dir }}/.install-archive.tar.gz` | Временный файл проверяемого архива. Удаляется после успешной распаковки. |
 | `dns_adguard_install_dir` | string | no | `"/opt/AdGuardHome"` | Каталог установки. |
 | `dns_adguard_service_name` | string | no | `"AdGuardHome"` | Имя systemd-сервиса. |
 | `dns_adguard_service_state` | string | no | `"started"` | Устойчивое состояние сервиса. |
@@ -91,7 +93,7 @@
 
 ## Check mode и diff mode
 
-Скачивание архива и регистрация сервиса имеют ограничения check mode. Шаблон конфигурации использует `no_log: true` и `diff: false`, поэтому секретный хэш не выводится.
+В check mode роли без установки проверяемый архив не скачивается и не распаковывается. Регистрация systemd-сервиса также имеет ограничения check mode. Шаблон конфигурации использует `no_log: true` и `diff: false`, поэтому секретный хэш не выводится.
 
 ## Зависимости
 

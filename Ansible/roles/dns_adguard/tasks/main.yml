@@ -5,6 +5,9 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.os_family == 'Debian'
+      - >-
+        dns_adguard_archive_sha256 is none or
+        (dns_adguard_archive_sha256 is string and dns_adguard_archive_sha256 is match('^[a-fA-F0-9]{64}$'))
       - dns_adguard_upstream_dns is sequence
       - dns_adguard_upstream_dns | length > 0
       - dns_adguard_seed_dns_options is mapping
@@ -47,15 +50,47 @@
     mode: "0755"
   register: dns_adguard_directory_result
 
+# Avoid downloading a verified install archive when the application is already present.
+# Не скачиваем проверяемый установочный архив при наличии бинарного файла.
+- name: Check for the AdGuard Home executable
+  ansible.builtin.stat:
+    path: "{{ dns_adguard_install_dir }}/AdGuardHome"
+  register: dns_adguard_install_binary
+  when: dns_adguard_archive_sha256 is not none
+
+# Verify the publisher digest before extracting a pinned release.
+# Проверяем digest издателя до распаковки закреплённого релиза.
+- name: Download the verified AdGuard Home archive
+  ansible.builtin.get_url:
+    url: "{{ dns_adguard_archive_url }}"
+    dest: "{{ dns_adguard_verified_archive_path }}"
+    checksum: "sha256:{{ dns_adguard_archive_sha256 }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when:
+    - dns_adguard_archive_sha256 is not none
+    - not dns_adguard_install_binary.stat.exists
+    - not ansible_check_mode
+
 # Download and unpack AdGuard Home only when its binary is absent.
 # Загрузка и распаковка AdGuard Home только при отсутствии бинарного файла.
 - name: Download and unpack AdGuard Home
   ansible.builtin.unarchive:
-    src: "{{ dns_adguard_archive_url }}"
+    src: "{{ dns_adguard_archive_url if dns_adguard_archive_sha256 is none else dns_adguard_verified_archive_path }}"
     dest: "/opt"
     remote_src: true
     creates: "{{ dns_adguard_install_dir }}/AdGuardHome"
   register: dns_adguard_archive_result
+  when: dns_adguard_archive_sha256 is none or not ansible_check_mode
+
+# Remove the verified installer after successful extraction.
+# Удаляем проверенный установочный архив после успешной распаковки.
+- name: Remove the verified AdGuard Home archive
+  ansible.builtin.file:
+    path: "{{ dns_adguard_verified_archive_path }}"
+    state: absent
+  when: dns_adguard_archive_sha256 is not none
 
 # Register AdGuard Home as a systemd service when no unit exists yet.
 # Регистрация AdGuard Home как systemd-сервиса при отсутствии unit-файла.

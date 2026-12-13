@@ -110,6 +110,7 @@
       - proxmox_lxc_api_user | length > 0
       - proxmox_lxc_api_password is string
       - proxmox_lxc_api_password | length > 0
+      - proxmox_lxc_create_only is boolean
       - proxmox_lxc_target.proxmox.type == 'lxc'
       - proxmox_lxc_target.proxmox.node == inventory_hostname
       - proxmox_lxc_target.proxmox.vmid | int > 0
@@ -376,13 +377,23 @@
     description: "{{ proxmox_lxc_effective.description }}"
     onboot: "{{ proxmox_lxc_onboot }}"
     state: present
-    update: true
+    update: "{{ not proxmox_lxc_create_only }}"
     timeout: "{{ proxmox_lxc_timeout }}"
   delegate_to: localhost
   become: false
   no_log: true
   diff: false
   register: proxmox_lxc_api_result
+
+# Stop a create-only run before touching an already allocated guest.
+# Останавливаем первичное создание до настройки уже занятого гостя.
+- name: Require successful creation for a new Proxmox LXC
+  ansible.builtin.assert:
+    that: proxmox_lxc_api_result is changed
+    fail_msg: "The VMID is already occupied. The existing guest was left in place."
+  when:
+    - proxmox_lxc_create_only
+    - not ansible_check_mode
 
 # Check the local config before applying raw lines.
 # Проверяем файл перед применением дополнительных параметров.

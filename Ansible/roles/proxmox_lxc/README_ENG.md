@@ -6,7 +6,10 @@ The role creates or updates one LXC through the Proxmox API and configures
 the root disk, net0, DNS, resources, mount points and boot policy.
 It uses `lineinfile` for extra settings in `/etc/pve/lxc/<vmid>.conf`.
 When startup is enabled, the role retries until the guest starts.
-An existing VMID uses `state: present` and `update: true`.
+By default, an existing VMID uses `state: present` and `update: true`.
+With `proxmox_lxc_create_only`, the role requires successful creation.
+An occupied VMID stops the role before editing LXC config or starting the
+guest. The caller checks whether the VMID is free in check mode.
 The role does not reinstall the OS, replace an existing root filesystem
 with a new image, delete a guest or upgrade packages inside it.
 
@@ -64,6 +67,7 @@ settings take precedence over equivalent values on the managing host.
 | `proxmox_lxc_pubkey` | string | no | `null` | Optional public key at creation |
 | `proxmox_lxc_start_after_create` | boolean | no | `true` | Ensure the guest is running after provisioning |
 | `proxmox_lxc_onboot` | boolean | no | `true` | Start on PVE boot |
+| `proxmox_lxc_create_only` | boolean | no | `false` | Require creation on a free VMID |
 | `proxmox_lxc_start_retries` | integer | no | `10` | Retry count while PVE registers the new guest |
 | `proxmox_lxc_start_delay` | integer | no | `3` | Seconds between start attempts |
 | `proxmox_lxc_template_download` | boolean | no | `false` | Legacy switch for automatic selection even with an explicit volume ID |

@@ -23,6 +23,10 @@ proxmox_lxc_timeout: 60
 # Строка. Открытый ключ при создании.
 proxmox_lxc_pubkey: null
 
+# Boolean. Require creation and reject an occupied VMID without updating its guest.
+# Логическое значение. Требовать создания и отклонять занятый VMID без изменения гостя.
+proxmox_lxc_create_only: false
+
 # Boolean. Ensure the guest is running after provisioning.
 # Логическое значение. Обеспечить запуск гостя после настройки.
 proxmox_lxc_start_after_create: true
