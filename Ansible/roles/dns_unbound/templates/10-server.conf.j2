@@ -4,7 +4,11 @@ server:
   interface: {{ dns_unbound_listen_address }}
   port: {{ dns_unbound_listen_port }}
   num-threads: {{ dns_unbound_num_threads }}
+{% if dns_unbound_refresh_root_hints | bool
+      or (dns_unbound_local_hints_result.stat.isreg | default(false)
+          and dns_unbound_local_hints_result.stat.size | default(0) | int > 0) %}
   root-hints: "{{ dns_unbound_root_hints_path }}"
+{% endif %}
 {% if not dns_unbound_package_anchor_result.stat.exists %}
   auto-trust-anchor-file: "{{ dns_unbound_root_key_path }}"
 {% endif %}

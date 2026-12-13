@@ -108,6 +108,16 @@
     group: "unbound"
     mode: "0644"
   register: dns_unbound_hints_result
+  when: dns_unbound_refresh_root_hints | bool
+
+# Preserve a local root hints file when refresh is deferred.
+# При отложенном обновлении используем существующий локальный файл root hints.
+- name: Inspect local Unbound root hints
+  ansible.builtin.stat:
+    path: "{{ dns_unbound_root_hints_path }}"
+    follow: true
+  register: dns_unbound_local_hints_result
+  when: not dns_unbound_refresh_root_hints | bool
 
 # Check the complete configuration and roll back the managed file if it is invalid.
 # Проверка полной конфигурации и возврат управляемого файла при ошибке.

@@ -6,14 +6,14 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 
 - Installs `unbound` and `unbound-anchor`.
 - Reuses the package-owned trust-anchor directive when it exists and verifies that it points to the requested root key. Adds the directive to the managed file when the package configuration is absent.
-- Creates the root key when absent and downloads root hints.
+- Creates the root key when absent. Downloads root hints when refresh is enabled. Otherwise it uses a nonempty local file or Unbound's built-in hints.
 - Checks the managed fragment and the full Unbound configuration. On a full-check failure it restores the prior fragment or removes a newly created one. Validated changes notify the handler for a running service.
 - Migrates a Debian service that explicitly starts with the managed fragment to the complete validated configuration. An unfamiliar path requires a separate decision.
 
 ## Requirements
 
 - Debian or Ubuntu.
-- `become: true` and access to the root-hints URL.
+- `become: true`. Access to the root-hints URL is required when refresh is enabled.
 
 ## Managed resources
 
@@ -36,6 +36,7 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 | `dns_unbound_listen_port` | integer | no | `5335` | Listener port. |
 | `dns_unbound_num_threads` | integer | no | `2` | Worker thread count. |
 | `dns_unbound_root_hints_url` | string | no | Internic URL | Root-hints URL. |
+| `dns_unbound_refresh_root_hints` | boolean | no | `true` | Refresh root hints over HTTPS during this run. |
 | `dns_unbound_config_path` | string | no | Debian path | Configuration path. |
 | `dns_unbound_main_config_path` | string | internal | `"/etc/unbound/unbound.conf"` | Complete configuration checked and used by the service. |
 | `dns_unbound_debian_defaults_path` | string | internal | `"/etc/default/unbound"` | Debian service environment file. |

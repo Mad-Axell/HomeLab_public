@@ -34,6 +34,10 @@ dns_unbound_num_threads: 2
 # Строка. URL файла корневых DNS-подсказок.
 dns_unbound_root_hints_url: "https://www.internic.net/domain/named.cache"
 
+# Boolean. Refresh the root hints over HTTPS during this role run.
+# Логическое значение. Обновлять root hints по HTTPS во время прогона роли.
+dns_unbound_refresh_root_hints: true
+
 # String. Managed Unbound configuration path.
 # Строка. Путь к управляемой конфигурации Unbound.
 dns_unbound_config_path: "/etc/unbound/unbound.conf.d/10-server.conf"
