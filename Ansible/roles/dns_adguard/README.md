@@ -6,11 +6,11 @@
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
-При первом запуске можно задать поля DNS и версию входной схемы.
+При первом запуске можно задать поля DNS, список фильтров, пользовательские правила и версию входной схемы.
 
 ## English
 
-Optional DNS fields and an input schema version can be set for first startup.
+Optional DNS fields, filter lists, custom rules and an input schema version can be set for first startup.
 
 Installs and configures AdGuard Home as a DNS filter on Debian. The administrator password is supplied only as an external Vault hash.
 

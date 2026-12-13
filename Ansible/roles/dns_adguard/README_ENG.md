@@ -64,6 +64,8 @@ It does not select the application release. These fields apply when writing the 
 | `dns_adguard_upstream_dns` | list | no | `["127.0.0.1:5335"]` | Upstream DNS servers. Creation only. |
 | `vault_dns_adguard_admin_password_hash` | string | yes | - | Administrator password hash from Vault. |
 | `dns_adguard_seed_dns_options` | mapping | no | `{}` | Additional DNS fields for the initial configuration. |
+| `dns_adguard_seed_filters` | list | no | `[]` | Initial HTTPS filter entries with `name`, unique `url`, and boolean `enabled`. The template assigns unique numeric IDs in list order. |
+| `dns_adguard_seed_user_rules` | list | no | `[]` | Initial custom filtering rules, including local DNS exceptions. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Input schema version for the seed. |
 | `dns_adguard_seed_dns_option_types` | mapping | internal | See defaults | Supported DNS fields and value types. |
 

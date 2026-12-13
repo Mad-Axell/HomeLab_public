@@ -8,6 +8,18 @@
       - dns_adguard_upstream_dns is sequence
       - dns_adguard_upstream_dns | length > 0
       - dns_adguard_seed_dns_options is mapping
+      - dns_adguard_seed_filters | type_debug == 'list'
+      - dns_adguard_seed_filters | reject('mapping') | length == 0
+      - dns_adguard_seed_filters | selectattr('name', 'defined') | length == dns_adguard_seed_filters | length
+      - dns_adguard_seed_filters | selectattr('url', 'defined') | length == dns_adguard_seed_filters | length
+      - dns_adguard_seed_filters | selectattr('enabled', 'defined') | length == dns_adguard_seed_filters | length
+      - dns_adguard_seed_filters | map(attribute='name') | reject('string') | length == 0
+      - dns_adguard_seed_filters | map(attribute='url') | reject('string') | length == 0
+      - dns_adguard_seed_filters | map(attribute='url') | reject('match', '^https://[^\\s]+$') | length == 0
+      - dns_adguard_seed_filters | map(attribute='url') | unique(case_sensitive=true) | length == dns_adguard_seed_filters | length
+      - dns_adguard_seed_filters | map(attribute='enabled') | reject('boolean') | length == 0
+      - dns_adguard_seed_user_rules | type_debug == 'list'
+      - dns_adguard_seed_user_rules | reject('string') | length == 0
       - >-
         (dns_adguard_seed_schema_version is none and dns_adguard_seed_dns_options | length == 0) or
         (dns_adguard_seed_schema_version is integer and dns_adguard_seed_schema_version > 0)
@@ -93,7 +105,7 @@
   ansible.builtin.debug:
     msg: >-
       AdGuardHome.yaml already exists and is owned by AdGuard Home. The port, admin and
-      upstream variables of this role are NOT applied to it - change them through the
+      upstream, seed filters and custom rules of this role are NOT applied to it. Change them through the
       AdGuard Home API or its web interface. Set dns_adguard_config_force=true only to
       deliberately reset the instance to a bare configuration and lose its current state.
   when:

@@ -29,20 +29,20 @@ dns_adguard_service_enabled: true
 # Boolean. Overwrite an existing AdGuardHome.yaml with the seed template.
 # Default false, and it should stay false. After the first start AdGuard Home owns this
 # file and rewrites it with its full state: blocklists, allowlists, DNS rewrites, clients,
-# filtering rules and the admin password hash. The seed template carries none of that, so
+# filtering rules and the admin password hash. The template carries only the supplied seed, so
 # forcing it back wipes the instance. Set to true only to deliberately reset a container.
 # Логическое значение. Перезаписывать существующий AdGuardHome.yaml начальным шаблоном.
 # По умолчанию false, и таким должен оставаться. После первого старта файлом владеет сам
 # AdGuard Home и переписывает его своим полным состоянием: блок-листы, allowlist, DNS
 # rewrites, клиенты, правила фильтрации и хэш пароля администратора. Начальный шаблон
-# ничего этого не содержит, поэтому принудительная перезапись стирает экземпляр.
+# хранит только заданные входы, поэтому принудительная перезапись стирает состояние экземпляра.
 # Ставьте true только для осознанного сброса контейнера.
 dns_adguard_config_force: false
 
-# The four variables below are applied ONLY when the configuration is created, that is on
+# The seed variables below are applied ONLY when the configuration is created, that is on
 # a container that has no AdGuardHome.yaml yet. On a running instance change them through
 # the AdGuard Home API or web interface; this role will not touch them.
-# Четыре переменные ниже применяются ТОЛЬКО при создании конфигурации, то есть на
+# Переменные ниже применяются ТОЛЬКО при создании конфигурации, то есть на
 # контейнере, где AdGuardHome.yaml ещё нет. На работающем экземпляре меняйте их через API
 # или веб-интерфейс AdGuard Home; эта роль их не трогает.
 
@@ -70,6 +70,14 @@ dns_adguard_querylog_interval: "7d"
 # Mapping. Optional supported DNS fields applied only to the initial configuration.
 # Словарь. Дополнительные поля DNS только для начальной конфигурации.
 dns_adguard_seed_dns_options: {}
+
+# List of mappings. Initial filters with name, HTTPS url and boolean enabled.
+# Список словарей. Начальные фильтры с именем, URL HTTPS и логическим enabled.
+dns_adguard_seed_filters: []
+
+# List of strings. Initial custom filtering rules.
+# Список строк. Пользовательские правила начальной фильтрации.
+dns_adguard_seed_user_rules: []
 
 # Integer or null. Input schema version for the initial configuration.
 # Целое число или null. Версия входной схемы начальной конфигурации.

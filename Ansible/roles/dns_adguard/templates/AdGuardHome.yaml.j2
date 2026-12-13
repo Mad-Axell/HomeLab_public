@@ -17,6 +17,21 @@ dns:
 {% if dns_adguard_seed_dns_options %}
 {{ dns_adguard_seed_dns_options | to_nice_yaml(indent=2) | indent(2, true) }}
 {% endif %}
+{% if dns_adguard_seed_filters %}
+filters:
+{% for dns_adguard_filter in dns_adguard_seed_filters %}
+  - id: {{ loop.index }}
+    name: {{ dns_adguard_filter.name | to_json }}
+    url: {{ dns_adguard_filter.url | to_json }}
+    enabled: {{ 'true' if dns_adguard_filter.enabled else 'false' }}
+{% endfor %}
+{% endif %}
+{% if dns_adguard_seed_user_rules %}
+user_rules:
+{% for dns_adguard_user_rule in dns_adguard_seed_user_rules %}
+  - {{ dns_adguard_user_rule | to_json }}
+{% endfor %}
+{% endif %}
 querylog:
   enabled: true
   file_enabled: true

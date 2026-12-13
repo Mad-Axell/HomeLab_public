@@ -35,6 +35,12 @@
 Она нужна для мигратора конфигурации и не выбирает версию приложения.
 Настройки действуют при записи seed.
 
+`dns_adguard_seed_filters` задаёт HTTPS-списки для первого запуска.
+Каждая запись задаёт `name`, уникальный `url` и логический `enabled`.
+Шаблон назначает уникальные числовые ID в порядке списка.
+`dns_adguard_seed_user_rules` задаёт начальные пользовательские правила,
+включая исключения для локальных DNS-зон.
+
 ## Требования
 
 - Debian или Ubuntu, `become: true` и доступ к URL архива.
@@ -65,6 +71,8 @@
 | `dns_adguard_upstream_dns` | list | no | `["127.0.0.1:5335"]` | Вышестоящие DNS-серверы. Только при создании конфигурации. |
 | `vault_dns_adguard_admin_password_hash` | string | yes | - | Хэш пароля администратора из Vault. |
 | `dns_adguard_seed_dns_options` | mapping | no | `{}` | Дополнительные поля DNS начальной конфигурации. |
+| `dns_adguard_seed_filters` | list | no | `[]` | Фильтры первого запуска. |
+| `dns_adguard_seed_user_rules` | list | no | `[]` | Пользовательские правила первого запуска. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Версия входной схемы seed. |
 | `dns_adguard_seed_dns_option_types` | mapping | internal | См. defaults | Поддерживаемые поля DNS и типы их значений. |
 
