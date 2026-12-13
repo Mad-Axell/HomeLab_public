@@ -95,7 +95,7 @@
     cmd: "unbound-anchor -a {{ dns_unbound_root_key_path }}"
     creates: "{{ dns_unbound_root_key_path }}"
   register: dns_unbound_anchor_result
-  changed_when: dns_unbound_anchor_result.rc in [0, 1]
+  changed_when: dns_unbound_anchor_result.changed | bool
   failed_when: dns_unbound_anchor_result.rc not in [0, 1]
 
 # Download the root hints file used by the resolver.
