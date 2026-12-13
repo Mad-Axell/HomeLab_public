@@ -49,3 +49,7 @@ dns_unbound_root_key_path: "/var/lib/unbound/root.key"
 # String. Root hints destination path.
 # Строка. Путь назначения root hints.
 dns_unbound_root_hints_path: "/var/lib/unbound/root.hints"
+
+# Mapping. Optional local stub, isolation and cache policy.
+# Словарь. Необязательная политика локальных stub-зон, изоляции и кэша.
+dns_unbound_resolver_policy: {}

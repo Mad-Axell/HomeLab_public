@@ -38,6 +38,9 @@ This role installs Unbound, creates a DNSSEC trust anchor, downloads root hints,
 | `dns_unbound_package_anchor_config_path` | string | internal | `"/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"` | Package-owned trust-anchor configuration file. |
 | `dns_unbound_root_key_path` | string | no | `"/var/lib/unbound/root.key"` | Trust-anchor path. It must agree with the package directive when that directive exists. |
 | `dns_unbound_root_hints_path` | string | no | Debian path | Root-hints path. |
+| `dns_unbound_resolver_policy` | mapping | no | `{}` | Local zones, DNS rebind protection ranges, and cache settings. |
+
+`dns_unbound_resolver_policy` accepts `stub_zones` and `refused_zones` as lists of absolute zone names with trailing dots. A nonempty `stub_zones` requires `stub_address` with the authoritative resolver address. Stub zones bypass the cache and have no public recursion fallback. `private_addresses` lists CIDRs for DNS rebind protection. `ipv6` controls Unbound's IPv6 transport. `cache_min_ttl`, `cache_max_ttl`, and `serve_expired_ttl` accept integer seconds. Setting `serve_expired_ttl` enables stale public answers without resetting their expiration.
 
 ## Usage
 

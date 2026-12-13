@@ -7,7 +7,11 @@
       - ansible_facts.os_family == 'Debian'
       - dns_unbound_listen_port | int > 0
       - dns_unbound_listen_port | int < 65536
-    fail_msg: "dns_unbound supports Debian-family systems and requires a valid listener port."
+      - dns_unbound_resolver_policy is mapping
+      - >-
+        not dns_unbound_resolver_policy.get('stub_zones', [])
+        or (dns_unbound_resolver_policy.get('stub_address', '') | length > 0)
+    fail_msg: "dns_unbound requires Debian, a valid listener port and an address for configured stub zones."
 
 # Install the recursive resolver and its DNSSEC-anchor utility.
 # Установка рекурсивного резолвера и утилиты DNSSEC-anchor.

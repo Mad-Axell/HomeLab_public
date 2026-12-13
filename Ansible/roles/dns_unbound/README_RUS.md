@@ -38,6 +38,9 @@
 | `dns_unbound_package_anchor_config_path` | string | internal | `"/etc/unbound/unbound.conf.d/root-auto-trust-anchor-file.conf"` | Файл директивы trust anchor, установленной пакетом. |
 | `dns_unbound_root_key_path` | string | no | `"/var/lib/unbound/root.key"` | Путь trust anchor. При существующей пакетной директиве её путь должен совпадать с этой настройкой. |
 | `dns_unbound_root_hints_path` | string | no | путь Debian | Путь root hints. |
+| `dns_unbound_resolver_policy` | mapping | no | `{}` | Локальные зоны, диапазоны запрета DNS rebind и параметры кэша. |
+
+В `dns_unbound_resolver_policy` можно задать `stub_zones` и `refused_zones` списками полных имён зон с завершающей точкой. Для непустого `stub_zones` обязателен `stub_address` с адресом authoritative resolver. Stub-зоны не кэшируются и не переключаются на публичную рекурсию при отказе. `private_addresses` задаёт список CIDR для защиты от DNS rebind. `ipv6` управляет IPv6-транспортом Unbound. `cache_min_ttl`, `cache_max_ttl` и `serve_expired_ttl` принимают целые секунды. Заданный `serve_expired_ttl` включает выдачу устаревших публичных ответов без сброса срока.
 
 ## Использование
 

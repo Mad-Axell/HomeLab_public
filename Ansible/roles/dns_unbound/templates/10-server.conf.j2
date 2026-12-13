@@ -10,3 +10,44 @@ server:
 {% endif %}
   hide-identity: yes
   hide-version: yes
+{% if dns_unbound_resolver_policy %}
+  do-ip4: yes
+  do-ip6: {{ 'yes' if dns_unbound_resolver_policy.get('ipv6', true) else 'no' }}
+  do-udp: yes
+  do-tcp: yes
+  module-config: "validator iterator"
+  qname-minimisation: yes
+  unblock-lan-zones: no
+  insecure-lan-zones: no
+{% for dns_unbound_cidr in dns_unbound_resolver_policy.get('private_addresses', []) %}
+  private-address: {{ dns_unbound_cidr | to_json }}
+{% endfor %}
+{% for dns_unbound_zone in dns_unbound_resolver_policy.get('stub_zones', []) %}
+  local-zone: {{ dns_unbound_zone | to_json }} transparent
+  domain-insecure: {{ dns_unbound_zone | to_json }}
+  private-domain: {{ dns_unbound_zone | to_json }}
+{% endfor %}
+{% for dns_unbound_zone in dns_unbound_resolver_policy.get('refused_zones', []) %}
+  local-zone: {{ dns_unbound_zone | to_json }} always_refuse
+{% endfor %}
+{% if 'cache_min_ttl' in dns_unbound_resolver_policy %}
+  cache-min-ttl: {{ dns_unbound_resolver_policy.cache_min_ttl }}
+{% endif %}
+{% if 'cache_max_ttl' in dns_unbound_resolver_policy %}
+  cache-max-ttl: {{ dns_unbound_resolver_policy.cache_max_ttl }}
+{% endif %}
+{% if 'serve_expired_ttl' in dns_unbound_resolver_policy %}
+  serve-expired: yes
+  serve-expired-ttl: {{ dns_unbound_resolver_policy.serve_expired_ttl }}
+  serve-expired-ttl-reset: no
+{% endif %}
+{% for dns_unbound_zone in dns_unbound_resolver_policy.get('stub_zones', []) %}
+
+stub-zone:
+  name: {{ dns_unbound_zone | to_json }}
+  stub-addr: {{ dns_unbound_resolver_policy.stub_address | to_json }}
+  stub-prime: no
+  stub-first: no
+  stub-no-cache: yes
+{% endfor %}
+{% endif %}
