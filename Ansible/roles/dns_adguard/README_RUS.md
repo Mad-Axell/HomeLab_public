@@ -26,8 +26,9 @@
 > `-e dns_adguard_config_force=true`. Это уничтожит его текущее состояние.
 
 Через `dns_adguard_seed_dns_options` можно задать списки строк
-`local_ptr_upstreams`, `private_networks`, `bootstrap_dns`, `fallback_dns`
-и логические поля `use_private_ptr_resolvers`, `hostsfile_enabled`,
+`local_ptr_upstreams`, `private_networks`, `bootstrap_dns`, `fallback_dns`,
+`ratelimit_whitelist`, целое число `ratelimit` и логические поля
+`use_private_ptr_resolvers`, `hostsfile_enabled`,
 `cache_enabled`, `enable_dnssec`, `aaaa_disabled`. Передавайте поля,
 поддерживаемые вашей версией. Для явного отключения указывайте `false`,
 для сброса списков используйте `[]`. Для непустого словаря укажите
@@ -72,7 +73,7 @@
 | `dns_adguard_admin_user` | string | no | `"admin"` | Пользователь веб-интерфейса. Только при создании конфигурации. |
 | `dns_adguard_upstream_dns` | list | no | `["127.0.0.1:5335"]` | Вышестоящие DNS-серверы. Только при создании конфигурации. |
 | `vault_dns_adguard_admin_password_hash` | string | yes | - | Хэш пароля администратора из Vault. |
-| `dns_adguard_seed_dns_options` | mapping | no | `{}` | Дополнительные поля DNS начальной конфигурации. |
+| `dns_adguard_seed_dns_options` | mapping | no | `{}` | Дополнительные начальные поля DNS, в том числе `ratelimit` (неотрицательное целое число) и `ratelimit_whitelist` (список отдельных IP-адресов в виде строк). |
 | `dns_adguard_seed_filters` | list | no | `[]` | Фильтры первого запуска. |
 | `dns_adguard_seed_user_rules` | list | no | `[]` | Пользовательские правила первого запуска. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Версия входной схемы seed. |

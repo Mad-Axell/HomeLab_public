@@ -25,8 +25,9 @@ This role installs AdGuard Home, creates a minimal DNS configuration, and manage
 > Resetting an instance to a bare configuration is possible on purpose:
 > `-e dns_adguard_config_force=true`. That destroys its current state.
 
-Set string lists `local_ptr_upstreams`, `private_networks`, `bootstrap_dns`
-and `fallback_dns`, and boolean fields `use_private_ptr_resolvers`,
+Set string lists `local_ptr_upstreams`, `private_networks`, `bootstrap_dns`,
+`fallback_dns` and `ratelimit_whitelist`, the integer `ratelimit`,
+and boolean fields `use_private_ptr_resolvers`,
 `hostsfile_enabled`, `cache_enabled`, `enable_dnssec` and `aaaa_disabled`
 through `dns_adguard_seed_dns_options`. Supply fields supported by your
 version. Use `false` to disable a setting and `[]` to clear a list.
@@ -65,7 +66,7 @@ It does not select the application release. These fields apply when writing the 
 | `dns_adguard_admin_user` | string | no | `"admin"` | Web-interface user. Creation only. |
 | `dns_adguard_upstream_dns` | list | no | `["127.0.0.1:5335"]` | Upstream DNS servers. Creation only. |
 | `vault_dns_adguard_admin_password_hash` | string | yes | - | Administrator password hash from Vault. |
-| `dns_adguard_seed_dns_options` | mapping | no | `{}` | Additional DNS fields for the initial configuration. |
+| `dns_adguard_seed_dns_options` | mapping | no | `{}` | Additional initial DNS fields. Includes `ratelimit` (nonnegative integer) and `ratelimit_whitelist` (list of individual IP address strings). |
 | `dns_adguard_seed_filters` | list | no | `[]` | Initial HTTPS filter entries with `name`, unique `url`, and boolean `enabled`. The template assigns unique numeric IDs in list order. |
 | `dns_adguard_seed_user_rules` | list | no | `[]` | Initial custom filtering rules, including local DNS exceptions. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Input schema version for the seed. |

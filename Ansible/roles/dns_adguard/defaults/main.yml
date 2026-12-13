@@ -94,6 +94,8 @@ dns_adguard_seed_schema_version: null
 # Mapping. DNS seed fields and their expected value types.
 # Словарь. Поля DNS начальной конфигурации и типы их значений.
 dns_adguard_seed_dns_option_types:
+  ratelimit: "int"
+  ratelimit_whitelist: "list"
   local_ptr_upstreams: "list"
   private_networks: "list"
   bootstrap_dns: "list"

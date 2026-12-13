@@ -7,12 +7,14 @@
 Полная документация: [README_RUS.md](README_RUS.md)
 
 При первом запуске можно задать поля DNS, список фильтров, пользовательские правила и версию входной схемы.
+Начальные поля DNS поддерживают лимит запросов и список отдельных IP-адресов, для которых действует исключение.
 Для установки выбранного релиза можно проверить SHA-256 перед распаковкой. Временный сбой загрузки допускает ограниченный повтор.
 При повторном запуске роль сохраняет права существующего каталога установки.
 
 ## English
 
 Optional DNS fields, filter lists, custom rules and an input schema version can be set for first startup.
+The DNS seed supports a query rate limit and individual IP addresses exempted from that limit.
 An optional SHA-256 verifies the selected release before extraction. A transient download failure can be retried.
 Subsequent runs preserve the permissions of an existing installation directory.
 

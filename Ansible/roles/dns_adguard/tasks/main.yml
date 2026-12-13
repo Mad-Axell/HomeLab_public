@@ -37,6 +37,9 @@
         (dns_adguard_seed_dns_options | dict2items | selectattr('value', 'sequence')
         | map(attribute='value') | flatten(levels=1, skip_nulls=false)
         | reject('string') | list | length) == 0
+      - >-
+        'ratelimit' not in dns_adguard_seed_dns_options
+        or 0 <= dns_adguard_seed_dns_options.ratelimit <= 4294967295
       - vault_dns_adguard_admin_password_hash is defined
     fail_msg: "dns_adguard requires Debian, at least one upstream DNS server, and vault_dns_adguard_admin_password_hash from VARS/secrets.yml."
   no_log: true
