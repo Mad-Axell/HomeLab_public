@@ -1,0 +1,109 @@
+---
+# Validate the uplink, limits and exact local services before using the tuple lists.
+# Проверка uplink, ограничений и точных локальных сервисов до обработки списков пар.
+- name: Validate gateway interfaces and policy lists
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_gateway_policy.uplink is regex('[A-Za-z0-9_.-]{1,15}', match_type='fullmatch')
+      - vpn_adguard_tunnel_interface is regex('[A-Za-z0-9_.-]{1,15}', match_type='fullmatch')
+      - vpn_adguard_gateway_policy.uplink != vpn_adguard_tunnel_interface
+      - "'lo' not in [vpn_adguard_gateway_policy.uplink, vpn_adguard_tunnel_interface]"
+      - vpn_adguard_dns_server is string
+      - vpn_adguard_dns_server is regex(vpn_adguard_ipv4_pattern, match_type='fullmatch')
+      - >-
+        vpn_adguard_gateway_policy.ntp_server is none
+        or vpn_adguard_gateway_policy.ntp_server is regex(vpn_adguard_ipv4_pattern, match_type='fullmatch')
+      - vpn_adguard_gateway_policy.transport_any_443 is boolean
+      - >-
+        (vpn_adguard_gateway_policy.transport | length) > 0
+        or vpn_adguard_gateway_policy.transport_any_443
+      - >-
+        (vpn_adguard_gateway_policy.forward_tcp | length)
+        + (vpn_adguard_gateway_policy.forward_sources | length) > 0
+      - >-
+        (vpn_adguard_gateway_policy.tunnel_tcp | length)
+        + (vpn_adguard_gateway_policy.tunnel_tcp_any_ports | length) > 0
+    quiet: true
+
+# Ensure list inputs cannot expand dictionary keys or individual characters into tuples.
+# Проверка, что в списки пар не преобразуются ключи словарей или отдельные символы.
+- name: Require sequence inputs for gateway tuples and NAT networks
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_sequence is sequence
+      - vpn_adguard_sequence is not mapping
+      - vpn_adguard_sequence is not string
+    quiet: true
+  no_log: true
+  loop: >-
+    {{
+      [
+        vpn_adguard_gateway_policy.transport, vpn_adguard_gateway_policy.forward_tcp,
+        vpn_adguard_gateway_policy.forward_sources, vpn_adguard_gateway_policy.tunnel_tcp,
+        vpn_adguard_gateway_policy.tunnel_tcp_any_ports,
+        vpn_adguard_gateway_policy.management_tcp,
+        vpn_adguard_lan_subnets
+      ]
+    }}
+  loop_control:
+    loop_var: vpn_adguard_sequence
+
+# Accept only exact destinations, supported protocols and a literal port for provider sockets.
+# Разрешение только точных адресов, поддерживаемых протоколов и буквального порта транспорта.
+- name: Validate VPN provider tuples
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_tuple is mapping
+      - vpn_adguard_tuple.address is regex(vpn_adguard_ipv4_pattern, match_type='fullmatch')
+      - vpn_adguard_tuple.protocol in ['tcp', 'udp']
+      - vpn_adguard_tuple.port is integer
+      - vpn_adguard_tuple.port >= 1 and vpn_adguard_tuple.port <= 65535
+    quiet: true
+  loop: "{{ vpn_adguard_gateway_policy.transport }}"
+  loop_control:
+    loop_var: vpn_adguard_tuple
+
+# Validate all TCP destination and port pairs independently of the direction that uses them.
+# Проверка всех пар TCP-адреса и порта независимо от направления, где они используются.
+- name: Validate VPN gateway TCP tuples
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_tuple is mapping
+      - vpn_adguard_tuple.address is regex(vpn_adguard_ipv4_pattern, match_type='fullmatch')
+      - vpn_adguard_tuple.port is integer
+      - vpn_adguard_tuple.port >= 1 and vpn_adguard_tuple.port <= 65535
+    quiet: true
+  loop: >-
+    {{
+      vpn_adguard_gateway_policy.forward_tcp + vpn_adguard_gateway_policy.tunnel_tcp
+      + vpn_adguard_gateway_policy.management_tcp
+    }}
+  loop_control:
+    loop_var: vpn_adguard_tuple
+
+# Check rendered client sources and NAT networks without permitting a catch-all prefix.
+# Проверка источников клиентов и сетей NAT без разрешения общего префикса.
+- name: Validate IPv4 sources for forwarding and NAT
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_source is regex(vpn_adguard_ipv4_pattern ~ '(/[1-9]|/[12][0-9]|/3[0-2])?', match_type='fullmatch')
+    quiet: true
+  loop: >-
+    {{
+      (vpn_adguard_gateway_policy.forward_tcp | map(attribute='source') | list)
+      + vpn_adguard_gateway_policy.forward_sources + vpn_adguard_lan_subnets
+    }}
+  loop_control:
+    loop_var: vpn_adguard_source
+
+# Allow only literal TCP ports in the broad local tunnel egress list.
+# Разрешение только буквальных TCP-портов в широком списке локального выхода в туннель.
+- name: Validate broad tunnel TCP ports
+  ansible.builtin.assert:
+    that:
+      - vpn_adguard_tunnel_port is integer
+      - vpn_adguard_tunnel_port >= 1 and vpn_adguard_tunnel_port <= 65535
+    quiet: true
+  loop: "{{ vpn_adguard_gateway_policy.tunnel_tcp_any_ports }}"
+  loop_control:
+    loop_var: vpn_adguard_tunnel_port

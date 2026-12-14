@@ -7,11 +7,18 @@ Description=AdGuard VPN CLI tunnel
 Documentation=https://adguard-vpn.com/kb/adguard-vpn-for-linux/
 After=network-online.target nftables.service
 Wants=network-online.target
+{% if vpn_adguard_gateway_enabled | bool %}
+BindsTo={{ vpn_adguard_guard_service_name }}.service
+After={{ vpn_adguard_guard_service_name }}.service
+{% endif %}
 ConditionPathExists=/dev/net/tun
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+{% if vpn_adguard_gateway_enabled | bool %}
+ExecStartPre=/bin/sh -ec '{{ vpn_adguard_nft_command }} list chain inet {{ vpn_adguard_guard_table }} forward >/dev/null && {{ vpn_adguard_nft_command }} list chain inet {{ vpn_adguard_guard_table }} output >/dev/null || { /usr/sbin/sysctl -qw net.ipv4.ip_forward=0; exit 1; }'
+{% endif %}
 ExecStart={{ vpn_adguard_binary_path }} connect{{ (' -l ' ~ vpn_adguard_location) if vpn_adguard_location is not none else '' }}
 {% for network in vpn_adguard_bypass_networks %}
 # Keep {{ network }} off the tunnel so the container stays reachable from it

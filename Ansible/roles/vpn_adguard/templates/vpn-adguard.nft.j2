@@ -1,11 +1,50 @@
 #!/usr/sbin/nft -f
 # {{ ansible_managed }}
-# Masquerade forwarded LAN traffic into the AdGuard VPN tunnel.
-# The table is declared and deleted first so this file can be reloaded repeatedly
-# without duplicating rules and without touching tables owned by anything else.
+# Replace both owned tables in a single transaction.
+
+table inet {{ vpn_adguard_guard_table }}
+delete table inet {{ vpn_adguard_guard_table }}
 
 table ip {{ vpn_adguard_nftables_table }}
 delete table ip {{ vpn_adguard_nftables_table }}
+
+table inet {{ vpn_adguard_guard_table }} {
+    chain forward {
+        type filter hook forward priority -10; policy drop;
+        iifname "{{ vpn_adguard_gateway_policy.uplink }}" oifname "{{ vpn_adguard_gateway_policy.uplink }}" counter drop
+        iifname "{{ vpn_adguard_tunnel_interface }}" oifname "{{ vpn_adguard_gateway_policy.uplink }}" meta nfproto ipv4 ct direction reply ct state established,related counter accept
+{% for tuple in vpn_adguard_gateway_policy.forward_tcp %}
+        iifname "{{ vpn_adguard_gateway_policy.uplink }}" oifname "{{ vpn_adguard_tunnel_interface }}" ip saddr {{ tuple.source }} ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} ct direction original ct state new,established counter accept
+{% endfor %}
+{% for subnet in vpn_adguard_gateway_policy.forward_sources %}
+        iifname "{{ vpn_adguard_gateway_policy.uplink }}" oifname "{{ vpn_adguard_tunnel_interface }}" ip saddr {{ subnet }} ct direction original ct state new,established counter accept
+{% endfor %}
+    }
+
+    chain output {
+        type filter hook output priority -10; policy drop;
+        oifname "lo" accept
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ vpn_adguard_dns_server }} meta l4proto { tcp, udp } th dport 53 counter accept
+{% if vpn_adguard_gateway_policy.ntp_server is not none %}
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ vpn_adguard_gateway_policy.ntp_server }} udp dport 123 counter accept
+{% endif %}
+{% if vpn_adguard_gateway_policy.transport_any_443 %}
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" meta l4proto { tcp, udp } th dport 443 counter accept
+{% endif %}
+{% for tuple in vpn_adguard_gateway_policy.transport %}
+        oifname { "{{ vpn_adguard_gateway_policy.uplink }}", "{{ vpn_adguard_tunnel_interface }}" } ip daddr {{ tuple.address }} {{ tuple.protocol }} dport {{ tuple.port }} counter accept
+{% endfor %}
+{% if (vpn_adguard_gateway_policy.tunnel_tcp_any_ports | length) > 0 %}
+        oifname "{{ vpn_adguard_tunnel_interface }}" tcp dport { {{ vpn_adguard_gateway_policy.tunnel_tcp_any_ports | join(', ') }} } counter accept
+{% endif %}
+{% for tuple in vpn_adguard_gateway_policy.tunnel_tcp %}
+        oifname "{{ vpn_adguard_tunnel_interface }}" ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} counter accept
+{% endfor %}
+{% for tuple in vpn_adguard_gateway_policy.management_tcp %}
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ tuple.address }} tcp sport {{ tuple.port }} ct direction reply ct state established counter accept
+{% endfor %}
+    }
+}
 
 table ip {{ vpn_adguard_nftables_table }} {
     chain postrouting {
