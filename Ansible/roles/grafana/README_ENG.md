@@ -110,7 +110,7 @@ of this role.
 | `grafana_database_admin_password_var` | string or null | in postgres+manage mode | `null` | Name of the variable holding the privileged password in `VARS/secrets.yml`; required when `grafana_database_type` is `"postgres"` and `grafana_database_manage` is `true`. |
 | `grafana_database_packages` | list | no | `["python3-psycopg2"]` | Internal: packages the `community.postgresql` modules need on the target host. |
 | `grafana_datasources_config_path` | string | no | `"/etc/grafana/provisioning/datasources/datasources.yaml"` | Path of the datasource provisioning file. |
-| `grafana_datasources` | list | no | `[]` | Datasources: each entry requires `name`, `type`, `url`; optional `access` (default `"proxy"`) and `is_default` (default `false`). |
+| `grafana_datasources` | list | For `datasources` | `[]` | Entries with `name`, `type`, and `url`. Optional keys are `access` (`"proxy"`), `is_default` (`false`), `uid`, `json_data` (plugin settings map), and `secure_json_data` (string map of external secret values). |
 | `grafana_dashboards_provider_path` | string | no | `"/etc/grafana/provisioning/dashboards/dashboards.yaml"` | Path of the dashboards provider file. |
 | `grafana_dashboards_path` | string | no | `"/var/lib/grafana/dashboards"` | Directory scanned by the provider. |
 | `grafana_dashboards` | list | no | `[]` | Dashboard JSON files; relative names are resolved in the role's `files/` directory. |
@@ -193,6 +193,16 @@ not performed by the role; do it manually with
             type: "alexanderzobnin-zabbix-datasource"
             url: "http://zabbix.example.internal/api_jsonrpc.php"
 ```
+
+### Configure datasources on an existing installation
+
+Use `ansible.builtin.import_role` with `name: grafana` and
+`tasks_from: datasources`. Supply a nonempty `grafana_datasources` list.
+This entry point validates inputs and the presence of Grafana's main
+configuration, writes the datasource file, and notifies the restart
+handler when the file changes. Verify backend queries separately in
+Grafana. In `--check`, the file task predicts the change. Diffs are
+disabled for the datasource file because it may contain credentials.
 
 ### Publish through an existing provider
 

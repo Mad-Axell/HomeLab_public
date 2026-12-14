@@ -157,14 +157,12 @@ grafana_database_packages:
 # Строка. Путь файла провизионирования источников данных.
 grafana_datasources_config_path: "/etc/grafana/provisioning/datasources/datasources.yaml"
 
-# List of dicts. Datasources written declaratively; every entry needs name,
-# type and url, and may also set access (default "proxy") and is_default
-# (default false). Concrete hosts are private-repo values, so the list is
-# empty here.
-# Список словарей. Источники данных, записываемые декларативно; каждая запись
-# требует name, type и url, а также может задавать access (по умолчанию
-# "proxy") и is_default (по умолчанию false). Конкретные хосты - значения
-# приватного репозитория, поэтому список здесь пуст.
+# List of dicts. Each datasource needs name, type and url. Optional keys are
+# access ("proxy"), is_default (false), uid, json_data, and secure_json_data.
+# Use externally supplied secret values for the string map secure_json_data.
+# Список словарей. Источник требует name, type и url. Дополнительные поля:
+# access ("proxy"), is_default (false), uid, json_data и secure_json_data.
+# Строковая карта secure_json_data принимает секреты из внешних переменных.
 grafana_datasources: []
 
 # String. Path of the dashboards provider file.

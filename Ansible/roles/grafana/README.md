@@ -8,7 +8,8 @@ PostgreSQL (базу и роль создаёт сама при `grafana_databas
 декларативно провизионирует источники данных и дашборды, а также ставит
 плагины через `grafana-cli`.
 Сценарий `dashboard_templates` отдельно публикует шаблоны через уже
-настроенный файловый провайдер.
+настроенный файловый провайдер. Сценарий `datasources` обновляет источники
+установленной Grafana.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
@@ -20,6 +21,7 @@ PostgreSQL connection (creating the database and role itself when
 `grafana_database_manage` is true), provisions datasources and dashboards
 declaratively, and installs plugins via `grafana-cli`.
 The `dashboard_templates` entry point publishes templates through an
-existing file provider.
+existing file provider. The `datasources` entry point updates an installed
+Grafana server's datasources.
 
 Full documentation: [README_ENG.md](README_ENG.md)
