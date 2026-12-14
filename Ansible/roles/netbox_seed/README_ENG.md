@@ -62,6 +62,8 @@ device and VM interfaces → MAC addresses → IP addresses → primary IPs of d
 | `netbox_seed_vm_interfaces` | list | no | `[]` | `data` for `netbox_vm_interface`. |
 | `netbox_seed_mac_addresses` | list | no | `[]` | `data` for `netbox_mac_address`; each item needs `mac_address` and `assigned_object` pointing at an existing interface. |
 | `netbox_seed_ip_addresses` | list | no | `[]` | `data` for `netbox_ip_address`. |
+| `netbox_seed_build` | boolean | no | `false` | Build the datasets from the Ansible inventory inside the role (`tasks/build.yml`); when `false` the role consumes pre-built lists only. |
+| `netbox_seed_only` | list | no | `groups['all']` | Inventory aliases covered by the build; per-service playbooks pass one alias. |
 
 ## Usage
 

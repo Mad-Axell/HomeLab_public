@@ -1,0 +1,290 @@
+---
+# Сборка датасетов NetBox из инвентаря (hosts.yml).
+# Вызывается из main.yml при netbox_seed_build=true. netbox_seed_only
+# ограничивает набор обрабатываемых inventory-хостов (default: весь all).
+
+    # pynetbox нужен модулям netbox.netbox на контроллере; ansible там стоит в
+    # pipx-окружении без pip, поэтому зависимость внедряется через pipx inject.
+    - name: Check whether pynetbox is importable by the Ansible interpreter
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "-c"
+          - "import pynetbox"
+      register: netbox_seed_pynetbox_check
+      changed_when: false
+      failed_when: false
+
+    # Inject the client library only when the interpreter cannot import it.
+    # Внедряем клиентскую библиотеку, только если интерпретатор её не видит.
+    - name: Inject pynetbox into the Ansible pipx environment
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_env.HOME }}/.local/bin/pipx"
+          - "inject"
+          - "ansible"
+          - "pynetbox"
+      register: netbox_seed_pynetbox_inject
+      changed_when: "'injected package' in (netbox_seed_pynetbox_inject.stdout ~ netbox_seed_pynetbox_inject.stderr)"
+      when: netbox_seed_pynetbox_check.rc != 0
+
+    # Модели устройств собираются из карты physical.type -> параметры: slug
+    # модели совпадает с ключом карты, на него же ссылаются устройства.
+    - name: Build the device-type catalogue
+      ansible.builtin.set_fact:
+        netbox_seed_device_types: >-
+          [
+            {% for key, hw in netbox_seed_hardware_map | dictsort %}
+            {
+              "manufacturer": {{ hw.manufacturer | to_json }},
+              "model": {{ hw.model | to_json }},
+              "slug": {{ key | to_json }},
+              "u_height": {{ hw.u_height }},
+              "is_full_depth": false
+              {% if hw.subdevice_role is defined %}
+              , "subdevice_role": {{ hw.subdevice_role | to_json }}
+              {% endif %}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # Физические сущности: гипервизоры и сторонние устройства (proxmox.type
+    # host|device). Имя - инвентарный alias; роль и модель - из карты по
+    # physical.type.
+    - name: Build device records from the inventory
+      ansible.builtin.set_fact:
+        netbox_seed_devices: >-
+          [
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in ['host', 'device'] %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_name_overrides[h] | default(h) %}
+            {
+              "name": {{ nb_name | to_json }},
+              "device_type": {{ hv.physical.type | to_json }},
+              "device_role": {{ netbox_seed_hardware_map[hv.physical.type].device_role | to_json }},
+              "site": "dragons-nest",
+              {% if hv.proxmox.type == 'host' and netbox_seed_hardware_map[hv.physical.type].subdevice_role | default('') != 'child' %}
+              "cluster": {{ nb_name | to_json }},
+              {% endif %}
+              "status": {{ hv.status | default('active') | to_json }}
+              {% if hv.physical.rack is not none and netbox_seed_hardware_map[hv.physical.type].subdevice_role | default('') != 'child' %}
+              {% set upos = hv.physical.position ~ '' %}
+              {% set ubase = upos | regex_replace('[^0-9].*$', '') | int %}
+              , "rack": {{ netbox_seed_rack_names[hv.physical.rack] | to_json }}
+              , "position": {{ ubase + 0.5 if upos.endswith('-2') else ubase }}
+              , "face": "front"
+              {% endif %}
+              {% if hv.physical.serial is not none %}
+              , "serial": {{ hv.physical.serial | to_json }}
+              {% endif %}
+              {% if hv.physical.location | default(none) is not none %}
+              , "location": {{ hv.physical.location | to_json }}
+              {% endif %}
+              {% if hv.ansible_host | default(none) is not none %}
+              , "primary_ip4": {{ (hv.ansible_host ~ '/' ~ hv.network.prefix) | to_json }}
+              {% endif %}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # Виртуальные сущности: LXC и VM (proxmox.type lxc|vm). Записи gateway
+    # типа 'gateway' - не сущности, а адреса интерфейсов pfSense. Кластер -
+    # одноимённый с узлом; device указывает на физический узел.
+    - name: Build virtual machine records from the inventory
+      ansible.builtin.set_fact:
+        netbox_seed_virtual_machines: >-
+          [
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in ['lxc', 'vm'] %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_name_overrides[h] | default(h) %}
+            {% set node_is_child = netbox_seed_hardware_map[hostvars[hv.proxmox.node].physical.type].subdevice_role | default('') == 'child' %}
+            {
+              "name": {{ nb_name | to_json }},
+              "cluster": {{ hv.proxmox.node | to_json }},
+              {% if not node_is_child %}
+              "device": {{ hv.proxmox.node | to_json }},
+              {% endif %}
+              "status": {{ hv.status | default('active') | to_json }},
+              "comments": "VMID {{ hv.proxmox.vmid }} on {{ hv.proxmox.node }} ({{ hv.proxmox.type }})",
+              "primary_ip4": {{ (hv.ansible_host ~ '/' ~ hv.network.prefix) | to_json }}
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # Порты модели берутся из netbox_seed_port_layout; записи-диапазоны
+    # ({range: {name, from, to}}) разворачиваются в плоский список заранее, чтобы
+    # генераторы интерфейсов и привязки IP/MAC видели реальные имена портов.
+    - name: Expand port-layout ranges into per-type interface lists
+      ansible.builtin.set_fact:
+        netbox_seed_port_layout_flat: >-
+          {
+            {% for t, layout in netbox_seed_port_layout | dictsort %}
+            {{ t | to_json }}: [
+              {% set ns = namespace(first=true) %}
+              {% for e in layout %}
+              {% if e.range is defined %}
+              {% for n in range(e.range.from, e.range.to + 1) %}
+              {% set expanded = {'name': e.range.name ~ n} | combine(e | dict2items | rejectattr('key', 'in', ['range', 'name']) | items2dict) %}
+              {% if not ns.first %},{% endif %}{{ expanded | to_json }}
+              {% set ns.first = false %}
+              {% endfor %}
+              {% else %}
+              {% if not ns.first %},{% endif %}{{ e | to_json }}
+              {% set ns.first = false %}
+              {% endif %}
+              {% endfor %}
+            ]{% if not loop.last %},{% endif %}
+            {% endfor %}
+          }
+
+    # The expanded layout is a JSON string; parse it before the consumers.
+    # Развёрнутая раскладка - JSON-строка; парсим её до потребителей.
+    - name: Parse the expanded port layout
+      ansible.builtin.set_fact:
+        netbox_seed_port_layout_flat: "{{ netbox_seed_port_layout_flat | from_json }}"
+
+    # Порт, которому назначаются IP и MAC хоста: запись раскладки с bind: true,
+    # иначе network.interface, иначе mgmt0.
+    - name: Build the management-interface binding map
+      ansible.builtin.set_fact:
+        netbox_seed_bind_map: >-
+          {
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in ['host', 'device'] %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_name_overrides[h] | default(h) %}
+            {% set bound = netbox_seed_port_layout_flat[hv.physical.type] | default([]) | selectattr('bind', 'defined') | list %}
+            {% set bind_name = bound[0].name if bound else (hv.network.interface | default('mgmt0', true)) %}
+            {{ nb_name | to_json }}: {{ bind_name | to_json }}{% if not loop.last %},{% endif %}
+            {% endfor %}
+          }
+
+    # The binding map is consumed by the interface, MAC and IP generators, so
+    # it is parsed now; the remaining records are parsed at the end.
+    # Карта привязок нужна генераторам интерфейсов, MAC и IP, поэтому парсится
+    # сразу; остальные записи парсятся в конце pre_tasks.
+    - name: Parse the binding map into a typed structure
+      ansible.builtin.set_fact:
+        netbox_seed_bind_map: "{{ netbox_seed_bind_map | from_json }}"
+
+    # Интерфейсы устройств: все порты из раскладки модели, поверх - профиль
+    # конкретного устройства (VLAN-режим, описание). Устройствам без раскладки
+    # создаётся один mgmt-интерфейс.
+    - name: Build device interface records
+      ansible.builtin.set_fact:
+        netbox_seed_device_interfaces: >-
+          [
+            {% set ns = namespace(first=true) %}
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in ['host', 'device'] %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_name_overrides[h] | default(h) %}
+            {% set layout = netbox_seed_port_layout_flat[hv.physical.type] | default([]) %}
+            {% if layout | length == 0 %}
+            {% set ifaces = [{"name": netbox_seed_bind_map[nb_name], "type": "1000base-t", "mgmt_only": true, "enabled": true}] %}
+            {% else %}
+            {% set ifaces = layout %}
+            {% endif %}
+            {% for e in ifaces %}
+            {% set m = e | combine((netbox_seed_interface_profiles[nb_name] | default({}))[e.name] | default({})) %}
+            {% if not ns.first %},{% endif %}
+            {
+              "device": {{ nb_name | to_json }},
+              "name": {{ m.name | to_json }},
+              "type": {{ m.type | to_json }},
+              "enabled": {{ m.enabled | default(true) | to_json }}
+              {% if m.mgmt_only is defined %}, "mgmt_only": {{ m.mgmt_only | to_json }}{% endif %}
+              {% if m.mode is defined %}, "mode": {{ m.mode | to_json }}{% endif %}
+              {% if m.untagged_vlan is defined %}, "untagged_vlan": {"name": {{ m.untagged_vlan | to_json }}}{% endif %}
+              {% if m.tagged_vlans is defined %}
+              , "tagged_vlans": [{% for v in m.tagged_vlans %}{"name": {{ v | to_json }}}{% if not loop.last %}, {% endif %}{% endfor %}]
+              {% endif %}
+              {% if m.description is defined %}, "description": {{ m.description | to_json }}{% endif %}
+              {% if m.label is defined %}, "label": {{ m.label | to_json }}{% endif %}
+              {% if m.poe_mode is defined %}, "poe_mode": {{ m.poe_mode | to_json }}{% endif %}
+              {% if m.poe_type is defined %}, "poe_type": {{ m.poe_type | to_json }}{% endif %}
+              {% if m.wireless_lans is defined %}, "wireless_lans": {{ m.wireless_lans | to_json }}{% endif %}
+            }
+            {% set ns.first = false %}
+            {% endfor %}
+            {% endfor %}
+          ]
+
+    # Интерфейсы VM: у обычных LXC/VM - network.interface (eth0); pfSense VM
+    # получает по интерфейсу на каждую gateway-запись (igc2, igc2.40, vtnet3...).
+    - name: Build VM interface records
+      ansible.builtin.set_fact:
+        netbox_seed_vm_interfaces: >-
+          [
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in ['lxc', 'vm', 'gateway'] %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_pfsense_name if h in groups['gateway_group'] else (netbox_seed_name_overrides[h] | default(h)) %}
+            {
+              "virtual_machine": {{ nb_name | to_json }},
+              "name": {{ (hv.network.interface | default('eth0', true)) | to_json }},
+              "enabled": true
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # MAC-адреса - отдельные объекты NetBox 4.6; создаются для каждой сущности
+    # с network.mac и привязываются к своему интерфейсу.
+    - name: Build MAC address records
+      ansible.builtin.set_fact:
+        netbox_seed_mac_addresses: >-
+          [
+            {% for h in netbox_seed_only | sort if hostvars[h].proxmox.type in netbox_seed_address_types and (hostvars[h].network.mac | default(none)) %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_pfsense_name if h in groups['gateway_group'] else (netbox_seed_name_overrides[h] | default(h)) %}
+            {
+              "mac_address": {{ hv.network.mac | to_json }},
+              "assigned_object": {
+                {% set bind_name = netbox_seed_bind_map[nb_name] if hv.proxmox.type in ['host','device'] else (hv.network.interface | default('eth0', true)) %}
+                "name": {{ bind_name | to_json }},
+                {% if hv.proxmox.type in ['host', 'device'] %}
+                "device": {{ nb_name | to_json }}
+                {% else %}
+                "virtual_machine": {{ nb_name | to_json }}
+                {% endif %}
+              }
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # IP-адреса: по одному на каждую сущность с ansible_host; привязка - к
+    # интерфейсу своего объекта. Имя DNS - alias в домене сегмента.
+    - name: Build IP address records
+      ansible.builtin.set_fact:
+        netbox_seed_ip_addresses: >-
+          [
+            {% for h in netbox_seed_only | sort if hostvars[h].ansible_host is defined and hostvars[h].proxmox.type in netbox_seed_address_types %}
+            {% set hv = hostvars[h] %}
+            {% set nb_name = netbox_seed_pfsense_name if h in groups['gateway_group'] else (netbox_seed_name_overrides[h] | default(h)) %}
+            {
+              "address": {{ (hv.ansible_host ~ '/' ~ hv.network.prefix) | to_json }},
+              "status": "active",
+              "dns_name": {{ (h ~ '.' ~ (hv.network.search_domain | default(hv.network.base_domain))) | lower | to_json }},
+              "assigned_object": {
+                {% set bind_name = netbox_seed_bind_map[nb_name] if hv.proxmox.type in ['host','device'] else (hv.network.interface | default('eth0', true)) %}
+                "name": {{ bind_name | to_json }},
+                {% if hv.proxmox.type in ['host', 'device'] %}
+                "device": {{ nb_name | to_json }}
+                {% else %}
+                "virtual_machine": {{ nb_name | to_json }}
+                {% endif %}
+              }
+            }{% if not loop.last %},{% endif %}
+            {% endfor %}
+          ]
+
+    # The generated facts are JSON strings; parse them into typed lists before
+    # handing them to the role, which expects real dictionaries in loop items.
+    # Сгенерированные факты - JSON-строки; парсим их в типизированные списки
+    # перед передачей роли, которая ждёт реальные словари в элементах цикла.
+    - name: Parse the generated records into typed lists
+      ansible.builtin.set_fact:
+        netbox_seed_device_types: "{{ netbox_seed_device_types | from_json }}"
+        netbox_seed_devices: "{{ (netbox_seed_devices | from_json) + (netbox_seed_extra_devices | default([])) }}"
+        netbox_seed_virtual_machines: "{{ netbox_seed_virtual_machines | from_json }}"
+        netbox_seed_device_interfaces: "{{ netbox_seed_device_interfaces | from_json }}"
+        netbox_seed_vm_interfaces: "{{ netbox_seed_vm_interfaces | from_json }}"
+        netbox_seed_mac_addresses: "{{ netbox_seed_mac_addresses | from_json }}"
+        netbox_seed_ip_addresses: "{{ netbox_seed_ip_addresses | from_json }}"

@@ -77,3 +77,13 @@ netbox_seed_services: []
 # mac_address и ссылку assigned_object на существующий интерфейс.
 netbox_seed_mac_addresses: []
 netbox_seed_ip_addresses: []
+# Boolean. Build the datasets from the Ansible inventory inside the role
+# (tasks/build.yml) instead of expecting pre-built lists from the playbook.
+# Логическое. Собирать датасеты из инвентаря внутри роли (tasks/build.yml)
+# вместо ожидания готовых списков от плейбука.
+netbox_seed_build: false
+# List of strings. Inventory host aliases covered by the build; the default
+# is the whole inventory, per-service playbooks pass a single-element list.
+# Список строк. Aliases инвентаря, покрываемые сборкой; по умолчанию весь
+# инвентарь, per-service плейбуки передают список из одного элемента.
+netbox_seed_only: "{{ groups['all'] | default([]) | sort }}"

@@ -86,3 +86,19 @@ homepage_widgets: []
 # (title, theme, layout, headerStyle, statusStyle, ...); действуют имена
 # опций upstream.
 homepage_settings: {}
+# List of dicts. Per-service dashboard entries collected from the
+# inventory: a host declares `homepage_service_entry` (dict with keys
+# group/name/href plus optional icon, description, ping) or
+# `homepage_service_entries` (list of such dicts); both merge into
+# services.yaml after homepage_services.
+# Список словарей. Per-service записи дашборда из инвентаря: хост
+# объявляет `homepage_service_entry` (словарь group/name/href и опционально
+# icon, description, ping) или `homepage_service_entries` (список таких
+# словарей); оба добавляются в services.yaml после homepage_services.
+homepage_service_entries_auto: >-
+  {{ (groups['all'] | default([]) | map('extract', hostvars)
+      | selectattr('homepage_service_entry', 'defined')
+      | map(attribute='homepage_service_entry') | list)
+     + (groups['all'] | default([]) | map('extract', hostvars)
+      | selectattr('homepage_service_entries', 'defined')
+      | map(attribute='homepage_service_entries') | list | flatten) }}

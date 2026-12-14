@@ -3,6 +3,14 @@
 # netbox.netbox module; the role only applies them in dependency order.
 # Каждый управляемый объект приходит готовым словарём `data` для соответствующего
 # модуля netbox.netbox; роль лишь применяет их в порядке зависимостей.
+# Optional in-role dataset build: thin playbooks rely on it, callers that
+# pre-build their own lists leave netbox_seed_build=false.
+# Опциональная сборка датасетов внутри роли: тонкие плейбуки на неё опираются,
+# вызывающие с готовыми списками оставляют netbox_seed_build=false.
+- name: Build the seed datasets from the inventory
+  ansible.builtin.include_tasks: build.yml
+  when: netbox_seed_build | bool
+
 - name: Validate the NetBox seed configuration
   ansible.builtin.assert:
     that:
