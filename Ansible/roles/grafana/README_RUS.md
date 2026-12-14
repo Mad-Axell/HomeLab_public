@@ -103,6 +103,8 @@ domain/root_url, встроенный администратор, подключ
 | `grafana_database_user` | string | no | `"grafana"` | Логин подключения к базе. |
 | `grafana_database_password_var` | string или null | при postgres | `null` | Имя переменной с паролем к базе в `VARS/secrets.yml`; обязательно при `grafana_database_type: "postgres"`. |
 | `grafana_database_manage` | boolean | no | `true` | Создавать базу и её роль до первого запуска; при `false` ожидаются готовые объекты. |
+| `grafana_database_ssl_mode` | string | no | `""` | Значение `ssl_mode` в `[database]` (`disable`/`require`/`verify-ca`/`verify-full`); пусто — TLS не задаётся. |
+| `grafana_database_ssl_ca_cert` | string | no | `""` | Путь к CA-файлу на хосте для verify-ca/verify-full; пишется как `ca_cert_path`. |
 | `grafana_database_admin_user` | string | no | `"postgres"` | Привилегированная учётная запись, используемая только для создания базы и роли. |
 | `grafana_database_admin_password_var` | string или null | при postgres и manage | `null` | Имя переменной с привилегированным паролем в `VARS/secrets.yml`; обязательно при `grafana_database_type: "postgres"` и `grafana_database_manage: true`. |
 | `grafana_database_packages` | list | no | `["python3-psycopg2"]` | Внутреннее: пакеты для модулей `community.postgresql` на целевом хосте. |
