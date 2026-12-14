@@ -114,6 +114,7 @@ of this role.
 | `grafana_dashboards_provider_path` | string | no | `"/etc/grafana/provisioning/dashboards/dashboards.yaml"` | Path of the dashboards provider file. |
 | `grafana_dashboards_path` | string | no | `"/var/lib/grafana/dashboards"` | Directory scanned by the provider. |
 | `grafana_dashboards` | list | no | `[]` | Dashboard JSON files; relative names are resolved in the role's `files/` directory. |
+| `grafana_dashboard_templates` | list of dicts or null | For `dashboard_templates` | `null` | Nonempty list of `uid` and `src` entries. The unique UID contains 1–40 ASCII letters, digits, hyphens, or underscores. `src` points to a controller-side Jinja template. |
 | `grafana_homepath` | string | no | `"/usr/share/grafana"` | Grafana installation home; the working directory the grafana-cli commands run in. |
 | `grafana_plugins_path` | string | no | `"/var/lib/grafana/plugins"` | Plugin directory; the role creates it before `grafana-cli plugins ls`, which fails without it. |
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | Plugin IDs for `grafana-cli plugins install`. |
@@ -192,6 +193,31 @@ not performed by the role; do it manually with
             type: "alexanderzobnin-zabbix-datasource"
             url: "http://zabbix.example.internal/api_jsonrpc.php"
 ```
+
+### Publish through an existing provider
+
+Prepare a Jinja template with a JSON model containing `uid`, `title`,
+and a nonempty `panels` list. The model UID matches the entry UID.
+Grafana, the provider file, and the directory it points to must already
+exist on the host. This call checks the provider destination and models,
+then writes `<uid>.json` files to that directory. The running Grafana
+loads them on its next scan. The call requires no secrets or restart.
+
+```yaml
+    - name: Publish the application dashboard
+      ansible.builtin.import_role:
+        name: grafana
+        tasks_from: dashboard_templates
+      vars:
+        grafana_dashboard_templates:
+          - uid: application
+            src: "{{ playbook_dir }}/templates/application.json.j2"
+```
+
+For this entry point, `--check --diff` checks the destination and
+rendering and previews file changes. Verify publication and panel data
+separately in the running Grafana. The `debug` tag reports file changes
+when `grafana_debug_mode` is enabled.
 
 ## Check mode and diff mode
 

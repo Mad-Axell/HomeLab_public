@@ -111,6 +111,7 @@ domain/root_url, встроенный администратор, подключ
 | `grafana_dashboards_provider_path` | string | no | `"/etc/grafana/provisioning/dashboards/dashboards.yaml"` | Путь файла провайдера дашбордов. |
 | `grafana_dashboards_path` | string | no | `"/var/lib/grafana/dashboards"` | Каталог, сканируемый провайдером. |
 | `grafana_dashboards` | list | no | `[]` | JSON-файлы дашбордов; относительные имена ищутся в `files/` роли. |
+| `grafana_dashboard_templates` | list of dicts or null | Для `dashboard_templates` | `null` | Непустой список записей `uid` и `src`. UID уникален и состоит из 1–40 букв ASCII, цифр, дефисов или подчёркиваний. `src` указывает на Jinja-шаблон контроллера. |
 | `grafana_homepath` | string | no | `"/usr/share/grafana"` | Домашний каталог установки Grafana; рабочий каталог команд grafana-cli. |
 | `grafana_plugins_path` | string | no | `"/var/lib/grafana/plugins"` | Каталог плагинов; создаётся ролью до `grafana-cli plugins ls`, который без него падает. |
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | ID плагинов для `grafana-cli plugins install`. |
@@ -188,6 +189,31 @@ diff. Пароль администратора применяется один 
             type: "alexanderzobnin-zabbix-datasource"
             url: "http://zabbix.example.internal/api_jsonrpc.php"
 ```
+
+### Публикация через существующий провайдер
+
+Подготовь Jinja-шаблон с JSON-моделью, содержащей `uid`, `title`
+и непустой список `panels`. UID модели совпадает с UID записи.
+На хосте должны существовать Grafana, файл провайдера и указанный в нём
+каталог. Следующий вызов проверяет назначение провайдера и модели, затем
+пишет файлы `<uid>.json` в этот каталог. Работающая Grafana подхватывает
+их при сканировании. Этот вызов обходится без секретов и без перезапуска.
+
+```yaml
+    - name: Publish the application dashboard
+      ansible.builtin.import_role:
+        name: grafana
+        tasks_from: dashboard_templates
+      vars:
+        grafana_dashboard_templates:
+          - uid: application
+            src: "{{ playbook_dir }}/templates/application.json.j2"
+```
+
+Для этого сценария `--check --diff` проверяет назначение и рендеринг и
+показывает изменения файлов. Публикация и наличие данных в панелях
+проверяются отдельно в работающей Grafana. Тег `debug` выводит сводку
+изменений при включённом `grafana_debug_mode`.
 
 ## Check mode и diff mode
 

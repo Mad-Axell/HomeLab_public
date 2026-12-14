@@ -7,6 +7,8 @@ Debian-хост, пишет `grafana.ini` из шаблона с подключ�
 PostgreSQL (базу и роль создаёт сама при `grafana_database_manage: true`) и
 декларативно провизионирует источники данных и дашборды, а также ставит
 плагины через `grafana-cli`.
+Сценарий `dashboard_templates` отдельно публикует шаблоны через уже
+настроенный файловый провайдер.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
@@ -17,5 +19,7 @@ repository, renders `grafana.ini` from a template with an external
 PostgreSQL connection (creating the database and role itself when
 `grafana_database_manage` is true), provisions datasources and dashboards
 declaratively, and installs plugins via `grafana-cli`.
+The `dashboard_templates` entry point publishes templates through an
+existing file provider.
 
 Full documentation: [README_ENG.md](README_ENG.md)

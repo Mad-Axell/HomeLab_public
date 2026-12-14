@@ -184,6 +184,10 @@ grafana_dashboards_path: "/var/lib/grafana/dashboards"
 # копируются как заданы.
 grafana_dashboards: []
 
+# List of dicts or null. Entries supply a UID and controller Jinja source to the dashboard_templates entry point.
+# Список словарей или null. Записи передают UID и Jinja-шаблон контроллера в сценарий dashboard_templates.
+grafana_dashboard_templates: null
+
 # Plugins
 # Плагины
 
