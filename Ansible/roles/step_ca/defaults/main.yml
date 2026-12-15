@@ -77,7 +77,7 @@ step_ca_step_cli_deb_url: "https://github.com/smallstep/cli/releases/download/v{
 # Strings. SHA-256 digests of the reviewed CA and CLI packages for Debian amd64.
 # Строки. SHA-256 проверенных пакетов CA и CLI для Debian amd64.
 step_ca_deb_sha256: "f8e43f0f2ba1e37121b75623993ea0bece5cc3a02b73eefc16e414d41c9fec71"
-step_ca_step_cli_deb_sha256: "dbea61cba1854e07625d8f064d834421f9232edd9440bc08a78614dcc8232fc"
+step_ca_step_cli_deb_sha256: "dbea61cba1854e07625d8f064d83441c7f9232edd9440bc08a78614dcc8232fc"
 
 # String. Root-owned directory for verified Debian packages.
 # Строка. Каталог root для проверенных пакетов Debian.
