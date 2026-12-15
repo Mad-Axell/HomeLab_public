@@ -78,6 +78,9 @@
 | `dns_adguard_seed_user_rules` | list | no | `[]` | Пользовательские правила первого запуска. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Версия входной схемы seed. |
 | `dns_adguard_seed_dns_option_types` | mapping | internal | См. defaults | Поддерживаемые поля DNS и типы их значений. |
+| `dns_adguard_api_username` | string or null | Для `dns_api` | `null` | Существующий пользователь с доступом к API администрирования AdGuard Home. |
+| `vault_dns_adguard_api_password` | string | Для `dns_api` | – | Пароль API из внешних переменных секретов. |
+| `dns_adguard_api_dns_options` | mapping | Для `dns_api` | `{}` | Поля DNS, возвращаемые API установленной версии, и их целевые значения. |
 
 ## Использование
 
@@ -92,9 +95,18 @@
         dns_adguard_upstream_dns: ["127.0.0.1:5335"]
 ```
 
+Для действующих настроек используй `ansible.builtin.import_role` с
+`name: dns_adguard` и `tasks_from: dns_api`. Роль читает текущие значения
+и передаёт отличающиеся поля API по loopback на `dns_adguard_web_port`.
+При необходимости AdGuard Home сам перенастраивает DNS-слушатель.
+
 ## Check mode и diff mode
 
 В check mode роли без установки проверяемый архив не скачивается и не распаковывается. Регистрация systemd-сервиса также имеет ограничения check mode. Шаблон конфигурации использует `no_log: true` и `diff: false`, поэтому секретный хэш не выводится.
+
+В check mode сценарий `dns_api` читает действующие настройки и показывает
+имена полей к изменению. При применении он перечитывает их и сверяет
+результат. Значения API и учётные данные скрыты в выводе Ansible.
 
 ## Зависимости
 

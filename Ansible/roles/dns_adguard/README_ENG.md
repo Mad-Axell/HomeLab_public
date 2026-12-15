@@ -71,6 +71,9 @@ It does not select the application release. These fields apply when writing the 
 | `dns_adguard_seed_user_rules` | list | no | `[]` | Initial custom filtering rules, including local DNS exceptions. |
 | `dns_adguard_seed_schema_version` | integer or null | with nonempty seed options | `null` | Input schema version for the seed. |
 | `dns_adguard_seed_dns_option_types` | mapping | internal | See defaults | Supported DNS fields and value types. |
+| `dns_adguard_api_username` | string or null | with `dns_api` | `null` | Existing user with access to the AdGuard Home administration API. |
+| `vault_dns_adguard_api_password` | string | with `dns_api` | – | API password provided by the caller's secret variables. |
+| `dns_adguard_api_dns_options` | mapping | with `dns_api` | `{}` | DNS fields returned by the installed version's API and their desired values. |
 
 ## Usage
 
@@ -85,9 +88,19 @@ It does not select the application release. These fields apply when writing the 
         dns_adguard_upstream_dns: ["127.0.0.1:5335"]
 ```
 
+For runtime settings call `ansible.builtin.import_role` with `name: dns_adguard`
+and `tasks_from: dns_api`. The role reads the current values and posts fields
+that differ to the AdGuard Home API on loopback at `dns_adguard_web_port`.
+AdGuard Home reconfigures its DNS listener when the API requires it.
+
 ## Check mode and diff mode
 
 Check mode skips downloading and extracting the verified archive on a fresh install. Registering the systemd service also has check-mode limitations. The configuration template uses `no_log: true` and `diff: false`, so the secret hash is not displayed.
+
+The `dns_api` entry point reads current settings during check mode and
+reports planned field names. During apply it reads the settings again
+and verifies the result. Credentials and API values are omitted from Ansible
+output.
 
 ## Dependencies
 

@@ -66,6 +66,14 @@ dns_adguard_web_port: 3000
 # Строка. Имя пользователя-администратора AdGuard.
 dns_adguard_admin_user: "admin"
 
+# String or null. Authenticated user for the existing instance's loopback API.
+# Строка или null. Пользователь для локального API установленного экземпляра.
+dns_adguard_api_username: null
+
+# Mapping. DNS settings to reconcile through the live API entry point.
+# Словарь. Настройки DNS для согласования через API работающего экземпляра.
+dns_adguard_api_dns_options: {}
+
 # List. Upstream DNS server addresses.
 # Список. Адреса вышестоящих DNS-серверов.
 dns_adguard_upstream_dns:

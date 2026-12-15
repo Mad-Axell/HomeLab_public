@@ -1,0 +1,129 @@
+---
+# Validate the runtime inputs before contacting the existing instance.
+# Проверка входов перед обращением к существующему экземпляру.
+- name: Validate AdGuard Home DNS API inputs
+  ansible.builtin.assert:
+    that:
+      - dns_adguard_api_username is string
+      - dns_adguard_api_username | length > 0
+      - vault_dns_adguard_api_password is defined
+      - vault_dns_adguard_api_password is string
+      - vault_dns_adguard_api_password | length > 0
+      - dns_adguard_api_dns_options is mapping
+      - dns_adguard_api_dns_options | length > 0
+    fail_msg: Set the AdGuard Home API user, password, and managed DNS fields.
+    quiet: true
+
+# Read the current DNS values even during a check-mode run.
+# Чтение текущих значений DNS, в том числе в check mode.
+- name: Read current AdGuard Home DNS settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ dns_adguard_web_port }}/control/dns_info"
+    method: GET
+    url_username: "{{ dns_adguard_api_username }}"
+    url_password: "{{ vault_dns_adguard_api_password }}"
+    force_basic_auth: true
+    follow_redirects: none
+    use_proxy: false
+    use_netrc: false
+    status_code: [200, 401, 403]
+  register: dns_adguard_api_current
+  check_mode: false
+  no_log: true
+
+# Require a successful login and fields supported by this installed version.
+# Проверка успешного входа и поддержки полей установленной версией.
+- name: Confirm AdGuard Home DNS API access and fields
+  ansible.builtin.assert:
+    that:
+      - dns_adguard_api_current.status == 200
+      - dns_adguard_api_current.json is mapping
+      - dns_adguard_api_dns_options.keys() | difference(dns_adguard_api_current.json.keys()) | length == 0
+    fail_msg: The local AdGuard Home API rejected the login or lacks the requested DNS fields.
+    quiet: true
+
+# Compare the requested values and preserve empty lists and false values.
+# Сравнение значений с сохранением пустых списков и логических false.
+- name: Calculate the AdGuard Home DNS update
+  ansible.builtin.set_fact:
+    dns_adguard_api_patch: >-
+      {%- set result = namespace(changes={}) -%}
+      {%- for field, value in dns_adguard_api_dns_options.items() -%}
+        {%- if dns_adguard_api_current.json[field] != value
+               and not (dns_adguard_api_current.json[field] is none and value == []) -%}
+          {%- set result.changes = result.changes | combine({field: value}) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ result.changes }}
+  no_log: true
+
+# Apply only the fields that differ through the running instance's API.
+# Запись только отличающихся полей через API работающего экземпляра.
+- name: Reconcile AdGuard Home DNS settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ dns_adguard_web_port }}/control/dns_config"
+    method: POST
+    url_username: "{{ dns_adguard_api_username }}"
+    url_password: "{{ vault_dns_adguard_api_password }}"
+    force_basic_auth: true
+    follow_redirects: none
+    use_proxy: false
+    use_netrc: false
+    body_format: json
+    body: "{{ dns_adguard_api_patch }}"
+    status_code: 200
+  when:
+    - not ansible_check_mode
+    - dns_adguard_api_patch | length > 0
+  register: dns_adguard_api_update
+  changed_when: dns_adguard_api_update.status == 200
+  no_log: true
+
+# Read the live DNS settings after the update has completed.
+# Чтение действующих настроек DNS после завершения обновления.
+- name: Read back AdGuard Home DNS settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ dns_adguard_web_port }}/control/dns_info"
+    method: GET
+    url_username: "{{ dns_adguard_api_username }}"
+    url_password: "{{ vault_dns_adguard_api_password }}"
+    force_basic_auth: true
+    follow_redirects: none
+    use_proxy: false
+    use_netrc: false
+    status_code: 200
+  when: dns_adguard_api_update.changed | default(false)
+  register: dns_adguard_api_after
+  no_log: true
+
+# Confirm each managed DNS value with the live read-back.
+# Проверка каждого управляемого значения DNS по ответу действующего API.
+- name: Verify the applied AdGuard Home DNS settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        dns_adguard_api_after.json[dns_adguard_api_field.key] == dns_adguard_api_field.value
+        or (dns_adguard_api_after.json[dns_adguard_api_field.key] is none and dns_adguard_api_field.value == [])
+    quiet: true
+  loop: "{{ dns_adguard_api_dns_options | dict2items }}"
+  loop_control:
+    loop_var: dns_adguard_api_field
+  when: dns_adguard_api_update.changed | default(false)
+  no_log: true
+
+# Report only the names of fields changed or planned for change.
+# Вывод только имён изменённых или запланированных полей.
+- name: Report AdGuard Home DNS update
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }}
+      AdGuard Home DNS fields: {{ dns_adguard_api_patch.keys() | sort | join(', ') }}.
+  changed_when: ansible_check_mode
+  when:
+    - dns_adguard_api_patch is defined
+    - dns_adguard_api_patch | length > 0
+    - >-
+      ansible_check_mode or
+      (dns_adguard_debug_mode | bool and dns_adguard_api_update is defined and dns_adguard_api_update.changed)
+  tags:
+    - debug
