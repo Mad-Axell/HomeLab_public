@@ -75,8 +75,8 @@ vpn_adguard_gateway_enabled: true
 #
 # Required keys: uplink, ntp_server (null allowed), transport_any_443 (bool),
 # transport, forward_sources, forward_tcp, tunnel_tcp_any_ports, tunnel_tcp,
-# management_tcp. transport_any_443 permits local TCP/UDP 443 to any uplink
-# destination; forward_sources lists source prefixes allowed to forward into
+# management_tcp. transport_any_443 permits local TCP/UDP 443 to public IPv4
+# destinations on the uplink; forward_sources lists source prefixes allowed to forward into
 # the tunnel (destination selection stays on the upstream router);
 # tunnel_tcp_any_ports lists literal TCP ports allowed to any tunnel
 # destination for local sockets.
@@ -84,11 +84,30 @@ vpn_adguard_gateway_enabled: true
 # Обязательные ключи: uplink, ntp_server (допускается null), transport_any_443
 # (логическое), transport, forward_sources, forward_tcp,
 # tunnel_tcp_any_ports, tunnel_tcp, management_tcp. transport_any_443 разрешает
-# локальный TCP/UDP 443 к любому назначению uplink; forward_sources задаёт
+# локальный TCP/UDP 443 к публичным IPv4-адресам через uplink; forward_sources задаёт
 # префиксы источников, которым разрешён форвардинг в туннель (выбор назначений
 # остаётся на вышестоящем маршрутизаторе); tunnel_tcp_any_ports задаёт
 # буквальные TCP-порты к любому назначению туннеля для локальных сокетов.
 vpn_adguard_gateway_policy: null
+
+# List of IPv4 CIDRs. Internal constant for destinations excluded from dynamic provider transport.
+# ?????? IPv4 CIDR. ?????????? ?????? ??????????, ??????????? ?? ????????????? ?????????? ??????????.
+vpn_adguard_nonpublic_ipv4:
+  - "0.0.0.0/8"
+  - "10.0.0.0/8"
+  - "100.64.0.0/10"
+  - "127.0.0.0/8"
+  - "169.254.0.0/16"
+  - "172.16.0.0/12"
+  - "192.0.0.0/24"
+  - "192.0.2.0/24"
+  - "192.88.99.0/24"
+  - "192.168.0.0/16"
+  - "198.18.0.0/15"
+  - "198.51.100.0/24"
+  - "203.0.113.0/24"
+  - "224.0.0.0/4"
+  - "240.0.0.0/4"
 
 # List of strings. Source CIDRs whose forwarded traffic is masqueraded into the tunnel; required when the gateway is enabled
 # Список строк. Исходные CIDR, чей форвардящийся трафик маскарадится в туннель; обязателен при включённом шлюзе

@@ -153,7 +153,7 @@ Provide the following fields in `vpn_adguard_gateway_policy`.
 | --- | --- |
 | `uplink` | Interface distinct from the tunnel and loopback. |
 | `ntp_server` | One IPv4 address or `null`. |
-| `transport_any_443` | Boolean. When `true`, permits local TCP/UDP 443 to any uplink destination — for providers without a stable endpoint list. |
+| `transport_any_443` | Boolean. When `true`, permits local TCP/UDP 443 to public IPv4 destinations on the uplink, excluding private and special-use ranges — for providers without a stable endpoint list. |
 | `transport` | List of `{address, protocol, port}` pinpoint provider endpoints. Protocol is `tcp` or `udp`. May be empty when `transport_any_443` is `true`. |
 | `forward_sources` | List of IPv4/CIDR sources allowed to forward into the tunnel with any protocol. Destination selection stays on the upstream router. |
 | `forward_tcp` | List of `{source, address, port}`. Source is IPv4 or an IPv4 CIDR. Pinpoint alternative to `forward_sources`; the lists add up, but at least one must be nonempty. |

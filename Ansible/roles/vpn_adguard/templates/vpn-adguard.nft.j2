@@ -29,7 +29,7 @@ table inet {{ vpn_adguard_guard_table }} {
         oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ vpn_adguard_gateway_policy.ntp_server }} udp dport 123 counter accept
 {% endif %}
 {% if vpn_adguard_gateway_policy.transport_any_443 %}
-        oifname "{{ vpn_adguard_gateway_policy.uplink }}" meta l4proto { tcp, udp } th dport 443 counter accept
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr != { {{ vpn_adguard_nonpublic_ipv4 | join(", ") }} } meta l4proto { tcp, udp } th dport 443 counter accept
 {% endif %}
 {% for tuple in vpn_adguard_gateway_policy.transport %}
         oifname { "{{ vpn_adguard_gateway_policy.uplink }}", "{{ vpn_adguard_tunnel_interface }}" } ip daddr {{ tuple.address }} {{ tuple.protocol }} dport {{ tuple.port }} counter accept

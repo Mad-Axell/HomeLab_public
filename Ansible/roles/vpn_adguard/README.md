@@ -21,3 +21,7 @@ when the client wedges. The role does not log in to an AdGuard account: that is
 a one-time manual step.
 
 Full documentation: [README_ENG.md](README_ENG.md)
+
+При динамическом выборе серверов транспорт провайдера через uplink ограничен TCP/UDP 443 к публичным IPv4-адресам.
+
+Dynamic provider transport on the uplink permits TCP/UDP 443 to public IPv4 destinations.
