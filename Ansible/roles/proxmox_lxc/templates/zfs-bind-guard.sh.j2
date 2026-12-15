@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+check_zfs_bind() {
+    path=$1
+    dataset=$2
+    guid=$3
+    if [ "$(/usr/bin/findmnt -rn -o SOURCE,FSTYPE -M "$path")" != "$dataset zfs" ] ||
+       [ "$(/usr/sbin/zfs get -Hp -o value guid "$dataset")" != "$guid" ]; then
+        printf 'ZFS bind source or GUID mismatch: %s\n' "$path"
+        return 1
+    fi
+    case ",$(/usr/bin/findmnt -rn -o OPTIONS -M "$path")," in
+        *,rw,*) ;;
+        *) printf 'ZFS bind mount is not writable: %s\n' "$path"; return 1 ;;
+    esac
+}
+
+{% for guard in proxmox_lxc_effective.zfs_bind_guards %}
+check_zfs_bind {{ guard.path | quote }} {{ guard.dataset | quote }} {{ guard.guid | quote }}
+{% endfor %}

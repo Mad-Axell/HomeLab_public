@@ -50,6 +50,8 @@
           hostvars[proxmox_lxc_target_host].proxmox_lxc_mount_volumes
           | default(proxmox_lxc_mount_volumes)
         }}
+      zfs_bind_guards: >-
+        {{ hostvars[proxmox_lxc_target_host].proxmox_lxc_zfs_bind_guards | default(proxmox_lxc_zfs_bind_guards) }}
       extra_config_lines: >-
         {{
           hostvars[proxmox_lxc_target_host].proxmox_lxc_extra_config_lines
@@ -122,6 +124,7 @@
       - proxmox_lxc_target.network.dns_servers is defined
       - proxmox_lxc_target.network.search_domain is defined
       - proxmox_lxc_effective.mount_volumes is sequence
+      - proxmox_lxc_effective.zfs_bind_guards is sequence
       - proxmox_lxc_effective.extra_config_lines is sequence
       - >-
         proxmox_lxc_use_catalog or
@@ -137,6 +140,19 @@
          proxmox_lxc_template_timeout | int > 0)
     fail_msg: "Check API access, guest placement, network and the LXC template profile."
   no_log: true
+
+# Validate the declared source identities before generating an executable hook.
+# Проверяем идентичности хранилищ до генерации исполняемого hook.
+- name: Validate LXC ZFS bind guards
+  ansible.builtin.assert:
+    that:
+      - item.path is match('^/[a-zA-Z0-9._/-]+$')
+      - item.dataset is match('^[a-zA-Z0-9_][a-zA-Z0-9._/-]*$')
+      - item.guid is string and item.guid is match('^[0-9]+$')
+      - item.path in (proxmox_lxc_effective.mount_volumes | selectattr('host_path', 'defined') | map(attribute='host_path') | list)
+  loop: "{{ proxmox_lxc_effective.zfs_bind_guards }}"
+  loop_control:
+    label: "{{ item.path }}"
 
 # Keep fixed volume IDs independent of network access and cached catalog data.
 # Для явного идентификатора тома доступ к сети и к каталогу не требуется.
@@ -395,6 +411,19 @@
     - proxmox_lxc_create_only
     - not ansible_check_mode
 
+# Install a node-local LXC hook for the declared ZFS mounts.
+# Устанавливаем локальный hook LXC для заданных ZFS-монтирований.
+- name: Install LXC ZFS bind guard
+  ansible.builtin.template:
+    src: zfs-bind-guard.sh.j2
+    dest: "/usr/local/sbin/proxmox-lxc-zfs-guard-{{ proxmox_lxc_target.proxmox.vmid }}"
+    owner: root
+    group: root
+    mode: "0755"
+    validate: "/bin/sh -n %s"
+  register: proxmox_lxc_zfs_guard_script_result
+  when: proxmox_lxc_effective.zfs_bind_guards | length > 0
+
 # Check the local config before applying raw lines.
 # Проверяем файл перед применением дополнительных параметров.
 - name: Check the generated LXC configuration file
@@ -402,7 +431,7 @@
     path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
   register: proxmox_lxc_config_stat
   when:
-    - proxmox_lxc_effective.extra_config_lines | length > 0
+    - proxmox_lxc_effective.extra_config_lines | length > 0 or proxmox_lxc_effective.zfs_bind_guards | length > 0
 
 # Validate individual configuration line requests.
 # Проверяем каждую заданную строку конфигурации.
@@ -435,6 +464,25 @@
   when:
     - proxmox_lxc_config_stat.stat.exists | default(false)
   register: proxmox_lxc_raw_config_result
+
+# Add the managed pre-start hook while preserving any other configured hooks.
+# Добавляем управляемый pre-start hook, сохраняя остальные hook контейнера.
+- name: Attach the LXC ZFS bind guard
+  ansible.builtin.lineinfile:
+    path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
+    line: "lxc.hook.pre-start: /usr/local/sbin/proxmox-lxc-zfs-guard-{{ proxmox_lxc_target.proxmox.vmid }}"
+  register: proxmox_lxc_zfs_guard_config_result
+  when:
+    - proxmox_lxc_effective.zfs_bind_guards | length > 0
+    - proxmox_lxc_config_stat.stat.exists | default(false)
+
+# Require the managed hook before the guest can start.
+# Перед запуском контейнера требуем установленный pre-start hook.
+- name: Require the LXC ZFS guard configuration
+  ansible.builtin.assert:
+    that: proxmox_lxc_config_stat.stat.exists | default(false)
+    fail_msg: "The guest configuration is missing; the ZFS mount guard could not be attached."
+  when: proxmox_lxc_effective.zfs_bind_guards | length > 0 and not ansible_check_mode
 
 # Starting right after creation races the node: the API answers before the container is
 # fully registered, and the start fails once, then succeeds on the very next attempt. The
@@ -478,5 +526,7 @@
       (proxmox_lxc_api_result is defined and proxmox_lxc_api_result is changed)
       or (proxmox_lxc_start_result is defined and proxmox_lxc_start_result is changed)
       or (proxmox_lxc_raw_config_result is defined and proxmox_lxc_raw_config_result is changed)
+      or (proxmox_lxc_zfs_guard_script_result is defined and proxmox_lxc_zfs_guard_script_result is changed)
+      or (proxmox_lxc_zfs_guard_config_result is defined and proxmox_lxc_zfs_guard_config_result is changed)
   tags:
     - debug

@@ -121,6 +121,10 @@ proxmox_lxc_mount_volumes: []
 # Список. Дополнительные строки LXC с regexp, line и необязательным state.
 proxmox_lxc_extra_config_lines: []
 
+# List of maps. Each ZFS bind guard defines path, dataset, and the expected GUID as a string.
+# Список словарей. Для каждого ZFS bind задаются path, dataset и ожидаемый GUID строкой.
+proxmox_lxc_zfs_bind_guards: []
+
 # Boolean. Enable safe change summaries.
 # Логическое значение. Включить безопасную сводку изменений.
 proxmox_lxc_debug_mode: false

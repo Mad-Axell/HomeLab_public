@@ -89,6 +89,7 @@ settings take precedence over equivalent values on the managing host.
 | `proxmox_lxc_description` | string | no | `Managed by Ansible` | PVE guest description |
 | `proxmox_lxc_mount_volumes` | list | no | `[]` | Complete set of API-managed mount points |
 | `proxmox_lxc_extra_config_lines` | list | no | `[]` | Raw LXC lines with regexp, line and optional state |
+| `proxmox_lxc_zfs_bind_guards` | list | no | `[]` | Optional writable ZFS bind sources with absolute `path`, `dataset`, and expected numeric `guid` as a string |
 | `proxmox_lxc_debug_mode` | boolean | no | `false` | Enable safe change summaries |
 
 The play supplies API credentials and an optional initial root password
@@ -122,6 +123,12 @@ inventory profile as described above.
 ```
 
 ## Check mode and diagnostics
+
+For configured ZFS binds, the role installs a per-VMID script on the Proxmox node
+and attaches an LXC pre-start hook. The hook checks the actual mounted source,
+ZFS GUID, and read-write state before the guest starts. Changing an intended
+dataset requires updating the expected GUID explicitly. Check mode previews
+the hook line for a guest whose configuration already exists.
 
 With `--check --diff`, the role reads the local catalog without refreshing
 it and checks the digest of a cached file. It does not fetch missing files.
