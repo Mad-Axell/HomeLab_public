@@ -106,6 +106,8 @@ of this role.
 | `grafana_database_user` | string | no | `"grafana"` | Database login. |
 | `grafana_database_password_var` | string or null | in postgres mode | `null` | Name of the variable holding the database password in `VARS/secrets.yml`; required when `grafana_database_type` is `"postgres"`. |
 | `grafana_database_manage` | boolean | no | `true` | Create the database and its role before the first start; `false` expects pre-created objects. |
+| `grafana_database_ssl_mode` | string | no | `""` | `ssl_mode` value for `[database]` (`disable`/`require`/`verify-ca`/`verify-full`); empty leaves TLS unset. |
+| `grafana_database_ssl_ca_cert` | string | no | `""` | Path on the Grafana host to the CA certificate for verify-ca/verify-full; written as `ca_cert_path`. |
 | `grafana_database_admin_user` | string | no | `"postgres"` | Privileged account used only to create the database and the role. |
 | `grafana_database_admin_password_var` | string or null | in postgres+manage mode | `null` | Name of the variable holding the privileged password in `VARS/secrets.yml`; required when `grafana_database_type` is `"postgres"` and `grafana_database_manage` is `true`. |
 | `grafana_database_packages` | list | no | `["python3-psycopg2"]` | Internal: packages the `community.postgresql` modules need on the target host. |

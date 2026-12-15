@@ -62,7 +62,8 @@ Compose v2 на целевом хосте с уже установленным D
 | `homepage_port` | integer | no | `3000` | Порт хоста, публикующий веб-интерфейс (внутри контейнера порт 3000). |
 | `homepage_allowed_hosts` | string | no | `null` | Имена через запятую для `HOMEPAGE_ALLOWED_HOSTS`; при null доступен только localhost. |
 | `homepage_env` | dict | no | `{}` | Дополнительные переменные окружения, включая секреты `HOMEPAGE_VAR_*`. |
-| `homepage_services` | list | no | `[]` | Группы сервисов в формате upstream `services.yaml`. |
+| `homepage_services` | list | нет | `[]` | Записи каталога: словарь `group`/`name`/`href` и опционально `icon`, `description`, `ping`; шаблон группирует по `group`. |
+| `homepage_service_entries_auto` | list | нет | собирается из инвентаря | Per-service записи из host_vars: `homepage_service_entry` (словарь той же формы) и `homepage_service_entries` (список) каждого хоста; добавляются в `services.yaml` после `homepage_services`. |
 | `homepage_widgets` | list | no | `[]` | Виджеты верхнего уровня в формате upstream `widgets.yaml`. |
 | `homepage_settings` | dict | no | `{}` | Глобальные настройки для `settings.yaml`. |
 

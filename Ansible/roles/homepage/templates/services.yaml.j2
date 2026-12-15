@@ -1,3 +1,19 @@
 # Managed by the Ansible role homepage; manual changes are overwritten.
 # Управляется Ansible-ролью homepage; ручные изменения перезаписываются.
-{{ homepage_services | to_nice_yaml(indent=2) }}
+{% set homepage_catalog = homepage_services + homepage_service_entries_auto %}
+{% for homepage_group in homepage_catalog | map(attribute='group') | unique %}
+- {{ homepage_group }}:
+  {% for homepage_entry in homepage_catalog | selectattr('group', 'equalto', homepage_group) %}
+    - {{ homepage_entry.name }}:
+        href: "{{ homepage_entry.href }}"
+        {%- if homepage_entry.icon is defined %}
+        icon: "{{ homepage_entry.icon }}"
+        {%- endif %}
+        {%- if homepage_entry.description is defined %}
+        description: "{{ homepage_entry.description }}"
+        {%- endif %}
+        {%- if homepage_entry.ping is defined %}
+        ping: "{{ homepage_entry.ping }}"
+        {%- endif %}
+  {% endfor %}
+{% endfor %}

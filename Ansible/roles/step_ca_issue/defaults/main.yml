@@ -1,0 +1,61 @@
+---
+# Certificate issuance on a step-ca host (JWK provisioner, local CA API)
+# Выпуск сертификата на хосте step-ca (JWK-провижионер, локальный API CA)
+
+# Boolean. Enable change notifications in debug output.
+# Логическое значение. Включает уведомления об изменениях в debug-выводе.
+step_ca_issue_debug_mode: false
+
+# String or null. Short service name; names the output directory and the
+# certificate/key files (/etc/step-ca/out/<service>/<service>.crt|.key).
+# Required; there is no safe default.
+# Строка или null. Короткое имя сервиса; задаёт каталог и имена файлов
+# (/etc/step-ca/out/<service>/<service>.crt|.key). Обязателен; безопасного
+# умолчания нет.
+step_ca_issue_service: null
+
+# String or null. Certificate common name, normally the service DNS name.
+# Required; there is no safe default.
+# Строка или null. Common name сертификата, обычно DNS-имя сервиса.
+# Обязателен; безопасного умолчания нет.
+step_ca_issue_common_name: null
+
+# List of strings. Subject alternative names passed as repeated --san flags;
+# include every name clients will verify (DNS and IP).
+# Список строк. Subject alternative names, передаются повторными --san;
+# перечисляйте все имена, которые проверяют клиенты (DNS и IP).
+step_ca_issue_sans: []
+
+# String. Directory where issued material lands; consumed by service
+# playbooks via slurp + copy.
+# Строка. Каталог, куда складывается выпущенное; сервисные playbook
+# забирают материал через slurp + copy.
+step_ca_issue_out_dir: "/etc/step-ca/out/{{ step_ca_issue_service }}"
+
+# String. Certificate lifetime requested via --not-after; must fit the
+# provisioner claims (step_ca_claims_max on the CA).
+# Строка. Время жизни сертификата через --not-after; обязано укладываться
+# в claims провижионера (step_ca_claims_max на CA).
+step_ca_issue_not_after: "2160h"
+
+# Integer. Seconds before expiry at which the certificate is reissued;
+# below this margin the existing cert is considered stale.
+# Целое число. Секунд до истечения, при достижении которых сертификат
+# перевыпускается; ниже этого запаса текущий считается устаревшим.
+step_ca_issue_renew_margin_seconds: 2592000
+
+# String. JWK provisioner name used for issuance.
+# Строка. Имя JWK-провижионера для выпуска.
+step_ca_issue_provisioner: "admin"
+
+# String. Provisioner password file on the CA host (the CA key password
+# deployed by the step_ca role encrypts the provisioner key too).
+# Строка. Файл пароля провижионера на хосте CA (пароль ключей CA,
+# развёрнутый ролью step_ca, шифрует и ключ провижионера).
+step_ca_issue_password_file: "/etc/step-ca/password.txt"
+
+# String. STEPPATH pointing at the CA state directory so step-cli picks up
+# config/defaults.json (ca-url, root, fingerprint).
+# Строка. STEPPATH на каталог состояния CA, чтобы step-cli подхватил
+# config/defaults.json (ca-url, root, fingerprint).
+step_ca_issue_steppath: "/etc/step-ca"

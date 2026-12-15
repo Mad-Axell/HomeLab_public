@@ -62,6 +62,8 @@
 | `netbox_seed_vm_interfaces` | list | no | `[]` | `data` для `netbox_vm_interface`. |
 | `netbox_seed_mac_addresses` | list | no | `[]` | `data` для `netbox_mac_address`; каждый элемент содержит `mac_address` и `assigned_object`, указывающий на существующий интерфейс. |
 | `netbox_seed_ip_addresses` | list | no | `[]` | `data` для `netbox_ip_address`. |
+| `netbox_seed_build` | boolean | нет | `false` | Собирать датасеты из инвентаря внутри роли (`tasks/build.yml`); при `false` роль работает только с готовыми списками. |
+| `netbox_seed_only` | list | нет | `groups['all']` | Aliases инвентаря, покрываемые сборкой; per-service плейбуки передают один alias. |
 
 ## Использование
 

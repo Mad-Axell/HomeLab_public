@@ -137,6 +137,21 @@
     - not step_ca_config_stat.stat.exists
   no_log: true
 
+# Raise the certificate duration claims in ca.json; the init default of
+# 24h would reject service leaf lifetimes like 2160h.
+# Поднять ограничения времени жизни сертификатов в ca.json; дефолт init
+# в 24 часа отверг бы сервисные leaf вроде 2160h.
+- name: Set the CA certificate duration claims
+  ansible.builtin.replace:
+    path: "{{ step_ca_state_dir }}/config/ca.json"
+    regexp: '"minTLSCertDuration": "[^"]*",\s*"maxTLSCertDuration": "[^"]*",\s*"defaultTLSCertDuration": "[^"]*"'
+    replace: >-
+      "minTLSCertDuration": "{{ step_ca_claims_min }}",
+      "maxTLSCertDuration": "{{ step_ca_claims_max }}",
+      "defaultTLSCertDuration": "{{ step_ca_claims_default }}"
+  when: step_ca_config_stat.stat.exists
+  notify: "Restart step-ca"
+
 # Deploy the systemd unit because the .deb ships only the binary.
 # Установить systemd-unit: .deb содержит только бинарник.
 - name: Deploy the step-ca systemd unit

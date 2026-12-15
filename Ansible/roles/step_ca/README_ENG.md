@@ -40,7 +40,10 @@ See `defaults/main.yml` — every entry is commented. Key ones:
 `step_ca_version` / `step_ca_step_cli_version` (version pins),
 `step_ca_dns_name` (required, CA DNS name), `step_ca_listen_port`,
 `step_ca_name`, `step_ca_provisioner_name`, `step_ca_acme_provisioner_name`,
-`step_ca_state_dir`, `step_ca_user` / `step_ca_group`, `step_ca_debug_mode`.
+`step_ca_state_dir`, `step_ca_user` / `step_ca_group`, `step_ca_debug_mode`,
+`step_ca_claims_min` (`5m`), `step_ca_claims_default` (`720h`),
+`step_ca_claims_max` (`2160h`) — the step-ca default of 24h is too short for
+service leaf certificates.
 
 Required secret inputs: `vault_step_ca_password`.
 

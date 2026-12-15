@@ -129,6 +129,18 @@ grafana_database_password_var: null
 # первого запуска; при false роль ожидает их уже созданными.
 grafana_database_manage: true
 
+# String. Grafana [database] ssl_mode value
+# (disable|require|verify-ca|verify-full); empty leaves TLS unset.
+# Строка. Значение ssl_mode в секции [database]
+# (disable|require|verify-ca|verify-full); пусто — TLS не задаётся.
+grafana_database_ssl_mode: ""
+
+# String. Path on the Grafana host to the CA certificate file used by
+# verify-ca/verify-full; written as ca_cert_path.
+# Строка. Путь на хосте Grafana к CA-сертификату для verify-ca/verify-full;
+# пишется как ca_cert_path.
+grafana_database_ssl_ca_cert: ""
+
 # String. Privileged account used only to create the database and the role;
 # Grafana itself connects as grafana_database_user.
 # Строка. Привилегированная учётная запись только для создания базы и роли;

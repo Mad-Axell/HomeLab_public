@@ -1,0 +1,109 @@
+---
+# Assert required inputs early: without a service name and a common name
+# the issued material would land in an ambiguous location.
+# Проверка обязательных входов заранее: без имени сервиса и common name
+# выпущенное оказалось бы в неоднозначном месте.
+- name: Assert required variables are defined
+  ansible.builtin.assert:
+    that:
+      - step_ca_issue_service is string
+      - (step_ca_issue_service | string | trim | length) > 0
+      - step_ca_issue_common_name is string
+      - (step_ca_issue_common_name | string | trim | length) > 0
+      - step_ca_issue_sans is iterable
+    fail_msg: >-
+      step_ca_issue requires non-empty step_ca_issue_service and
+      step_ca_issue_common_name; step_ca_issue_sans must be a list.
+
+# Check whether a certificate already exists in the output directory; a
+# present cert only needs renewal when it is inside the renew margin.
+# Проверка наличия сертификата в каталоге выдачи; существующий нуждается
+# в перевыпуске только внутри запаса обновления.
+- name: Check the existing certificate file
+  ansible.builtin.stat:
+    path: "{{ step_ca_issue_out_dir }}/{{ step_ca_issue_service }}.crt"
+  register: step_ca_issue_cert_stat
+
+# Measure the remaining lifetime of a present certificate with openssl;
+# rc 0 means it still outlives the margin and is kept.
+# Измерение остатка срока жизни существующего сертификата через openssl;
+# rc 0 означает, что он ещё живёт дольше запаса и сохраняется.
+- name: Check the existing certificate lifetime
+  ansible.builtin.command:
+    argv:
+      - "openssl"
+      - "x509"
+      - "-in"
+      - "{{ step_ca_issue_out_dir }}/{{ step_ca_issue_service }}.crt"
+      - "-checkend"
+      - "{{ step_ca_issue_renew_margin_seconds }}"
+      - "-noout"
+  register: step_ca_issue_cert_lifetime
+  changed_when: false
+  failed_when: false
+  when: step_ca_issue_cert_stat.stat.exists
+
+# The CA writes material owned by root; service playbooks fetch it via
+# slurp, so world-readable is acceptable for the crt but not for the key.
+# CA складывает материал от root; сервисные playbook забирают его через
+# slurp, поэтому crt может быть читаемым, а ключ — нет.
+- name: Create the issuance output directory
+  ansible.builtin.file:
+    path: "{{ step_ca_issue_out_dir }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+
+# Issue (or re-issue) the certificate through the local CA API; step-cli
+# resolves ca-url/root/fingerprint from STEPPATH config/defaults.json.
+# Выпуск (или перевыпуск) сертификата через локальный API CA; step-cli
+# берёт ca-url/root/fingerprint из STEPPATH config/defaults.json.
+- name: Issue the certificate via the JWK provisioner
+  ansible.builtin.command:
+    argv: >-
+      {{ [
+        "/usr/bin/step", "ca", "certificate",
+        step_ca_issue_common_name,
+        step_ca_issue_out_dir ~ "/" ~ step_ca_issue_service ~ ".crt",
+        step_ca_issue_out_dir ~ "/" ~ step_ca_issue_service ~ ".key",
+        "--provisioner=" ~ step_ca_issue_provisioner,
+        "--provisioner-password-file=" ~ step_ca_issue_password_file,
+        "--not-after=" ~ step_ca_issue_not_after,
+        "--force"
+      ] + (step_ca_issue_sans | map('regex_replace', '^(.*)$', '--san=\\1') | list) }}
+  environment:
+    STEPPATH: "{{ step_ca_issue_steppath }}"
+  when:
+    - not step_ca_issue_cert_stat.stat.exists
+      or step_ca_issue_cert_lifetime.rc != 0
+  register: step_ca_issue_result
+  changed_when: step_ca_issue_result.rc == 0
+  failed_when: step_ca_issue_result.rc != 0
+  no_log: true
+
+# The consumer playbooks slurp root_ca.crt next to the leaf; ship it from
+# the CA state so the output directory is self-contained.
+# Потребляющие playbook забирают root_ca.crt рядом с leaf; отгружаем его из
+# состояния CA, чтобы каталог выдачи был самодостаточным.
+- name: Ship the root certificate next to the leaf
+  ansible.builtin.copy:
+    src: "{{ step_ca_issue_steppath }}/certs/root_ca.crt"
+    dest: "{{ step_ca_issue_out_dir }}/root_ca.crt"
+    remote_src: true
+    mode: "0644"
+
+# Report only whether issuance happened; the key never leaves the host
+# through this role's output.
+# Отчёт только о факте выпуска; ключ этой ролью наружу не выводится.
+- name: Display the issuance summary
+  ansible.builtin.debug:
+    msg: >-
+      step_ca_issue {{ 'issued' if step_ca_issue_result.changed else 'kept' }}
+      certificate for {{ step_ca_issue_common_name }} in
+      {{ step_ca_issue_out_dir }}.
+  when:
+    - step_ca_issue_debug_mode | bool
+    - step_ca_issue_result is defined
+  tags:
+    - debug

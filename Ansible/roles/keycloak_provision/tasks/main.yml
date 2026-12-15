@@ -51,17 +51,19 @@
 # Поддержание управляемого realm во включённом состоянии; роль владеет самим
 # realm и никогда не трогает master.
 - name: Manage the target realm
-  community.general.keycloak_realm:
-    auth_keycloak_url: "{{ keycloak_provision_url }}"
-    auth_realm: "{{ keycloak_provision_auth_realm }}"
-    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
-    auth_username: "{{ keycloak_provision_auth_user }}"
-    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
-    validate_certs: "{{ keycloak_provision_validate_certs }}"
-    realm: "{{ keycloak_provision_realm }}"
-    display_name: "{{ keycloak_provision_realm_display_name }}"
-    enabled: true
-    state: present
+  community.general.keycloak_realm: >-
+    {{ {
+      'auth_keycloak_url': keycloak_provision_url,
+      'auth_realm': keycloak_provision_auth_realm,
+      'auth_client_id': keycloak_provision_auth_client_id,
+      'auth_username': keycloak_provision_auth_user,
+      'auth_password': lookup('vars', keycloak_provision_auth_password_var),
+      'validate_certs': keycloak_provision_validate_certs,
+      'realm': keycloak_provision_realm,
+      'display_name': keycloak_provision_realm_display_name,
+      'enabled': true,
+      'state': 'present'
+    } | combine(keycloak_provision_realm_options) }}
   register: keycloak_provision_realm_result
   no_log: true
 

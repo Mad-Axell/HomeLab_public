@@ -63,7 +63,8 @@ mounted at `/app/config`.
 | `homepage_port` | integer | no | `3000` | Host port publishing the web interface (container listens on port 3000). |
 | `homepage_allowed_hosts` | string | no | `null` | Comma-separated names for `HOMEPAGE_ALLOWED_HOSTS`; null allows only localhost. |
 | `homepage_env` | dict | no | `{}` | Additional environment variables, including `HOMEPAGE_VAR_*` secrets. |
-| `homepage_services` | list | no | `[]` | Service groups in the verbatim upstream `services.yaml` format. |
+| `homepage_services` | list | no | `[]` | Catalog entries: a dict with `group`/`name`/`href` and optional `icon`, `description`, `ping`; the template groups by `group`. |
+| `homepage_service_entries_auto` | list | no | collected from inventory | Per-service entries from host_vars: `homepage_service_entry` (dict of the same shape) and `homepage_service_entries` (list) of every host; appended to `services.yaml` after `homepage_services`. |
 | `homepage_widgets` | list | no | `[]` | Top-level widgets in the verbatim upstream `widgets.yaml` format. |
 | `homepage_settings` | dict | no | `{}` | Global settings rendered into `settings.yaml`. |
 

@@ -29,6 +29,12 @@ host = {{ grafana_database_host }}:{{ grafana_database_port }}
 name = {{ grafana_database_name }}
 user = {{ grafana_database_user }}
 password = {{ lookup("ansible.builtin.vars", grafana_database_password_var) }}
+{% if grafana_database_ssl_mode | length > 0 %}
+ssl_mode = {{ grafana_database_ssl_mode }}
+{% endif %}
+{% if grafana_database_ssl_ca_cert | length > 0 %}
+ca_cert_path = {{ grafana_database_ssl_ca_cert }}
+{% endif %}
 {% endif %}
 {% if grafana_oauth_enabled %}
 

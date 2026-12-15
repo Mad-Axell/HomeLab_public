@@ -42,6 +42,9 @@
 `step_ca_dns_name` (обязательная, DNS-имя CA), `step_ca_listen_port`,
 `step_ca_name`, `step_ca_provisioner_name`, `step_ca_acme_provisioner_name`,
 `step_ca_state_dir`, `step_ca_debug_mode`.
+- Ограничения времени жизни сертификатов в `ca.json`: `step_ca_claims_min`
+  (`5m`), `step_ca_claims_default` (`720h`), `step_ca_claims_max` (`2160h`) —
+  дефолт step-ca 24h слишком короток для сервисных leaf.
 
 Секретные входы (обязательные): `vault_step_ca_password`.
 
