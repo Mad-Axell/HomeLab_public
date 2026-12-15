@@ -6,11 +6,25 @@ apiVersion: 1
 {% if grafana_datasources | length > 0 %}
 datasources:
 {% for grafana_datasource in grafana_datasources %}
-  - name: {{ grafana_datasource.name }}
-    type: {{ grafana_datasource.type }}
-    url: {{ grafana_datasource.url }}
-    access: {{ grafana_datasource.access | default("proxy") }}
+  - name: {{ grafana_datasource.name | to_json }}
+    type: {{ grafana_datasource.type | to_json }}
+    url: {{ grafana_datasource.url | to_json }}
+    access: {{ grafana_datasource.access | default("proxy") | to_json }}
     isDefault: {{ "true" if (grafana_datasource.is_default | default(false) | bool) else "false" }}
+{% if grafana_datasource.uid is defined %}
+    uid: {{ grafana_datasource.uid | to_json }}
+{% endif %}
+{% if grafana_datasource.json_data is defined %}
+    jsonData: {{ grafana_datasource.json_data | to_json }}
+{% endif %}
+{% if grafana_datasource.secure_json_data is defined and grafana_datasource.secure_json_data | length > 0 %}
+    secureJsonData:
+{% for grafana_secure_key, grafana_secure_value in grafana_datasource.secure_json_data | dictsort %}
+      {{ grafana_secure_key | to_json }}: {{ grafana_secure_value | replace('$', '$$') | to_json }}
+{% endfor %}
+{% elif grafana_datasource.secure_json_data is defined %}
+    secureJsonData: {}
+{% endif %}
 {% endfor %}
 {% else %}
 datasources: []

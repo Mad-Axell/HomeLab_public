@@ -1,0 +1,14 @@
+---
+# Write the existing provider file and conceal any datasource credentials.
+# Запись файла провизионирования с защитой учётных данных источников.
+- name: Provision Grafana datasources
+  ansible.builtin.template:
+    src: "datasources.yaml.j2"
+    dest: "{{ grafana_datasources_config_path }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart Grafana server
+  register: grafana_datasources_result
+  no_log: true
+  diff: false

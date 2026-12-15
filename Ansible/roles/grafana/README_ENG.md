@@ -112,10 +112,11 @@ of this role.
 | `grafana_database_admin_password_var` | string or null | in postgres+manage mode | `null` | Name of the variable holding the privileged password in `VARS/secrets.yml`; required when `grafana_database_type` is `"postgres"` and `grafana_database_manage` is `true`. |
 | `grafana_database_packages` | list | no | `["python3-psycopg2"]` | Internal: packages the `community.postgresql` modules need on the target host. |
 | `grafana_datasources_config_path` | string | no | `"/etc/grafana/provisioning/datasources/datasources.yaml"` | Path of the datasource provisioning file. |
-| `grafana_datasources` | list | no | `[]` | Datasources: each entry requires `name`, `type`, `url`; optional `access` (default `"proxy"`) and `is_default` (default `false`). |
+| `grafana_datasources` | list | For `datasources` | `[]` | Entries with `name`, `type`, and `url`. Optional keys are `access` (`"proxy"`), `is_default` (`false`), `uid`, `json_data` (plugin settings map), and `secure_json_data` (string map of external secret values). |
 | `grafana_dashboards_provider_path` | string | no | `"/etc/grafana/provisioning/dashboards/dashboards.yaml"` | Path of the dashboards provider file. |
 | `grafana_dashboards_path` | string | no | `"/var/lib/grafana/dashboards"` | Directory scanned by the provider. |
 | `grafana_dashboards` | list | no | `[]` | Dashboard JSON files; relative names are resolved in the role's `files/` directory. |
+| `grafana_dashboard_templates` | list of dicts or null | For `dashboard_templates` | `null` | Nonempty list of `uid` and `src` entries. The unique UID contains 1–40 ASCII letters, digits, hyphens, or underscores. `src` points to a controller-side Jinja template. |
 | `grafana_homepath` | string | no | `"/usr/share/grafana"` | Grafana installation home; the working directory the grafana-cli commands run in. |
 | `grafana_plugins_path` | string | no | `"/var/lib/grafana/plugins"` | Plugin directory; the role creates it before `grafana-cli plugins ls`, which fails without it. |
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | Plugin IDs for `grafana-cli plugins install`. |
@@ -194,6 +195,41 @@ not performed by the role; do it manually with
             type: "alexanderzobnin-zabbix-datasource"
             url: "http://zabbix.example.internal/api_jsonrpc.php"
 ```
+
+### Configure datasources on an existing installation
+
+Use `ansible.builtin.import_role` with `name: grafana` and
+`tasks_from: datasources`. Supply a nonempty `grafana_datasources` list.
+This entry point validates inputs and the presence of Grafana's main
+configuration, writes the datasource file, and notifies the restart
+handler when the file changes. Verify backend queries separately in
+Grafana. In `--check`, the file task predicts the change. Diffs are
+disabled for the datasource file because it may contain credentials.
+
+### Publish through an existing provider
+
+Prepare a Jinja template with a JSON model containing `uid`, `title`,
+and a nonempty `panels` list. The model UID matches the entry UID.
+Grafana, the provider file, and the directory it points to must already
+exist on the host. This call checks the provider destination and models,
+then writes `<uid>.json` files to that directory. The running Grafana
+loads them on its next scan. The call requires no secrets or restart.
+
+```yaml
+    - name: Publish the application dashboard
+      ansible.builtin.import_role:
+        name: grafana
+        tasks_from: dashboard_templates
+      vars:
+        grafana_dashboard_templates:
+          - uid: application
+            src: "{{ playbook_dir }}/templates/application.json.j2"
+```
+
+For this entry point, `--check --diff` checks the destination and
+rendering and previews file changes. Verify publication and panel data
+separately in the running Grafana. The `debug` tag reports file changes
+when `grafana_debug_mode` is enabled.
 
 ## Check mode and diff mode
 

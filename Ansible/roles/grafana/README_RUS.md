@@ -109,10 +109,11 @@ domain/root_url, встроенный администратор, подключ
 | `grafana_database_admin_password_var` | string или null | при postgres и manage | `null` | Имя переменной с привилегированным паролем в `VARS/secrets.yml`; обязательно при `grafana_database_type: "postgres"` и `grafana_database_manage: true`. |
 | `grafana_database_packages` | list | no | `["python3-psycopg2"]` | Внутреннее: пакеты для модулей `community.postgresql` на целевом хосте. |
 | `grafana_datasources_config_path` | string | no | `"/etc/grafana/provisioning/datasources/datasources.yaml"` | Путь файла провизионирования источников. |
-| `grafana_datasources` | list | no | `[]` | Источники данных: у каждого обязательны `name`, `type`, `url`; опциональны `access` (по умолчанию `"proxy"`) и `is_default` (по умолчанию `false`). |
+| `grafana_datasources` | list | Для `datasources` | `[]` | Записи с `name`, `type`, `url`. Можно задать `access` (`"proxy"`), `is_default` (`false`), `uid`, `json_data` (словарь настроек плагина) и `secure_json_data` (строковый словарь значений из внешних секретов). |
 | `grafana_dashboards_provider_path` | string | no | `"/etc/grafana/provisioning/dashboards/dashboards.yaml"` | Путь файла провайдера дашбордов. |
 | `grafana_dashboards_path` | string | no | `"/var/lib/grafana/dashboards"` | Каталог, сканируемый провайдером. |
 | `grafana_dashboards` | list | no | `[]` | JSON-файлы дашбордов; относительные имена ищутся в `files/` роли. |
+| `grafana_dashboard_templates` | list of dicts or null | Для `dashboard_templates` | `null` | Непустой список записей `uid` и `src`. UID уникален и состоит из 1–40 букв ASCII, цифр, дефисов или подчёркиваний. `src` указывает на Jinja-шаблон контроллера. |
 | `grafana_homepath` | string | no | `"/usr/share/grafana"` | Домашний каталог установки Grafana; рабочий каталог команд grafana-cli. |
 | `grafana_plugins_path` | string | no | `"/var/lib/grafana/plugins"` | Каталог плагинов; создаётся ролью до `grafana-cli plugins ls`, который без него падает. |
 | `grafana_plugins` | list | no | `["alexanderzobnin-zabbix-app"]` | ID плагинов для `grafana-cli plugins install`. |
@@ -190,6 +191,41 @@ diff. Пароль администратора применяется один 
             type: "alexanderzobnin-zabbix-datasource"
             url: "http://zabbix.example.internal/api_jsonrpc.php"
 ```
+
+### Настройка источников установленной Grafana
+
+Вызови `ansible.builtin.import_role` с `name: grafana` и
+`tasks_from: datasources`. Передай непустой `grafana_datasources`.
+Сценарий проверяет входы и наличие основной конфигурации Grafana,
+записывает файл источников и уведомляет обработчик перезапуска при
+изменении файла. Проверка получения данных из backend выполняется
+отдельно через Grafana. В `--check` задача прогнозирует изменение.
+На файле источников отключён diff из-за возможных учётных данных.
+
+### Публикация через существующий провайдер
+
+Подготовь Jinja-шаблон с JSON-моделью, содержащей `uid`, `title`
+и непустой список `panels`. UID модели совпадает с UID записи.
+На хосте должны существовать Grafana, файл провайдера и указанный в нём
+каталог. Следующий вызов проверяет назначение провайдера и модели, затем
+пишет файлы `<uid>.json` в этот каталог. Работающая Grafana подхватывает
+их при сканировании. Этот вызов обходится без секретов и без перезапуска.
+
+```yaml
+    - name: Publish the application dashboard
+      ansible.builtin.import_role:
+        name: grafana
+        tasks_from: dashboard_templates
+      vars:
+        grafana_dashboard_templates:
+          - uid: application
+            src: "{{ playbook_dir }}/templates/application.json.j2"
+```
+
+Для этого сценария `--check --diff` проверяет назначение и рендеринг и
+показывает изменения файлов. Публикация и наличие данных в панелях
+проверяются отдельно в работающей Grafana. Тег `debug` выводит сводку
+изменений при включённом `grafana_debug_mode`.
 
 ## Check mode и diff mode
 

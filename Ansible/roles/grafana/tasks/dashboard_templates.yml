@@ -1,0 +1,82 @@
+---
+# Validate dashboard filenames and template inputs before publishing.
+# Проверка имён дашбордов и входов шаблонов перед публикацией.
+- name: Validate Grafana dashboard template inputs
+  ansible.builtin.assert:
+    that:
+      - grafana_dashboard_templates is sequence
+      - grafana_dashboard_templates is not string
+      - grafana_dashboard_templates is not mapping
+      - grafana_dashboard_templates | length > 0
+      - grafana_dashboard_templates | map(attribute='uid') | unique | length == grafana_dashboard_templates | length
+      - grafana_dashboard_templates | map(attribute='uid') | reject('match', '^[a-zA-Z0-9_-]{1,40}$') | list | length == 0
+      - grafana_dashboard_templates | selectattr('src', 'undefined') | list | length == 0
+    fail_msg: Set grafana_dashboard_templates to a nonempty list of unique dashboard UIDs and template sources.
+
+# Read the configured file provider before writing to its dashboard directory.
+# Чтение настроенного файлового провайдера перед записью в каталог дашбордов.
+- name: Read Grafana dashboard provider
+  ansible.builtin.slurp:
+    src: "{{ grafana_dashboards_provider_path }}"
+  register: grafana_dashboard_provider
+
+# Confirm the provider watches the destination managed by this entry point.
+# Проверка того, что провайдер читает каталог назначения этого сценария.
+- name: Check Grafana file provider destination
+  ansible.builtin.assert:
+    that:
+      - grafana_dashboards_path in grafana_dashboard_provider_paths
+    fail_msg: Install Grafana and configure a file provider for grafana_dashboards_path first.
+  vars:
+    grafana_dashboard_provider_paths: >-
+      {{ (grafana_dashboard_provider.content | b64decode | from_yaml).providers
+         | selectattr('type', 'equalto', 'file') | map(attribute='options.path') | list }}
+
+# Parse each rendered model before publishing it under its stable UID.
+# Проверка JSON каждого шаблона перед публикацией с постоянным UID.
+- name: Validate rendered Grafana dashboard models
+  ansible.builtin.assert:
+    that:
+      - grafana_dashboard_model.uid == grafana_dashboard_template.uid
+      - grafana_dashboard_model.title | length > 0
+      - grafana_dashboard_model.panels | length > 0
+    quiet: true
+  vars:
+    grafana_dashboard_rendered: "{{ lookup('ansible.builtin.template', grafana_dashboard_template.src) }}"
+    grafana_dashboard_model: >-
+      {{ (grafana_dashboard_rendered | from_json) if grafana_dashboard_rendered is string else grafana_dashboard_rendered }}
+  loop: "{{ grafana_dashboard_templates }}"
+  loop_control:
+    loop_var: grafana_dashboard_template
+    label: "{{ grafana_dashboard_template.uid }}"
+
+# Publish dashboards atomically as regular files for the running Grafana provider.
+# Атомарная публикация файлов дашбордов для работающего провайдера Grafana.
+- name: Publish Grafana dashboard templates
+  ansible.builtin.copy:
+    content: "{{ grafana_dashboard_model | to_nice_json }}\n"
+    dest: "{{ grafana_dashboards_path }}/{{ grafana_dashboard_template.uid }}.json"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    grafana_dashboard_rendered: "{{ lookup('ansible.builtin.template', grafana_dashboard_template.src) }}"
+    grafana_dashboard_model: >-
+      {{ (grafana_dashboard_rendered | from_json) if grafana_dashboard_rendered is string else grafana_dashboard_rendered }}
+  loop: "{{ grafana_dashboard_templates }}"
+  loop_control:
+    loop_var: grafana_dashboard_template
+    label: "{{ grafana_dashboard_template.uid }}"
+  register: grafana_dashboard_templates_result
+
+# Report that the dashboard files will be picked up by the file provider.
+# Сообщение об обновлении файлов, которые перечитает файловый провайдер.
+- name: Report Grafana dashboard publication
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }} Grafana dashboard files in {{ grafana_dashboards_path }}."
+  when:
+    - grafana_debug_mode | bool
+    - grafana_dashboard_templates_result is defined
+    - grafana_dashboard_templates_result.changed
+  tags:
+    - debug

@@ -1,0 +1,74 @@
+---
+# Require a valid list before touching the provisioning file.
+# Проверка списка источников до записи файла провизионирования.
+- name: Validate Grafana datasource inputs
+  ansible.builtin.assert:
+    that:
+      - grafana_datasources is sequence
+      - grafana_datasources is not string
+      - grafana_datasources is not mapping
+      - grafana_datasources | length > 0
+      - grafana_datasources | select('mapping') | list | length == grafana_datasources | length
+      - grafana_datasources | selectattr('name', 'undefined') | list | length == 0
+      - grafana_datasources | map(attribute='name') | unique | length == grafana_datasources | length
+      - >-
+        grafana_datasources | selectattr('uid', 'defined') | map(attribute='uid') | unique | length
+        == grafana_datasources | selectattr('uid', 'defined') | list | length
+    quiet: true
+  no_log: true
+
+# Validate endpoint and plugin options for each datasource.
+# Проверка адреса и параметров плагина для каждого источника.
+- name: Validate Grafana datasource entries
+  ansible.builtin.assert:
+    that:
+      - grafana_datasource.name is string and grafana_datasource.name | trim | length > 0
+      - grafana_datasource.type is string and grafana_datasource.type | trim | length > 0
+      - grafana_datasource.url is string and grafana_datasource.url | trim | length > 0
+      - >-
+        grafana_datasource.uid is not defined
+        or (grafana_datasource.uid is string and grafana_datasource.uid is match('^[a-zA-Z0-9_-]{1,40}$'))
+      - grafana_datasource.json_data is not defined or grafana_datasource.json_data is mapping
+      - >-
+        grafana_datasource.secure_json_data is not defined
+        or (grafana_datasource.secure_json_data is mapping
+            and (grafana_datasource.secure_json_data.values() | reject('string') | list | length == 0))
+    quiet: true
+  loop: "{{ grafana_datasources }}"
+  loop_control:
+    loop_var: grafana_datasource
+  no_log: true
+
+# Check that Grafana has already written its primary configuration.
+# Проверка того, что Grafana уже установлена и имеет основной конфигурационный файл.
+- name: Check existing Grafana configuration
+  ansible.builtin.stat:
+    path: "{{ grafana_config_path }}"
+    get_checksum: false
+    get_mime: false
+  register: grafana_existing_config
+
+# Stop before writing when the play targets an unconfigured host.
+# Остановка перед записью при запуске на хосте без настроенной Grafana.
+- name: Require existing Grafana installation
+  ansible.builtin.assert:
+    that:
+      - grafana_existing_config.stat.exists
+    fail_msg: Install and configure Grafana before provisioning datasources.
+
+# Use the same provisioning file and restart handler as the installation flow.
+# Использование того же файла и обработчика перезапуска, что и при установке.
+- name: Apply Grafana datasource file
+  ansible.builtin.import_tasks: datasource_file.yml
+
+# Report that the datasource file changed without printing its contents.
+# Сообщение об изменении файла источников без вывода его содержимого.
+- name: Report Grafana datasource provisioning
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }} Grafana datasource provisioning."
+  when:
+    - grafana_debug_mode | bool
+    - grafana_datasources_result is defined
+    - grafana_datasources_result.changed
+  tags:
+    - debug
