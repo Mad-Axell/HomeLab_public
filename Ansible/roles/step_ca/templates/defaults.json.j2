@@ -1,0 +1,5 @@
+{
+  "ca-url": {{ ("https://" ~ step_ca_dns_name ~ ":" ~ step_ca_listen_port) | to_json }},
+  "root": {{ (step_ca_state_dir ~ "/certs/root_ca.crt") | to_json }},
+  "fingerprint": {{ step_ca_root_sha256 | lower | to_json }}
+}

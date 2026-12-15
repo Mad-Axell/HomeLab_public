@@ -16,20 +16,36 @@ step_ca_dns_name: null
 # Порт HTTPS API CA (ACME и admin API на одном порту).
 step_ca_listen_port: 443
 
-# CA display name written into the root/intermediate certificates.
-# Отображаемое имя CA в корневом и промежуточном сертификатах.
-step_ca_name: "Dragons Nest Internal CA"
+# String or null. Private directory on the controller with the signed intermediate bundle.
+# Строка или null. Закрытый каталог контроллера с комплектом подписанного intermediate.
+step_ca_bundle_dir: null
 
-# Default JWK provisioner account name created at init.
-# Имя JWK-провижионера по умолчанию при инициализации.
+# String or null. Independently verified SHA-256 fingerprint of the offline root certificate.
+# Строка или null. Независимо сверенный SHA-256 отпечаток офлайн-корня.
+step_ca_root_sha256: null
+
+# List of strings. Exact additional DNS SANs permitted by the CA.
+# Список строк. Точные дополнительные DNS-имена, разрешённые для выдачи.
+step_ca_allowed_dns_names: []
+
+# List of strings. Explicit IP SANs permitted by the CA.
+# Список строк. Точные IP-адреса, разрешённые для выдачи.
+step_ca_allowed_ip_addresses: []
+
+# String. JWK provisioner for authorised local certificate issuance.
+# Строка. JWK-провижионер для авторизованной локальной выдачи.
 step_ca_provisioner_name: "admin"
 
-# ACME provisioner name created at init via `step ca init --acme`.
-# Имя ACME-провижионера при инициализации через `step ca init --acme`.
+# Boolean. Enable the HTTP-01 ACME provisioner after client access is ready.
+# Логическое значение. Включение ACME HTTP-01 после подготовки доступа клиента.
+step_ca_acme_enabled: false
+
+# String. Name of the optional ACME provisioner.
+# Строка. Имя опционального ACME-провижионера.
 step_ca_acme_provisioner_name: "acme"
 
-# step-ca state directory created by `step ca init`.
-# Каталог состояния step-ca, создаваемый `step ca init`.
+# String. CA configuration, imported intermediate materials and database location.
+# Строка. Каталог конфигурации, импортированных материалов и базы CA.
 step_ca_state_dir: "/etc/step-ca"
 
 # Dedicated system account that owns CA keys and runs the daemon.
@@ -41,15 +57,17 @@ step_ca_group: "step-ca"
 # Права файла пароля CA-ключей, хранимого для рестартов сервиса.
 step_ca_password_file_mode: "0600"
 
-# Certificate lifetime claims enforced on every provisioner; the step-ca
-# default of 24h is too short for service leaf certificates, so the role
-# raises maxTLSCertDuration after init.
-# Ограничения времени жизни сертификатов для всех провижионеров; дефолт
-# step-ca в 24 часа слишком короток для сервисных leaf, поэтому роль
-# поднимает maxTLSCertDuration после инициализации.
+# String. Minimum permitted leaf certificate lifetime.
+# Строка. Минимальный срок действия конечного сертификата.
 step_ca_claims_min: "5m"
-step_ca_claims_default: "720h"
-step_ca_claims_max: "2160h"
+
+# String. Default leaf certificate lifetime.
+# Строка. Срок действия конечного сертификата по умолчанию.
+step_ca_claims_default: "168h"
+
+# String. Maximum permitted leaf certificate lifetime.
+# Строка. Максимальный срок действия конечного сертификата.
+step_ca_claims_max: "168h"
 
 # Release asset URL templates for step-ca and step-cli .deb packages.
 # Шаблоны URL .deb-пакетов step-ca и step-cli из GitHub releases.

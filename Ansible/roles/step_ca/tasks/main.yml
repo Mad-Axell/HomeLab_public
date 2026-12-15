@@ -1,21 +1,26 @@
 ---
-# Install and initialize step-ca (smallstep) with an ACME provisioner.
-# Установка и инициализация step-ca (smallstep) с ACME-провижионером.
+# Validate the imported chain before modifying the CA host.
+# Проверить импортируемую цепочку до изменения хоста CA.
+- name: Validate the offline CA bundle
+  ansible.builtin.import_tasks: bundle.yml
 
-# Check required inputs before touching the system: public DNS name and the
-# CA key password secret are both mandatory for `step ca init`.
-# Проверка обязательных входов до изменений: DNS-имя и пароль CA-ключей
-# нужны `step ca init`.
-- name: Require step_ca inputs
+# Detect the root private key created by legacy online initialization.
+# Проверить наличие закрытого ключа корня от прежней онлайн-инициализации.
+- name: Check for legacy online root key
+  ansible.builtin.stat:
+    path: "{{ step_ca_state_dir }}/secrets/root_ca_key"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: step_ca_legacy_root
+
+# Stop before changing an existing CA that requires an explicit migration.
+# Остановиться до изменений действующего CA, которому нужна явная миграция.
+- name: Require offline root on the CA host
   ansible.builtin.assert:
-    that:
-      - step_ca_dns_name is string
-      - step_ca_dns_name | trim | length > 0
-      - vault_step_ca_password is defined
-      - vault_step_ca_password | string | length > 0
-    fail_msg: >-
-      step_ca_dns_name must be a non-empty string and the secret
-      vault_step_ca_password must be provided.
+    that: not step_ca_legacy_root.stat.exists
+    fail_msg: "A legacy root key exists on the CA host. Import requires a planned migration."
     quiet: true
 
 # Detect whether .deb packages are already installed for idempotence.
@@ -29,7 +34,8 @@
       - "{{ item }}"
   register: step_ca_pkg_versions
   changed_when: false
-  failed_when: false
+  check_mode: false
+  failed_when: step_ca_pkg_versions.rc not in [0, 1]
   loop:
     - "step-cli"
     - "step-ca"
@@ -61,6 +67,7 @@
     dest: "{{ item }}"
     mode: "0644"
   loop: "{{ step_ca_pending_debs }}"
+  when: not ansible_check_mode
 
 # Install packages with apt so dependency resolution stays native.
 # Установить пакеты через apt для штатного разрешения зависимостей.
@@ -69,33 +76,67 @@
     deb: "{{ item }}"
     state: present
   loop: "{{ step_ca_pending_debs }}"
-  when: step_ca_pending_debs | length > 0
+  when: not ansible_check_mode
 
 # Create the dedicated system account that owns CA keys and runs the daemon;
 # the .deb ships only the binary, no user, unit or state directory.
 # Создать выделенный системный аккаунт-владелец ключей CA и процесса демона;
 # .deb содержит только бинарник, без пользователя, unit и каталога состояния.
+- name: Create the step-ca service group
+  ansible.builtin.group:
+    name: "{{ step_ca_group }}"
+    system: true
+    state: present
+
+# Give the daemon a dedicated account in the group that reads the CA files.
+# Создать для демона учётную запись в группе с доступом на чтение файлов CA.
 - name: Create the step-ca service account
   ansible.builtin.user:
     name: "{{ step_ca_user }}"
+    group: "{{ step_ca_group }}"
     system: true
     shell: "/usr/sbin/nologin"
     home: "{{ step_ca_state_dir }}"
     create_home: false
     state: present
 
-# Create the CA state directory before init writes keys and configuration.
-# Создать каталог состояния CA до записи ключей и конфигурации init.
-- name: Create the step-ca state directory
+# Create the root-owned configuration and certificate directories, plus private state.
+# Создать каталоги конфигурации и сертификатов от root и закрытое состояние.
+- name: Create step-ca directories
   ansible.builtin.file:
-    path: "{{ step_ca_state_dir }}"
+    path: "{{ step_ca_state_dir }}{{ item.path }}"
     state: directory
-    owner: "{{ step_ca_user }}"
+    owner: "{{ item.owner }}"
     group: "{{ step_ca_group }}"
-    mode: "0750"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "", owner: "root", mode: "0750"}
+    - {path: "/config", owner: "root", mode: "0750"}
+    - {path: "/certs", owner: "root", mode: "0750"}
+    - {path: "/secrets", owner: "root", mode: "0750"}
+    - {path: "/db", owner: "{{ step_ca_user }}", mode: "0750"}
 
-# Write the CA key password file used by init and service restarts.
-# Записать файл пароля CA-ключей для init и рестартов сервиса.
+# Install only the public certificates and encrypted intermediate signer.
+# Установить публичные сертификаты и зашифрованный ключ intermediate.
+- name: Import the verified CA bundle
+  ansible.builtin.copy:
+    src: "{{ step_ca_bundle_dir }}/{{ item.src }}"
+    dest: "{{ step_ca_state_dir }}/{{ item.dest }}"
+    owner: "root"
+    group: "{{ step_ca_group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: "root_ca.crt", dest: "certs/root_ca.crt", mode: "0644"}
+    - {src: "intermediate_ca.crt", dest: "certs/intermediate_ca.crt", mode: "0644"}
+    - {src: "intermediate_ca_key", dest: "secrets/intermediate_ca_key", mode: "0640"}
+  register: step_ca_import_result
+  no_log: true
+  diff: false
+  notify: Restart step-ca
+  when: not ansible_check_mode
+
+# Protect the password used by the signer and the existing JWK issuer workflow.
+# Защитить пароль ключа подписанта и действующего JWK-процесса выпуска.
 - name: Deploy the CA key password file
   ansible.builtin.template:
     src: "password.txt.j2"
@@ -104,56 +145,30 @@
     group: "{{ step_ca_group }}"
     mode: "{{ step_ca_password_file_mode }}"
   no_log: true
-  notify: "Restart step-ca"
+  diff: false
+  notify: Restart step-ca
+  when: not ansible_check_mode
 
-# Initialize the CA state (root+intermediate keys, ca.json, ACME provisioner)
-# only when no CA exists yet; the init command is intentionally one-shot.
-# Инициализировать состояние CA (root+intermediate ключи, ca.json,
-# ACME-провижионер) только при отсутствии CA; init одноразовый.
-- name: Check whether the CA is already initialized
-  ansible.builtin.stat:
-    path: "{{ step_ca_state_dir }}/config/ca.json"
-  register: step_ca_config_stat
-
-- name: Initialize the step-ca certificate authority
-  ansible.builtin.command:
-    argv:
-      - "/usr/bin/step"
-      - "ca"
-      - "init"
-      - "--name={{ step_ca_name }}"
-      - "--dns={{ step_ca_dns_name }}"
-      - "--address=:{{ step_ca_listen_port }}"
-      - "--provisioner={{ step_ca_provisioner_name }}"
-      - "--password-file={{ step_ca_state_dir }}/password.txt"
-      - "--acme"
-  environment:
-    STEPPATH: "{{ step_ca_state_dir }}"
-  become: true
-  become_user: "{{ step_ca_user }}"
-  register: step_ca_init_result
-  changed_when: step_ca_init_result.rc == 0
-  when:
-    - not step_ca_config_stat.stat.exists
+# Point the daemon and local CLI at the verified chain and issuance policy.
+# Направить демон и локальный CLI к проверенной цепочке и политике выдачи.
+- name: Deploy step-ca configuration
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ step_ca_state_dir }}/config/{{ item }}"
+    owner: "root"
+    group: "{{ step_ca_group }}"
+    mode: "0640"
+  loop:
+    - "ca.json"
+    - "defaults.json"
+  register: step_ca_configuration_result
   no_log: true
+  diff: false
+  notify: Restart step-ca
+  when: not ansible_check_mode
 
-# Raise the certificate duration claims in ca.json; the init default of
-# 24h would reject service leaf lifetimes like 2160h.
-# Поднять ограничения времени жизни сертификатов в ca.json; дефолт init
-# в 24 часа отверг бы сервисные leaf вроде 2160h.
-- name: Set the CA certificate duration claims
-  ansible.builtin.replace:
-    path: "{{ step_ca_state_dir }}/config/ca.json"
-    regexp: '"minTLSCertDuration": "[^"]*",\s*"maxTLSCertDuration": "[^"]*",\s*"defaultTLSCertDuration": "[^"]*"'
-    replace: >-
-      "minTLSCertDuration": "{{ step_ca_claims_min }}",
-      "maxTLSCertDuration": "{{ step_ca_claims_max }}",
-      "defaultTLSCertDuration": "{{ step_ca_claims_default }}"
-  when: step_ca_config_stat.stat.exists
-  notify: "Restart step-ca"
-
-# Deploy the systemd unit because the .deb ships only the binary.
-# Установить systemd-unit: .deb содержит только бинарник.
+# Install the service unit for systems where the deb ships the binary only.
+# Установить systemd-unit для пакета, содержащего только бинарный файл.
 - name: Deploy the step-ca systemd unit
   ansible.builtin.template:
     src: "step-ca.service.j2"
@@ -161,37 +176,49 @@
     owner: "root"
     group: "root"
     mode: "0644"
-  notify: "Restart step-ca"
+  notify: Restart step-ca
 
-# Enable and start the deployed systemd unit once configuration exists.
-# Включить и запустить установленный systemd-unit после появления конфигурации.
-- name: Enable and start step-ca service
+# Ensure that systemd tracks the current unit before the handlers run.
+# Убедиться, что systemd знает актуальный unit до выполнения handlers.
+- name: Enable the step-ca service
   ansible.builtin.systemd_service:
     name: "step-ca"
     state: started
     enabled: true
     daemon_reload: true
+  register: step_ca_service_result
+  when: not ansible_check_mode
 
-# Verify the ACME directory answers over the CA HTTPS listener.
-# Проверить ответ ACME directory на HTTPS-слушателе CA.
-- name: Verify ACME directory endpoint
+# Reload changed state before testing the TLS endpoint.
+# Применить изменения перед проверкой TLS-эндпоинта.
+- name: Apply pending step-ca configuration
+  ansible.builtin.meta: flush_handlers
+
+# Verify TLS identity using the independently verified root certificate.
+# Проверить TLS-идентичность по независимо сверённому корневому сертификату.
+- name: Verify the CA HTTPS endpoint
   ansible.builtin.uri:
-    url: "https://127.0.0.1:{{ step_ca_listen_port }}/acme/{{ step_ca_acme_provisioner_name }}/directory"
+    url: >-
+      https://{{ step_ca_dns_name }}:{{ step_ca_listen_port }}/{{
+        ('acme/' ~ step_ca_acme_provisioner_name ~ '/directory') if step_ca_acme_enabled else 'health' }}
+    ca_path: "{{ step_ca_state_dir }}/certs/root_ca.crt"
     status_code: 200
-    validate_certs: false
-  register: step_ca_acme_check
+  register: step_ca_health_result
   retries: 10
   delay: 3
-  until: step_ca_acme_check is succeeded
+  until: step_ca_health_result is succeeded
+  when: not ansible_check_mode
 
-- name: Report step-ca initialization result
+# Report only that an import or service configuration changed.
+# Сообщить только об изменении импорта или конфигурации службы.
+- name: Report applied step-ca changes
   ansible.builtin.debug:
-    msg: >-
-      step-ca {{
-        'initialized and ACME provisioner is live'
-        if step_ca_init_result is succeeded and step_ca_init_result is not skipped
-        else 'already initialized; ACME directory verified'
-      }} at https://{{ step_ca_dns_name }}:{{ step_ca_listen_port }}/acme/acme/directory
-  when: step_ca_debug_mode | bool
+    msg: "Updated step-ca from the verified offline-root bundle."
+  when:
+    - step_ca_debug_mode | bool
+    - >-
+      (step_ca_import_result is defined and step_ca_import_result.changed)
+      or (step_ca_configuration_result is defined and step_ca_configuration_result.changed)
+      or (step_ca_service_result is defined and step_ca_service_result.changed)
   tags:
     - debug

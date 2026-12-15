@@ -1,0 +1,40 @@
+{
+  "root": {{ (step_ca_state_dir ~ "/certs/root_ca.crt") | to_json }},
+  "crt": {{ (step_ca_state_dir ~ "/certs/intermediate_ca.crt") | to_json }},
+  "key": {{ (step_ca_state_dir ~ "/secrets/intermediate_ca_key") | to_json }},
+  "address": {{ (":" ~ step_ca_listen_port) | to_json }},
+  "dnsNames": {{ [step_ca_dns_name] | to_json }},
+  "db": {
+    "type": "badgerv2",
+    "dataSource": {{ (step_ca_state_dir ~ "/db") | to_json }}
+  },
+  "authority": {
+    "claims": {
+      "minTLSCertDuration": {{ step_ca_claims_min | to_json }},
+      "defaultTLSCertDuration": {{ step_ca_claims_default | to_json }},
+      "maxTLSCertDuration": {{ step_ca_claims_max | to_json }}
+    },
+    "policy": {
+      "x509": {
+        "allow": {
+          "dns": {{ ([step_ca_dns_name] + step_ca_allowed_dns_names | list) | unique | list | to_json }},
+          "ip": {{ step_ca_allowed_ip_addresses | to_json }}
+        },
+        "allowWildcardNames": false
+      }
+    },
+    "provisioners": [
+      {
+        "type": "JWK",
+        "name": {{ step_ca_provisioner_name | to_json }},
+        "key": {{ lookup('ansible.builtin.file', step_ca_bundle_dir ~ "/provisioner.jwk") | from_json | to_json }},
+        "encryptedKey": {{ lookup('ansible.builtin.file', step_ca_bundle_dir ~ "/provisioner.jwe") | trim | to_json }}
+      }{% if step_ca_acme_enabled | bool %},
+      {
+        "type": "ACME",
+        "name": {{ step_ca_acme_provisioner_name | to_json }},
+        "challenges": ["http-01"]
+      }{% endif %}
+    ]
+  }
+}
