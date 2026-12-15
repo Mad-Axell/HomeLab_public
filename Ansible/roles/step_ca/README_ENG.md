@@ -76,6 +76,10 @@ the calling play.
 
 ## Check mode and diff mode
 
+When a fresh host still needs the CA group or account, check mode skips file
+ownership changes that require those identities. The service restart handler
+does not run in check mode.
+
 The bundle checks run even in check mode. Package installation, material
 import and the HTTPS probe run only in normal mode. Diffs are suppressed
 for imported material and configuration containing an encrypted key.

@@ -113,6 +113,7 @@
     name: "{{ step_ca_group }}"
     system: true
     state: present
+  register: step_ca_group_result
 
 # Give the daemon a dedicated account in the group that reads the CA files.
 # Создать для демона учётную запись в группе с доступом на чтение файлов CA.
@@ -125,6 +126,8 @@
     home: "{{ step_ca_state_dir }}"
     create_home: false
     state: present
+  register: step_ca_user_result
+  when: not (ansible_check_mode and step_ca_group_result.changed)
 
 # Create the root-owned configuration and certificate directories, plus private state.
 # Создать каталоги конфигурации и сертификатов от root и закрытое состояние.
@@ -141,6 +144,7 @@
     - {path: "/certs", owner: "root", mode: "0750"}
     - {path: "/secrets", owner: "root", mode: "0750"}
     - {path: "/db", owner: "{{ step_ca_user }}", mode: "0750"}
+  when: not (ansible_check_mode and (step_ca_group_result.changed or step_ca_user_result.changed | default(false)))
 
 # Install only the public certificates and encrypted intermediate signer.
 # Установить публичные сертификаты и зашифрованный ключ intermediate.
