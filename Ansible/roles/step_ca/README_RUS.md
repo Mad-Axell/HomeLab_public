@@ -39,8 +39,10 @@ Intermediate и JWE используют переданный `vault_step_ca_pas
 
 | Вход | По умолчанию | Назначение |
 | --- | --- | --- |
-| `step_ca_version`, `step_ca_step_cli_version` | `0.28.4`, `0.28.7` | Закреплённые версии CA и CLI |
+| `step_ca_version`, `step_ca_step_cli_version` | `0.30.2`, `0.31.0` | Закреплённые версии CA и CLI |
 | `step_ca_deb_url`, `step_ca_step_cli_deb_url` | GitHub releases | Debian-пакеты CA и CLI |
+| `step_ca_deb_sha256`, `step_ca_step_cli_deb_sha256` | SHA-256 закреплённых пакетов | Обновляйте соответствующую сумму при смене пакета |
+| `step_ca_deb_cache_dir` | `/var/cache/step-ca` | Каталог root для проверенных пакетов |
 | `step_ca_dns_name` | Обязателен | Имя службы и TLS-идентичность |
 | `step_ca_listen_port` | `443` | Порт HTTPS |
 | `step_ca_bundle_dir` | Обязателен | Закрытый абсолютный путь на контроллере |

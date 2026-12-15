@@ -40,8 +40,10 @@ part of the role.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `step_ca_version`, `step_ca_step_cli_version` | `0.28.4`, `0.28.7` | Pinned CA and CLI versions |
+| `step_ca_version`, `step_ca_step_cli_version` | `0.30.2`, `0.31.0` | Pinned CA and CLI versions |
 | `step_ca_deb_url`, `step_ca_step_cli_deb_url` | GitHub release assets | CA and CLI Debian packages |
+| `step_ca_deb_sha256`, `step_ca_step_cli_deb_sha256` | SHA-256 of the pinned packages | Update the matching digest when the package changes |
+| `step_ca_deb_cache_dir` | `/var/cache/step-ca` | Root-owned cache for verified packages |
 | `step_ca_dns_name` | Required | Service hostname and TLS identity |
 | `step_ca_listen_port` | `443` | HTTPS port |
 | `step_ca_bundle_dir` | Required | Absolute protected path on the controller |

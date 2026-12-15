@@ -2,11 +2,11 @@
 
 # step-ca version pinned to a reviewed GitHub release tag (no "v" prefix).
 # Версия step-ca закреплена за проверенным тегом GitHub release (без "v").
-step_ca_version: "0.28.4"
+step_ca_version: "0.30.2"
 
-# step-cli version matching the step-ca release line.
-# Версия step-cli, соответствующая линейке релиза step-ca.
-step_ca_step_cli_version: "0.28.7"
+# String. Reviewed step-cli version used with step-ca.
+# Строка. Проверенная версия step-cli для работы со step-ca.
+step_ca_step_cli_version: "0.31.0"
 
 # Public DNS name the CA binds and advertises (ACME directory URL host).
 # Публичное DNS-имя CA для bind и ACME directory URL.
@@ -73,6 +73,15 @@ step_ca_claims_max: "168h"
 # Шаблоны URL .deb-пакетов step-ca и step-cli из GitHub releases.
 step_ca_deb_url: "https://github.com/smallstep/certificates/releases/download/v{{ step_ca_version }}/step-ca_{{ step_ca_version }}-1_amd64.deb"
 step_ca_step_cli_deb_url: "https://github.com/smallstep/cli/releases/download/v{{ step_ca_step_cli_version }}/step-cli_{{ step_ca_step_cli_version }}-1_amd64.deb"
+
+# Strings. SHA-256 digests of the reviewed CA and CLI packages for Debian amd64.
+# Строки. SHA-256 проверенных пакетов CA и CLI для Debian amd64.
+step_ca_deb_sha256: "f8e43f0f2ba1e37121b75623993ea0bece5cc3a02b73eefc16e414d41c9fec71"
+step_ca_step_cli_deb_sha256: "dbea61cba1854e07625d8f064d834421f9232edd9440bc08a78614dcc8232fc"
+
+# String. Root-owned directory for verified Debian packages.
+# Строка. Каталог root для проверенных пакетов Debian.
+step_ca_deb_cache_dir: "/var/cache/step-ca"
 
 # Emit short English debug messages after user-visible changes.
 # Выдавать короткие английские debug-сообщения после видимых изменений.

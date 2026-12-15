@@ -23,6 +23,15 @@
     fail_msg: "A legacy root key exists on the CA host. Import requires a planned migration."
     quiet: true
 
+# Validate the package digests before touching the CA host.
+# Проверяем контрольные суммы пакетов до изменения хоста CA.
+- name: Require reviewed Smallstep package digests
+  ansible.builtin.assert:
+    that:
+      - step_ca_deb_sha256 is match('^[a-fA-F0-9]{64}$')
+      - step_ca_step_cli_deb_sha256 is match('^[a-fA-F0-9]{64}$')
+    quiet: true
+
 # Detect whether .deb packages are already installed for idempotence.
 # Определить, установлены ли .deb-пакеты, для идемпотентности.
 - name: Check installed step-ca package versions
@@ -48,12 +57,23 @@
       {{
         ([] if step_ca_pkg_versions.results[0].rc == 0
               and step_ca_pkg_versions.results[0].stdout is version(step_ca_step_cli_version, '>=')
-           else ['/tmp/step-cli_' ~ step_ca_step_cli_version ~ '-1_amd64.deb'])
+           else [step_ca_deb_cache_dir ~ '/step-cli_' ~ step_ca_step_cli_version ~ '-1_amd64.deb'])
         +
         ([] if step_ca_pkg_versions.results[1].rc == 0
               and step_ca_pkg_versions.results[1].stdout is version(step_ca_version, '>=')
-           else ['/tmp/step-ca_' ~ step_ca_version ~ '-1_amd64.deb'])
+           else [step_ca_deb_cache_dir ~ '/step-ca_' ~ step_ca_version ~ '-1_amd64.deb'])
       }}
+
+# Keep the package files in a directory writable only by root.
+# Храним файлы пакетов в каталоге, доступном на запись только root.
+- name: Create the Smallstep package cache
+  ansible.builtin.file:
+    path: "{{ step_ca_deb_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: step_ca_pending_debs | length > 0
 
 # Download the pinned .deb packages from GitHub releases (only missing ones).
 # Скачать закреплённые .deb из GitHub releases (только недостающие).
@@ -61,11 +81,16 @@
   ansible.builtin.get_url:
     url: >-
       {{
-        item is search('step-cli')
+        ((item | basename) is match('^step-cli_'))
           | ternary(step_ca_step_cli_deb_url, step_ca_deb_url)
       }}
+    checksum: >-
+      sha256:{{ ((item | basename) is match('^step-cli_'))
+                | ternary(step_ca_step_cli_deb_sha256, step_ca_deb_sha256) }}
     dest: "{{ item }}"
-    mode: "0644"
+    owner: root
+    group: root
+    mode: "0600"
   loop: "{{ step_ca_pending_debs }}"
   when: not ansible_check_mode
 
@@ -77,6 +102,7 @@
     state: present
   loop: "{{ step_ca_pending_debs }}"
   when: not ansible_check_mode
+  notify: Restart step-ca
 
 # Create the dedicated system account that owns CA keys and runs the daemon;
 # the .deb ships only the binary, no user, unit or state directory.
