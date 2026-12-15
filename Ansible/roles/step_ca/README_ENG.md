@@ -1,67 +1,79 @@
-# step_ca role
-
-Installs step-ca (smallstep) from pinned `.deb` GitHub releases and performs
-the one-shot CA initialization with an ACME provisioner.
+# step_ca
 
 ## What it does
 
-- Downloads `step-cli` and `step-ca` `.deb` packages from GitHub releases
-  (pins in defaults) and installs them via `apt`.
-- Creates the `{{ step_ca_user }}` system account and the state directory
-  `{{ step_ca_state_dir }}` (the .deb ships only the binary, no user or unit).
-- Writes the CA key password file `{{ step_ca_state_dir }}/password.txt`
-  (0600, owned by `{{ step_ca_user }}`) — required by `step ca init` and by
-  every service start (the unit reads it to decrypt the CA keys).
-- Runs `step ca init --acme` once as `{{ step_ca_user }}`: creates root+intermediate keys,
-  `config/ca.json`, the JWK provisioner `{{ step_ca_provisioner_name }}` and
-  the ACME provisioner `{{ step_ca_acme_provisioner_name }}`.
-- Deploys `/etc/systemd/system/step-ca.service` (with `CAP_NET_BIND_SERVICE`
-  so an unprivileged user can bind :443), enables and starts it, verifies the
-  ACME directory endpoint.
+Installs the pinned Smallstep packages and imports a signed intermediate CA.
+Validates the bundle on the Ansible controller before changing the target.
+The offline root private key stays outside the controller bundle and the
+service host. Provisioning stops if an existing legacy root key is found.
+The role starts step-ca, applies an exact SAN allowlist and verifies the HTTPS
+endpoint against the pinned root. ACME can be enabled for HTTP-01.
 
 ## Requirements
 
-- Debian-like target with systemd; egress to github.com /
-  objects.githubusercontent.com.
-- `vault_step_ca_password` — the CA key password secret (the playbook loads
-  the secrets file; it is not declared in defaults).
+Debian amd64 with systemd. The controller needs Python and OpenSSL.
+Run the offline ceremony first and verify the root SHA-256 fingerprint
+through an independent channel. The protected, absolute bundle path on the
+Ansible controller contains these regular files:
 
-## Managed resources
+| File | Contents |
+| --- | --- |
+| `root_ca.crt` | One public offline root certificate in PEM |
+| `intermediate_ca.crt` | One intermediate CA certificate signed by that root |
+| `intermediate_ca_key` | Matching encrypted PKCS#8 private key |
+| `provisioner.jwk` | Public JWK used by the local issuer workflow |
+| `provisioner.jwe` | Encrypted provisioner key in compact JWE form |
 
-- `/tmp/step-{cli,ca}_*-1_amd64.deb` — downloaded packages.
-- `{{ step_ca_state_dir }}` (`/etc/step-ca`): `password.txt`, `config/ca.json`,
-  `secrets/`, `certs/`, `db/` — all CA key material.
-- systemd: `/etc/systemd/system/step-ca.service` enabled+started;
-  user/group `{{ step_ca_user }}`.
+The intermediate and JWE use the supplied `vault_step_ca_password`
+for compatibility with the local issuer workflow. Bundle files and
+passwords are supplied outside the role.
+
+## Changed resources
+
+The `step-cli` and `step-ca` packages, the service account and group,
+the CA state directory, and `/etc/systemd/system/step-ca.service`.
+The handler restarts step-ca when the service configuration or imported
+material changes. Enabling the daemon and verifying its HTTPS endpoint are
+part of the role.
 
 ## Variables
 
-See `defaults/main.yml` — every entry is commented. Key ones:
-`step_ca_version` / `step_ca_step_cli_version` (version pins),
-`step_ca_dns_name` (required, CA DNS name), `step_ca_listen_port`,
-`step_ca_name`, `step_ca_provisioner_name`, `step_ca_acme_provisioner_name`,
-`step_ca_state_dir`, `step_ca_user` / `step_ca_group`, `step_ca_debug_mode`,
-`step_ca_claims_min` (`5m`), `step_ca_claims_default` (`720h`),
-`step_ca_claims_max` (`2160h`) — the step-ca default of 24h is too short for
-service leaf certificates.
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `step_ca_version`, `step_ca_step_cli_version` | `0.28.4`, `0.28.7` | Pinned CA and CLI versions |
+| `step_ca_deb_url`, `step_ca_step_cli_deb_url` | GitHub release assets | CA and CLI Debian packages |
+| `step_ca_dns_name` | Required | Service hostname and TLS identity |
+| `step_ca_listen_port` | `443` | HTTPS port |
+| `step_ca_bundle_dir` | Required | Absolute protected path on the controller |
+| `step_ca_root_sha256` | Required | Independently verified root SHA-256 fingerprint, 64 hex characters |
+| `step_ca_allowed_dns_names`, `step_ca_allowed_ip_addresses` | `[]`, `[]` | Additional exact DNS names and IP addresses allowed for issuance |
+| `step_ca_provisioner_name` | `admin` | JWK provisioner name |
+| `step_ca_acme_enabled`, `step_ca_acme_provisioner_name` | `false`, `acme` | Enable the HTTP-01 provisioner and choose its name |
+| `step_ca_state_dir` | `/etc/step-ca` | Configuration, certificates and database |
+| `step_ca_user`, `step_ca_group` | `step-ca` | System account and group |
+| `step_ca_password_file_mode` | `0600` | Mode of the local password file |
+| `step_ca_claims_min`, `step_ca_claims_default`, `step_ca_claims_max` | `5m`, `168h`, `168h` | Leaf certificate lifetimes |
+| `step_ca_debug_mode` | `false` | Enable the safe `debug` summary |
+| `vault_step_ca_password` | Required secret | Decrypts the signer key and the issuer JWE |
 
-Required secret inputs: `vault_step_ca_password`.
-
-## Example
+## Usage
 
 ```yaml
-- hosts: ca
-  roles:
-    - role: step_ca
-      vars:
-        step_ca_dns_name: "ca.dragons-nest.home.arpa"
+roles:
+  - role: step_ca
+    vars:
+      step_ca_dns_name: "ca.example.test"
+      step_ca_bundle_dir: "{{ ca_bundle_path }}"
+      step_ca_root_sha256: "{{ ca_root_pin }}"
+      step_ca_allowed_dns_names:
+        - "database.example.test"
 ```
 
-## Limitations
+Supply `ca_bundle_path`, `ca_root_pin` and `vault_step_ca_password` from
+the calling play.
 
-- `step ca init` is one-shot: skipped when `config/ca.json` exists
-  (re-initialization is a manual CA-replacement procedure).
-- Changing `vault_step_ca_password` after init does not re-encrypt CA keys —
-  treat it as a destructive operation outside the role.
-- `--check --diff`: dpkg/stat checks are honest, the uri verification and
-  init step follow module check-mode behavior.
+## Check mode and diff mode
+
+The bundle checks run even in check mode. Package installation, material
+import and the HTTPS probe run only in normal mode. Diffs are suppressed
+for imported material and configuration containing an encrypted key.

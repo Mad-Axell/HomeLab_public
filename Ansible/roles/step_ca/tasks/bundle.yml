@@ -1,0 +1,49 @@
+---
+# Require client identity settings and the independently verified root pin.
+# Проверить параметры TLS и независимо сверенный отпечаток корня.
+- name: Require offline CA material and exact issuance names
+  ansible.builtin.assert:
+    that:
+      - step_ca_dns_name is regex('^[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+$')
+      - step_ca_bundle_dir is string
+      - step_ca_bundle_dir | length > 0
+      - step_ca_root_sha256 is regex('^[0-9A-Fa-f]{64}$')
+      - step_ca_allowed_dns_names is sequence and step_ca_allowed_dns_names is not string
+      - step_ca_allowed_dns_names | reject('regex', '^[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+$') | list | length == 0
+      - step_ca_allowed_ip_addresses is sequence and step_ca_allowed_ip_addresses is not string
+      - vault_step_ca_password is defined
+      - vault_step_ca_password is string
+      - vault_step_ca_password | length > 0
+    fail_msg: "Set the offline CA bundle, independent root pin, exact issuance names and signer password."
+    quiet: true
+  no_log: true
+
+# Check the bundle on the controller, including the encrypted intermediate key.
+# Проверить комплект на контроллере, включая зашифрованный ключ intermediate.
+- name: Verify the imported certificate chain and its signing key
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/validate_bundle.py"
+      - "{{ step_ca_bundle_dir }}"
+      - "{{ step_ca_root_sha256 }}"
+      - "{{ step_ca_allowed_ip_addresses | to_json }}"
+  environment:
+    STEP_CA_VALIDATION_PASSWORD: "{{ vault_step_ca_password }}"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  changed_when: false
+  register: step_ca_bundle_validation
+  failed_when: false
+  no_log: true
+
+# Surface a bounded failure without printing source paths, keys or passwords.
+# Сообщить об ошибке без вывода путей, ключей и паролей.
+- name: Require verified offline CA bundle
+  ansible.builtin.assert:
+    that: step_ca_bundle_validation.rc == 0
+    fail_msg: >-
+      Offline CA bundle validation failed. Check the independent root fingerprint,
+      certificate chain, encrypted signer and provisioner files.
+    quiet: true
