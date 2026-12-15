@@ -32,6 +32,8 @@
   environment:
     STEP_CA_VALIDATION_PASSWORD: "{{ vault_step_ca_password }}"
   delegate_to: localhost
+  vars:
+    ansible_connection: local
   become: false
   check_mode: false
   changed_when: false
