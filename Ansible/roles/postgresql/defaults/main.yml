@@ -94,6 +94,18 @@ postgresql_listen_addresses: "localhost"
 # Целое число. TCP-порт кластера.
 postgresql_port: 5432
 
+# String or null. Directory for optional CA-issued server TLS material.
+# Строка или null. Каталог для TLS-материала сервера, выпущенного CA.
+postgresql_tls_directory: null
+
+# String or null. PEM-encoded server certificate and intermediate chain.
+# Строка или null. Сертификат сервера и цепочка intermediate в формате PEM.
+postgresql_tls_certificate: null
+
+# String or null. PEM-encoded root CA certificate distributed with the server material.
+# Строка или null. Корневой сертификат CA в формате PEM, поставляемый вместе с материалом сервера.
+postgresql_tls_root_certificate: null
+
 # List of dicts. Client authentication rules written to pg_hba.conf, in order. Keys: type,
 # database, user, address (omit for local), method. The role writes the whole file, so this
 # list must contain the local entries the server needs for its own maintenance.

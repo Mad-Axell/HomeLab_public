@@ -12,6 +12,7 @@
       - postgresql_hba_entries | length > 0
       - postgresql_roles is sequence
       - postgresql_databases is sequence
+      - postgresql_tls_directory is none or postgresql_tls_directory is match('^/')
     fail_msg: "postgresql requires Debian, a data root, a port, and at least one pg_hba entry."
 
 - name: Validate the PostgreSQL role passwords
@@ -22,6 +23,17 @@
   loop: "{{ postgresql_roles }}"
   loop_control:
     label: "{{ item.name }}"
+  no_log: true
+
+# Require the complete TLS material before changing the host when TLS files are managed.
+# При управлении TLS-файлами проверяем комплект до изменения хоста.
+- name: Validate PostgreSQL TLS material
+  ansible.builtin.assert:
+    that:
+      - postgresql_tls_certificate is string and postgresql_tls_certificate | length > 0
+      - postgresql_tls_root_certificate is string and postgresql_tls_root_certificate | length > 0
+      - vault_postgresql_tls_private_key is defined and vault_postgresql_tls_private_key is string and vault_postgresql_tls_private_key | length > 0
+  when: postgresql_tls_directory is not none
   no_log: true
 
 # Install postgresql-common on its own first. It creates the postgres system user without
@@ -82,6 +94,53 @@
     group: "postgres"
     mode: "0750"
   register: postgresql_data_root_result
+
+# Install TLS files after postgresql-common creates the postgres account.
+# Устанавливаем TLS-файлы после создания пользователя postgres пакетом postgresql-common.
+- name: Create the PostgreSQL TLS directory
+  ansible.builtin.file:
+    path: "{{ postgresql_tls_directory }}"
+    state: directory
+    owner: "postgres"
+    group: "postgres"
+    mode: "0755"
+  register: postgresql_tls_directory_result
+  when: postgresql_tls_directory is not none
+
+# Install the issued chain and root certificate.
+# Устанавливаем выпущенную цепочку и корневой сертификат.
+- name: Install PostgreSQL TLS certificates
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ postgresql_tls_directory }}/{{ item.filename }}"
+    owner: "postgres"
+    group: "postgres"
+    mode: "0644"
+  loop:
+    - filename: "postgresql.crt"
+      content: "{{ postgresql_tls_certificate }}"
+    - filename: "root_ca.crt"
+      content: "{{ postgresql_tls_root_certificate }}"
+  loop_control:
+    label: "{{ item.filename }}"
+  register: postgresql_tls_certificate_result
+  notify: Reload PostgreSQL
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_tls_directory_result.changed)
+
+# Protect the server key and reload the cluster when the key is renewed.
+# Защищаем ключ сервера и перечитываем конфигурацию кластера при обновлении ключа.
+- name: Install the PostgreSQL TLS private key
+  ansible.builtin.copy:
+    content: "{{ vault_postgresql_tls_private_key }}"
+    dest: "{{ postgresql_tls_directory }}/postgresql.key"
+    owner: "postgres"
+    group: "postgres"
+    mode: "0600"
+  no_log: true
+  diff: false
+  register: postgresql_tls_key_result
+  notify: Reload PostgreSQL
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_tls_directory_result.changed)
 
 # Now the server itself. The Debian packaging creates the default cluster inside the data
 # root, which at this point is the external storage.
@@ -254,9 +313,12 @@
     label: "{{ item.name }}"
   register: postgresql_database_result
 
+# Report PostgreSQL changes without exposing database credentials or TLS material.
+# Сообщаем об изменениях PostgreSQL без раскрытия учётных данных и TLS-материала.
 - name: Display PostgreSQL change summary
   ansible.builtin.debug:
     msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }}
       PostgreSQL {{ postgresql_cluster_version }} cluster {{ postgresql_cluster_name }} in
       {{ postgresql_cluster_data_directory }}:
       {{ postgresql_databases | length }} databases, {{ postgresql_roles | length }} roles.
@@ -267,6 +329,9 @@
       or (postgresql_extra_packages_result.changed | default(false) | bool)
       or (postgresql_remote_debs_result.changed | default(false) | bool)
       or (postgresql_data_root_result.changed | default(false) | bool)
+      or (postgresql_tls_directory_result.changed | default(false) | bool)
+      or (postgresql_tls_certificate_result.changed | default(false) | bool)
+      or (postgresql_tls_key_result.changed | default(false) | bool)
       or (postgresql_settings_result.changed | default(false) | bool)
       or (postgresql_hba_result.changed | default(false) | bool)
       or (postgresql_service_result.changed | default(false) | bool)
