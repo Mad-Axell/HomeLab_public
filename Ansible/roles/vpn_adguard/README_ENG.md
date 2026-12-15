@@ -221,6 +221,11 @@ download path.
 
 ## Check mode and diff mode
 
+On an existing gateway with an active guard service, use
+`--tags vpn_gateway_ruleset` to validate and render the ruleset and
+reload the guard on change. This supports `--check --diff` and leaves
+package installation and tunnel service management out of the selected run.
+
 New systemd units are shown in the diff. Service management is deferred until
 the corresponding unit exists on disk. A successful dry run does not exercise
 packet delivery or startup ordering.

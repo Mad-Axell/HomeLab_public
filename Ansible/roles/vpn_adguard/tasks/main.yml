@@ -43,6 +43,8 @@
 - name: Validate the gateway policy
   ansible.builtin.import_tasks: gateway-policy.yml
   when: vpn_adguard_gateway_enabled | bool
+  tags:
+    - vpn_gateway_ruleset
 
 # Install the packages needed to fetch the installer and, for a gateway, to hold the ruleset
 # Установка пакетов, необходимых для получения установщика и, для шлюза, для хранения правил
@@ -180,6 +182,8 @@
   register: vpn_adguard_nftables_file_result
   notify: Reload AdGuard VPN gateway rules
   when: vpn_adguard_gateway_enabled | bool
+  tags:
+    - vpn_gateway_ruleset
 
 # Load the role ruleset from the main configuration without replacing its other content
 # Подключение правил роли из основной конфигурации без замены остального её содержимого
