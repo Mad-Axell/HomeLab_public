@@ -129,6 +129,10 @@ and attaches an LXC pre-start hook. The hook checks the actual mounted source,
 ZFS GUID, and read-write state before the guest starts. Changing an intended
 dataset requires updating the expected GUID explicitly. Check mode previews
 the hook line for a guest whose configuration already exists.
+After starting an unprivileged guest, the role uses its live ID map to assign an
+empty root-owned bind to the guest root. It preserves ownership already within
+the map and stops if other ownership requires migration. Check mode skips this
+step because the running guest's ID map may be unavailable.
 
 With `--check --diff`, the role reads the local catalog without refreshing
 it and checks the digest of a cached file. It does not fetch missing files.

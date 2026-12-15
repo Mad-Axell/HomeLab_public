@@ -5,6 +5,7 @@
 Существующий контейнер сохраняет корневую ФС.
 Для первичного запуска можно требовать свободный VMID.
 Для выбранных ZFS bind mounts роль может проверять GUID перед каждым запуском.
+Подготовка пустого каталога учитывает UID/GID запущенного LXC.
 [Руководство на русском](README_RUS.md)
 
 Creates and configures an LXC through the Proxmox API.
@@ -12,4 +13,5 @@ Creates and configures an LXC through the Proxmox API.
 verifies SHA-512. Existing guests keep their root filesystem.
 Initial provisioning can require a free VMID.
 Selected ZFS bind mounts can be checked by GUID before every start.
+Empty bind directories can be prepared using the running guest's ID map.
 [English guide](README_ENG.md)

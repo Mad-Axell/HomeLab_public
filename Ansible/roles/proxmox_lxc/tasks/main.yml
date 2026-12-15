@@ -513,6 +513,43 @@
   retries: "{{ proxmox_lxc_start_retries }}"
   delay: "{{ proxmox_lxc_start_delay }}"
 
+# Use the running guest's actual ID map to prepare an empty root-owned data bind.
+# Используем фактическую ID map запущенного LXC для подготовки пустого каталога с владельцем root.
+- name: Prepare ownership of an empty bind for the unprivileged LXC
+  ansible.builtin.shell: |
+    set -eu
+    /usr/local/sbin/proxmox-lxc-zfs-guard-{{ proxmox_lxc_target.proxmox.vmid }}
+    pid=$(/usr/bin/lxc-info -n {{ proxmox_lxc_target.proxmox.vmid }} -pH)
+    path={{ item.path | quote }}
+    current=$(/usr/bin/stat -c '%u:%g' "$path")
+    uid_map="/proc/$pid/uid_map"
+    gid_map="/proc/$pid/gid_map"
+    if awk -v owner="${current%:*}" '$2 <= owner && owner < $2 + $3 { found=1 } END { exit !found }' "$uid_map" &&
+       awk -v owner="${current#*:}" '$2 <= owner && owner < $2 + $3 { found=1 } END { exit !found }' "$gid_map"; then
+        exit 0
+    fi
+    contents=$(/usr/bin/find "$path" -mindepth 1 -maxdepth 1 -print -quit)
+    if [ "$current" != '0:0' ] || [ -n "$contents" ]; then
+        printf 'Unmapped ownership on a non-empty or non-root-owned bind: %s\n' "$path"
+        exit 1
+    fi
+    uid=$(awk '$1 == 0 { print $2 }' "$uid_map")
+    gid=$(awk '$1 == 0 { print $2 }' "$gid_map")
+    test "$uid" -gt 0
+    test "$gid" -gt 0
+    /usr/local/sbin/proxmox-lxc-zfs-guard-{{ proxmox_lxc_target.proxmox.vmid }}
+    /usr/bin/chown --no-dereference -- "$uid:$gid" "$path"
+    printf 'Updated empty bind ownership: %s\n' "$path"
+  register: proxmox_lxc_zfs_bind_owner_result
+  changed_when: "'Updated empty bind ownership' in proxmox_lxc_zfs_bind_owner_result.stdout"
+  loop: "{{ proxmox_lxc_effective.zfs_bind_guards }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when:
+    - not ansible_check_mode
+    - proxmox_lxc_effective.unprivileged | bool
+    - proxmox_lxc_start_after_create | bool
+
 # Report only safe guest identifiers for changed operations.
 # Для изменившихся операций выводим только безопасные идентификаторы гостя.
 - name: Display Proxmox LXC change summary
@@ -528,5 +565,6 @@
       or (proxmox_lxc_raw_config_result is defined and proxmox_lxc_raw_config_result is changed)
       or (proxmox_lxc_zfs_guard_script_result is defined and proxmox_lxc_zfs_guard_script_result is changed)
       or (proxmox_lxc_zfs_guard_config_result is defined and proxmox_lxc_zfs_guard_config_result is changed)
+      or (proxmox_lxc_zfs_bind_owner_result is defined and proxmox_lxc_zfs_bind_owner_result is changed)
   tags:
     - debug
