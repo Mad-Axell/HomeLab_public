@@ -26,6 +26,22 @@ without creating a cluster, which lets the data directory be handed over before 
 initialises inside it. Installing the server in the same step would run `initdb` against a
 directory still owned by root.
 
+## Server TLS files
+
+Set `postgresql_tls_directory` to an absolute path to manage CA-issued server files.
+Supply `postgresql_tls_certificate` (the PEM leaf and intermediate chain),
+`postgresql_tls_root_certificate` (the PEM root), and `vault_postgresql_tls_private_key`
+(the PEM server key from the certificate workflow). The default directory is `null`,
+which disables file management. Use PostgreSQL settings to enable `ssl` and point
+`ssl_cert_file` and `ssl_key_file` at `postgresql.crt` and `postgresql.key` in that
+directory. The role also installs `root_ca.crt` for distribution.
+
+The role installs the files after `postgresql-common` creates the `postgres` account.
+The key has mode `0600` and is hidden from output and diffs. A certificate or key
+change notifies the cluster reload handler. Check mode skips TLS file copies if the
+directory would be created or changed. Testing a new host in check mode requires
+the `postgres` account and cluster to be available for the dependent tasks.
+
 ## Extensions
 
 `postgresql_extra_packages` adds APT packages after the server, meant for
