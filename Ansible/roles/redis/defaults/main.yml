@@ -83,6 +83,10 @@ redis_protected_mode: true
 # на loopback.
 redis_requirepass_var: null
 
+# String or null. Named PING-only user using redis_requirepass_var; disables the default user when set.
+# Строка или null. Именованный пользователь только для PING с паролем redis_requirepass_var; отключает default.
+redis_probe_username: null
+
 # List of dicts. Additional ACL users. Keys: name, password_var, and optional rules - a
 # string of ACL rules, default "allkeys allchannels allcommands".
 #

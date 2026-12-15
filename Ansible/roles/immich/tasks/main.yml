@@ -11,12 +11,15 @@
       - (immich_db_host | string | trim | length) > 0
       - immich_redis_host is string
       - (immich_redis_host | string | trim | length) > 0
+      - immich_redis_username is none or (immich_redis_username is match('^[a-zA-Z0-9_-]+$') and immich_redis_password_var is not none)
+      - immich_redis_database is none or (immich_redis_database is integer and immich_redis_database >= 0)
       - immich_db_password_var is not none
       - not (immich_manage_database | bool) or immich_db_admin_password_var is not none
     fail_msg: >-
       immich requires Debian, non-empty immich_db_host and immich_redis_host,
       and the secret variable name immich_db_password_var. Managing the
-      database additionally requires immich_db_admin_password_var.
+      database additionally requires immich_db_admin_password_var. A named Redis
+      user requires immich_redis_password_var and the Redis database must be non-negative.
     quiet: true
 
 # Verify the secrets named by the *_password_var variables actually exist; the

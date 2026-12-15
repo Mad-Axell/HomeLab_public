@@ -138,6 +138,14 @@ immich_redis_host: null
 # Целое число. Порт Redis.
 immich_redis_port: 6379
 
+# String or null. Named Redis ACL user; null preserves the client's default username.
+# Строка или null. Имя пользователя Redis ACL; null сохраняет имя клиента по умолчанию.
+immich_redis_username: null
+
+# Integer or null. Redis job database; null preserves the client's default database.
+# Целое число или null. База очередей Redis; null сохраняет базу клиента по умолчанию.
+immich_redis_database: null
+
 # String or null. Name of the variable holding the Redis password in
 # VARS/secrets.yml; optional. When null the server is expected to accept
 # unauthenticated connections and REDIS_PASSWORD is omitted from .env.

@@ -51,8 +51,16 @@ not.
 
 ## Passwords
 
-The password of the default user is given as `redis_requirepass_var`, the *name* of a
-variable holding the value, resolved when the role runs, as elsewhere in this repository.
-The role refuses to configure a server that binds beyond loopback without one:
-`protected-mode` only covers the case of no password *and* no explicit bind, so it stops
-protecting anything the moment an address is bound.
+`redis_requirepass_var` is the name of the external password variable. With
+`redis_probe_username: null`, it sets the password of the default user. To disable
+the default user, set `redis_probe_username` to a unique username. The role then
+creates an account restricted to `PING`, uses it for the role's health check,
+and resolves its password through `redis_requirepass_var`. Application accounts
+are still configured through `redis_acl_users`. A network listener or named
+probe requires the external password.
+
+When `redis_require_separate_filesystem` is true, `redis_data_directory` must be
+an exact mount point. The role checks it before package installation and installs
+a systemd assertion for every service start. Package installation suppresses
+automatic start until the role configures the service. Check mode checks the live
+mount and skips the PING probe and the drop-in copy when its directory is new.

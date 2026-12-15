@@ -10,6 +10,10 @@
       - redis_port | int > 0
       - redis_databases | int > 0
       - redis_acl_users is sequence
+      - >-
+        redis_probe_username is none or (redis_probe_username is match('^[a-zA-Z0-9_-]+$') and
+        redis_probe_username != 'default' and redis_probe_username not in (redis_acl_users | map(attribute='name') | list) and
+        'default' not in (redis_acl_users | map(attribute='name') | list))
       - redis_maxmemory_policy in ['noeviction', 'allkeys-lru', 'allkeys-lfu', 'allkeys-random',
                                    'volatile-lru', 'volatile-lfu', 'volatile-random', 'volatile-ttl']
       - redis_appendfsync in ['always', 'everysec', 'no']
@@ -30,9 +34,11 @@
       Redis binds {{ redis_bind_addresses | reject('match', '^(127\.|::1$)') | list }} and
       would accept unauthenticated connections. Set redis_requirepass_var to the name of a
       variable holding the password, defined in VARS/secrets.yml.
-  when: redis_bind_addresses | reject('match', '^(127\.|::1$)') | list | length > 0
+  when: redis_probe_username is not none or redis_bind_addresses | reject('match', '^(127\.|::1$)') | list | length > 0
   no_log: true
 
+# Verify the configured ACL accounts have corresponding credentials.
+# Проверяем, что для пользователей ACL заданы учётные данные.
 - name: Validate the Redis ACL user passwords
   ansible.builtin.assert:
     that:
@@ -43,47 +49,70 @@
     label: "{{ item.name }}"
   no_log: true
 
-- name: Install Redis packages
-  ansible.builtin.apt:
-    name: "{{ redis_packages }}"
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
-  register: redis_package_result
-
 # Verify the working directory is real storage when the instance is meant to outlive its
 # container. A missing bind mount leaves an ordinary directory on the container root disk,
 # and Redis writes its snapshots there without complaint.
 # Проверка того, что рабочий каталог - настоящее хранилище, когда экземпляр должен пережить
 # свой контейнер. Отсутствующий bind mount оставляет обычный каталог на корневом диске, и
 # Redis молча пишет снимки туда.
-- name: Read the filesystem of the Redis data directory
+- name: Require a mount at the Redis data directory
   ansible.builtin.command:
     argv:
-      - "/usr/bin/stat"
-      - "-c"
-      - "%d"
-      - "{{ item }}"
-  loop:
-    - "{{ redis_data_directory }}"
-    - "/"
-  loop_control:
-    label: "{{ item }}"
-  register: redis_device_result
+      - "/usr/bin/findmnt"
+      - "--noheadings"
+      - "--mountpoint"
+      - "{{ redis_data_directory }}"
   changed_when: false
   check_mode: false
   when: redis_require_separate_filesystem | bool
 
-- name: Require the Redis data directory to be on its own filesystem
-  ansible.builtin.assert:
-    that:
-      - (redis_device_result.results[0].stdout | trim) != (redis_device_result.results[1].stdout | trim)
-    fail_msg: >-
-      {{ redis_data_directory }} is on the same filesystem as /, so snapshots and the AOF
-      would be written to the container root disk instead of the storage meant for them.
-      The bind mount is missing from the container definition, or the hypervisor path did
-      not exist when the container started.
+# Install Redis without allowing the package to start it before storage and ACLs are configured.
+# Устанавливаем Redis без автозапуска из пакета до настройки хранилища и ACL.
+- name: Install Redis packages
+  ansible.builtin.apt:
+    name: "{{ redis_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    policy_rc_d: 101
+  register: redis_package_result
+
+# Create a drop-in directory for the data mount assertion.
+# Создаём каталог drop-in для проверки монтирования данных.
+- name: Create the Redis systemd override directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ redis_service_name | regex_replace('\\.service$', '') }}.service.d"
+    state: directory
+    mode: "0755"
+  register: redis_override_directory_result
   when: redis_require_separate_filesystem | bool
+
+# Enforce the required mount on every service start, including host and LXC reboots.
+# Проверяем обязательное монтирование при каждом старте службы, включая перезагрузки LXC и хоста.
+- name: Install the Redis data mount assertion
+  ansible.builtin.copy:
+    content: |
+      [Unit]
+      AssertPathIsMountPoint={{ redis_data_directory }}
+    dest: "/etc/systemd/system/{{ redis_service_name | regex_replace('\\.service$', '') }}.service.d/10-data-mount.conf"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  register: redis_mount_guard_result
+  notify: Restart Redis
+  when:
+    - redis_require_separate_filesystem | bool
+    - not (ansible_check_mode and redis_override_directory_result.changed)
+
+# Remove the managed assertion when the caller explicitly disables the data mount requirement.
+# Удаляем управляемую проверку, если вызывающая сторона отключила требование отдельного монтирования.
+- name: Remove the disabled Redis data mount assertion
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ redis_service_name | regex_replace('\\.service$', '') }}.service.d/10-data-mount.conf"
+    state: absent
+  register: redis_mount_guard_removal_result
+  notify: Restart Redis
+  when: not (redis_require_separate_filesystem | bool)
 
 - name: Hand the data directory to the redis account
   ansible.builtin.file:
@@ -129,6 +158,7 @@
     name: "{{ redis_service_name }}"
     state: "{{ redis_service_state }}"
     enabled: "{{ redis_service_enabled }}"
+    daemon_reload: "{{ redis_mount_guard_result.changed or redis_mount_guard_removal_result.changed }}"
   register: redis_service_result
 
 - name: Apply pending Redis restarts
@@ -140,31 +170,29 @@
 # дали, вместо доверия к тому, что записанный файл дошёл до работающего процесса.
 - name: Verify that Redis answers
   ansible.builtin.command:
-    argv:
-      - "/usr/bin/redis-cli"
-      - "-h"
-      - "{{ redis_bind_addresses[0] }}"
-      - "-p"
-      - "{{ redis_port | string }}"
-      - "-a"
-      - "{{ lookup('ansible.builtin.vars', redis_requirepass_var) if redis_requirepass_var is not none else '' }}"
-      - "--no-auth-warning"
-      - "PING"
+    argv: >-
+      {{ ['/usr/bin/redis-cli', '-h', redis_bind_addresses[0], '-p', redis_port | string]
+         + (['--user', redis_probe_username] if redis_probe_username is not none else []) + ['PING'] }}
+  environment:
+    REDISCLI_AUTH: "{{ lookup('ansible.builtin.vars', redis_requirepass_var) if redis_requirepass_var is not none else '' }}"
   register: redis_ping_result
   changed_when: false
   no_log: true
-  when: redis_service_state == 'started'
+  when: redis_service_state == 'started' and not ansible_check_mode
 
 - name: Require Redis to answer PONG
   ansible.builtin.assert:
     that:
       - (redis_ping_result.stdout | default('') | trim) == 'PONG'
     fail_msg: "Redis did not answer PONG on {{ redis_bind_addresses[0] }}:{{ redis_port }}."
-  when: redis_service_state == 'started'
+  when: redis_service_state == 'started' and not ansible_check_mode
 
+# Report role changes without printing authentication information.
+# Сообщаем об изменениях роли без вывода учётных данных.
 - name: Display Redis change summary
   ansible.builtin.debug:
     msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }}
       Redis on {{ redis_bind_addresses | join(', ') }}:{{ redis_port }};
       {{ redis_databases }} databases,
       {{ redis_acl_users | length }} extra ACL users,
@@ -174,6 +202,8 @@
     - redis_debug_mode | bool
     - >-
       (redis_package_result.changed | default(false) | bool)
+      or (redis_mount_guard_result.changed | default(false) | bool)
+      or (redis_mount_guard_removal_result.changed | default(false) | bool)
       or (redis_data_directory_result.changed | default(false) | bool)
       or (redis_config_result.changed | default(false) | bool)
       or (redis_include_result.changed | default(false) | bool)

@@ -39,7 +39,7 @@ and secrets are passed by variable name through `*_password_var`.
   `restart: unless-stopped`.
 - Writes `.env` (`immich.env.j2`) with `TZ`, `UPLOAD_LOCATION=/data`, the
   `DB_*` connection variables including the password, `REDIS_HOSTNAME`,
-  `REDIS_PORT` and optionally `REDIS_PASSWORD`; mode `0640`, the task runs
+  `REDIS_PORT` and optional `REDIS_USERNAME`, `REDIS_DBINDEX` and `REDIS_PASSWORD`; mode `0640`, the task runs
   with `no_log: true` and `diff: false`.
 - Brings the project to `immich_state` through
   `community.docker.docker_compose_v2`. When `compose.yml` or `.env` changes,
@@ -107,6 +107,8 @@ and secrets are passed by variable name through `*_password_var`.
 | `immich_database_packages` | list | no | `["python3-psycopg2"]` | Internal: packages the `community.postgresql` modules need. |
 | `immich_redis_host` | string | yes | `null` | Redis address; no default, asserted. |
 | `immich_redis_port` | integer | no | `6379` | Redis port. |
+| `immich_redis_username` | string or null | no | `null` | Named Redis ACL user. Requires `immich_redis_password_var` when set. |
+| `immich_redis_database` | integer or null | no | `null` | Non-negative Redis job database index. A `null` value leaves the Immich default in use. |
 | `immich_redis_password_var` | string or null | no | `null` | Name of the variable holding the Redis password in `VARS/secrets.yml`; `null` omits `REDIS_PASSWORD` from `.env`. |
 
 ## Secrets

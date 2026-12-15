@@ -38,7 +38,7 @@ compose-контейнеров, как описано в каталоге Docs. 
   `restart: unless-stopped`.
 - Пишет `.env` (`immich.env.j2`) с `TZ`, `UPLOAD_LOCATION=/data`,
   переменными подключения `DB_*` включая пароль, `REDIS_HOSTNAME`,
-  `REDIS_PORT` и при необходимости `REDIS_PASSWORD`; режим `0640`, задача
+  `REDIS_PORT` и при необходимости `REDIS_USERNAME`, `REDIS_DBINDEX` и `REDIS_PASSWORD`; режим `0640`, задача
   работает с `no_log: true` и `diff: false`.
 - Приводит проект к состоянию `immich_state` через
   `community.docker.docker_compose_v2`. При изменении `compose.yml` или
@@ -106,6 +106,8 @@ compose-контейнеров, как описано в каталоге Docs. 
 | `immich_database_packages` | list | no | `["python3-psycopg2"]` | Внутренний: пакеты, нужные модулям `community.postgresql`. |
 | `immich_redis_host` | string | yes | `null` | Адрес Redis; умолчания нет, проверяется assert. |
 | `immich_redis_port` | integer | no | `6379` | Порт Redis. |
+| `immich_redis_username` | string or null | no | `null` | Имя пользователя Redis ACL. Требует `immich_redis_password_var`, если задано. |
+| `immich_redis_database` | integer or null | no | `null` | Неотрицательный номер базы Redis для очередей. При `null` используется значение Immich по умолчанию. |
 | `immich_redis_password_var` | string or null | no | `null` | Имя переменной с паролем Redis из `VARS/secrets.yml`; при `null` `REDIS_PASSWORD` не пишется в `.env`. |
 
 ## Секреты

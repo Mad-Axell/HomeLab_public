@@ -23,7 +23,10 @@ databases {{ redis_databases }}
 #   {{ "%-3s" | format(number) }} {{ service }}
 {% endfor %}
 {% endif %}
-{% if redis_requirepass_var is not none %}
+{% if redis_probe_username is not none %}
+user default reset
+user {{ redis_probe_username }} on >{{ lookup('ansible.builtin.vars', redis_requirepass_var) }} -@all +ping
+{% elif redis_requirepass_var is not none %}
 
 requirepass {{ lookup('ansible.builtin.vars', redis_requirepass_var) }}
 {% endif %}

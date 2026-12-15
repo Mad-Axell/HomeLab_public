@@ -6,8 +6,12 @@
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
+Поддерживаются именованный пользователь Redis ACL и явный номер базы очередей.
+
 ## English
 
 Deploys Immich as a Docker Compose v2 project on a host with Docker already installed: the server and the machine-learning container, a database and extensions on an external PostgreSQL, and a job queue on an external Redis. The Traefik reverse proxy and the photo storage mount are out of the role scope.
 
 Full documentation: [README_ENG.md](README_ENG.md)
+
+The role supports a named Redis ACL user and an explicit job database index.
