@@ -22,7 +22,7 @@ Ansible controller contains these regular files:
 | `intermediate_ca.crt` | One intermediate CA certificate signed by that root |
 | `intermediate_ca_key` | Matching encrypted PKCS#8 private key |
 | `provisioner.jwk` | Public JWK used by the local issuer workflow |
-| `provisioner.jwe` | Encrypted provisioner key in compact JWE form |
+| `provisioner.jwe` | Encrypted provisioner key in compact JWE or native Smallstep flattened JSON |
 
 The intermediate and JWE use the supplied `vault_step_ca_password`
 for compatibility with the local issuer workflow. Bundle files and

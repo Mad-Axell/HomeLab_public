@@ -28,7 +28,7 @@
         "type": "JWK",
         "name": {{ step_ca_provisioner_name | to_json }},
         "key": {{ lookup('ansible.builtin.file', step_ca_bundle_dir ~ "/provisioner.jwk") | from_json | to_json }},
-        "encryptedKey": {{ lookup('ansible.builtin.file', step_ca_bundle_dir ~ "/provisioner.jwe") | trim | to_json }}
+        "encryptedKey": {{ step_ca_bundle_validation.stdout | trim | to_json }}
       }{% if step_ca_acme_enabled | bool %},
       {
         "type": "ACME",

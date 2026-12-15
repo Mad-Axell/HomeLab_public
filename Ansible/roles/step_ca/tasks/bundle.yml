@@ -28,6 +28,7 @@
       - "{{ step_ca_bundle_dir }}"
       - "{{ step_ca_root_sha256 }}"
       - "{{ step_ca_allowed_ip_addresses | to_json }}"
+      - "--emit-provisioner"
   environment:
     STEP_CA_VALIDATION_PASSWORD: "{{ vault_step_ca_password }}"
   delegate_to: localhost
