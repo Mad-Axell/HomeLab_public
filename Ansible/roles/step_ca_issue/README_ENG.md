@@ -59,5 +59,6 @@ role) through the JWK provisioner and drops the result into
 
 - The key is issued on the CA host and stays in the output directory; the
   role does not transport material — that is the service playbook's job.
-- In check mode the issuance command effectively runs only when the
-  certificate is missing or inside the renew margin; reruns stay clean.
+- Check mode reads the remaining lifetime of an existing certificate. It skips
+  issuance and skips copying the root if the destination directory is new.
+  Real runs repair a missing key and reissue inside the renewal margin.
