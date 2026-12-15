@@ -23,6 +23,18 @@ def require(condition):
         raise ValueError("Invalid offline CA bundle")
 
 
+def compact_jwe(source):
+    encrypted = source.read_text(encoding="utf-8").strip()
+    if encrypted.startswith("{"):
+        fields = ("protected", "encrypted_key", "iv", "ciphertext", "tag")
+        flattened = json.loads(encrypted)
+        require(isinstance(flattened, dict) and set(flattened) == set(fields))
+        require(all(isinstance(flattened[field], str) for field in fields))
+        encrypted = ".".join(flattened[field] for field in fields)
+    require(re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}", encrypted))
+    return encrypted
+
+
 def validate(bundle, fingerprint, ip_names):
     require(bundle.is_absolute() and bundle.is_dir())
     require(not any(
@@ -60,9 +72,10 @@ def validate(bundle, fingerprint, ip_names):
     require(isinstance(provisioner, dict))
     require(provisioner.get("kty") in {"EC", "RSA", "OKP"} and provisioner.get("kid"))
     require(not {"d", "p", "q", "dp", "dq", "qi", "oth", "k"} & provisioner.keys())
-    require(re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}", jwe.read_text().strip()))
+    encrypted_provisioner_key = compact_jwe(jwe)
     for address in json.loads(ip_names):
         ipaddress.ip_address(address)
+    return encrypted_provisioner_key
 
 
 if __name__ == "__main__":
@@ -70,9 +83,12 @@ if __name__ == "__main__":
     parser.add_argument("bundle", type=Path)
     parser.add_argument("fingerprint")
     parser.add_argument("ip_names")
+    parser.add_argument("--emit-provisioner", action="store_true")
     args = parser.parse_args()
     try:
         require(bool(os.getenv("STEP_CA_VALIDATION_PASSWORD")))
-        validate(args.bundle, args.fingerprint, args.ip_names)
+        encrypted_provisioner_key = validate(args.bundle, args.fingerprint, args.ip_names)
+        if args.emit_provisioner:
+            print(encrypted_provisioner_key)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         sys.exit("Offline CA bundle validation failed.")

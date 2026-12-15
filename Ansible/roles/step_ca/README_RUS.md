@@ -22,7 +22,7 @@ Debian amd64 с systemd. На контроллере нужны Python и OpenSS
 | `intermediate_ca.crt` | Один сертификат intermediate, подписанный этим корнем |
 | `intermediate_ca_key` | Соответствующий зашифрованный закрытый ключ PKCS#8 |
 | `provisioner.jwk` | Публичный JWK для локального выпуска |
-| `provisioner.jwe` | Зашифрованный ключ провижионера в компактном JWE |
+| `provisioner.jwe` | Зашифрованный ключ провижионера в компактном JWE или штатном плоском JSON Smallstep |
 
 Intermediate и JWE используют переданный `vault_step_ca_password`
 для совместимости с локальным выпуском. Комплект и пароли поступают
