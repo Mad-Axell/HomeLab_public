@@ -39,8 +39,16 @@ directory. The role also installs `root_ca.crt` for distribution.
 The role installs the files after `postgresql-common` creates the `postgres` account.
 The key has mode `0600` and is hidden from output and diffs. A certificate or key
 change notifies the cluster reload handler. Check mode skips TLS file copies if the
-directory would be created or changed. Testing a new host in check mode requires
-the `postgres` account and cluster to be available for the dependent tasks.
+directory would be created or changed. On an empty host, check mode forecasts
+package changes and skips operations that need the future system account or cluster.
+
+Each `postgresql_databases` entry can declare an `extensions` list. The local
+`postgres` administrator installs those extensions and their dependencies.
+Set `public_connect: false` on an entry to revoke the shared `PUBLIC` CONNECT grant.
+`postgresql_remote_debs` accepts local package paths and HTTP(S) URLs. Each URL
+requires a digest in `postgresql_remote_deb_sha256`, indexed by URL. Verified
+downloads are cached under `postgresql_remote_deb_directory`
+(`/var/cache/ansible-postgresql`). External package installation runs in normal mode.
 
 ## Extensions
 

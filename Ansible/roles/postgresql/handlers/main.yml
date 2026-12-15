@@ -5,6 +5,7 @@
   ansible.builtin.systemd:
     name: "postgresql@{{ postgresql_cluster_version }}-{{ postgresql_cluster_name }}"
     state: restarted
+  when: not ansible_check_mode and postgresql_service_state == 'started'
 
 # Reload after authentication changes: pg_hba.conf is re-read without dropping connections.
 # Перечитывание после изменений аутентификации: pg_hba.conf читается заново без разрыва
@@ -13,3 +14,4 @@
   ansible.builtin.systemd:
     name: "postgresql@{{ postgresql_cluster_version }}-{{ postgresql_cluster_name }}"
     state: reloaded
+  when: not ansible_check_mode and postgresql_service_state == 'started'

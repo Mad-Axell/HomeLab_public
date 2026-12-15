@@ -15,6 +15,15 @@
       - postgresql_tls_directory is none or postgresql_tls_directory is match('^/')
     fail_msg: "postgresql requires Debian, a data root, a port, and at least one pg_hba entry."
 
+# Require a pinned digest for every package downloaded from a URL.
+# Для каждого пакета, скачиваемого по URL, требуем закреплённый SHA-256.
+- name: Validate PostgreSQL extension package digests
+  ansible.builtin.assert:
+    that: postgresql_remote_deb_sha256[item] | default('') is match('^[a-fA-F0-9]{64}$')
+  loop: "{{ postgresql_remote_debs | select('match', '^https?://') | list }}"
+  loop_control:
+    label: "{{ item | basename }}"
+
 - name: Validate the PostgreSQL role passwords
   ansible.builtin.assert:
     that:
@@ -94,6 +103,7 @@
     group: "postgres"
     mode: "0750"
   register: postgresql_data_root_result
+  when: not (ansible_check_mode and postgresql_common_result.changed)
 
 # Install TLS files after postgresql-common creates the postgres account.
 # Устанавливаем TLS-файлы после создания пользователя postgres пакетом postgresql-common.
@@ -105,7 +115,7 @@
     group: "postgres"
     mode: "0755"
   register: postgresql_tls_directory_result
-  when: postgresql_tls_directory is not none
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_common_result.changed)
 
 # Install the issued chain and root certificate.
 # Устанавливаем выпущенную цепочку и корневой сертификат.
@@ -125,7 +135,7 @@
     label: "{{ item.filename }}"
   register: postgresql_tls_certificate_result
   notify: Reload PostgreSQL
-  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_tls_directory_result.changed)
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and (postgresql_common_result.changed or postgresql_tls_directory_result.changed))
 
 # Protect the server key and reload the cluster when the key is renewed.
 # Защищаем ключ сервера и перечитываем конфигурацию кластера при обновлении ключа.
@@ -140,7 +150,7 @@
   diff: false
   register: postgresql_tls_key_result
   notify: Reload PostgreSQL
-  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_tls_directory_result.changed)
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and (postgresql_common_result.changed or postgresql_tls_directory_result.changed))
 
 # Now the server itself. The Debian packaging creates the default cluster inside the data
 # root, which at this point is the external storage.
@@ -152,6 +162,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+    policy_rc_d: 101
   register: postgresql_package_result
 
 # Extensions the distribution ships, like pgvector, install from the same
@@ -167,23 +178,46 @@
   register: postgresql_extra_packages_result
   when: postgresql_extra_packages | length > 0
 
-# Extensions Debian does not ship, like VectorChord, install from .deb URLs;
-# the apt module downloads each file itself. The server package is already
-# present, so its dependencies resolve locally
-# Расширения, которых в Debian нет, например VectorChord, ставятся по URL
-# .deb-файлов; модуль apt скачивает каждый файл сам. Пакет сервера уже
-# установлен, поэтому зависимости разрешаются локально
+# Keep verified extension packages in a directory writable only by root.
+# Храним проверенные пакеты расширений в каталоге, доступном на запись только root.
+- name: Create the PostgreSQL extension package cache
+  ansible.builtin.file:
+    path: "{{ postgresql_remote_deb_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: postgresql_remote_debs | select('match', '^https?://') | list | length > 0
+
+# Verify extension artifacts before handing them to the Debian package manager.
+# Проверяем артефакты расширений перед установкой пакетным менеджером Debian.
+- name: Download verified PostgreSQL extension packages
+  ansible.builtin.get_url:
+    url: "{{ item }}"
+    checksum: "sha256:{{ postgresql_remote_deb_sha256[item] }}"
+    dest: "{{ postgresql_remote_deb_directory }}/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ postgresql_remote_debs | select('match', '^https?://') | list }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  when: not ansible_check_mode
+
+# Install verified downloads or caller-supplied local packages.
+# Устанавливаем проверенные загруженные пакеты или локальные пакеты вызывающей стороны.
 - name: Install the remote PostgreSQL deb packages
   ansible.builtin.apt:
-    deb: "{{ item }}"
+    deb: "{{ (item is match('^https?://')) | ternary(postgresql_remote_deb_directory ~ '/' ~ (item | basename), item) }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
+    policy_rc_d: 101
   loop: "{{ postgresql_remote_debs }}"
   loop_control:
     label: "{{ item | basename }}"
   register: postgresql_remote_debs_result
-  when: postgresql_remote_debs | length > 0
+  when: not ansible_check_mode and postgresql_remote_debs | length > 0
 
 # Read which cluster the distribution created, instead of assuming a version. Debian names
 # the configuration path after the major version and the cluster name, and both change
@@ -199,13 +233,15 @@
   register: postgresql_cluster_result
   changed_when: false
   check_mode: false
+  when: not (ansible_check_mode and postgresql_common_result.changed)
 
 - name: Resolve the managed cluster
   ansible.builtin.set_fact:
     postgresql_cluster_version: "{{ postgresql_cluster_result.stdout_lines[0].split()[0] }}"
     postgresql_cluster_name: "{{ postgresql_cluster_result.stdout_lines[0].split()[1] }}"
     postgresql_cluster_data_directory: "{{ postgresql_cluster_result.stdout_lines[0].split()[5] }}"
-  when: postgresql_cluster_result.stdout_lines | length > 0
+    postgresql_cluster_online: "{{ postgresql_cluster_result.stdout_lines[0].split()[3] is match('^online') }}"
+  when: postgresql_cluster_result.stdout_lines | default([]) | length > 0
 
 - name: Require exactly one cluster to manage
   ansible.builtin.assert:
@@ -215,6 +251,7 @@
       Expected one PostgreSQL cluster, found
       {{ postgresql_cluster_result.stdout_lines | length }}. This role manages the single
       cluster the distribution creates; remove the extra ones or manage them separately.
+  when: not ansible_check_mode or postgresql_cluster_version is defined
 
 # Confirm the cluster really landed on the external storage. The check above ran before
 # initdb; this one proves the outcome rather than the intent.
@@ -228,6 +265,7 @@
       The cluster keeps its data in {{ postgresql_cluster_data_directory }}, which is
       outside {{ postgresql_data_root }}. It was created before the storage was in place;
       move it with pg_dropcluster and pg_createcluster, or relocate the data directory.
+  when: postgresql_cluster_version is defined
 
 # Settings go into a drop-in, never into postgresql.conf. That file belongs to the Debian
 # packaging, carries the defaults of the running version, and is rewritten on upgrades;
@@ -244,6 +282,7 @@
     owner: "postgres"
     group: "postgres"
     mode: "0755"
+  when: postgresql_cluster_version is defined
 
 - name: Configure PostgreSQL settings
   ansible.builtin.template:
@@ -254,6 +293,7 @@
     mode: "0644"
   notify: Restart PostgreSQL
   register: postgresql_settings_result
+  when: postgresql_cluster_version is defined
 
 # pg_hba.conf has no drop-in mechanism, so the role writes it whole. Order matters: the
 # first matching rule wins and the rest are never consulted.
@@ -268,6 +308,7 @@
     mode: "0640"
   notify: Reload PostgreSQL
   register: postgresql_hba_result
+  when: postgresql_cluster_version is defined
 
 - name: Manage the PostgreSQL service
   ansible.builtin.systemd:
@@ -275,6 +316,7 @@
     state: "{{ postgresql_service_state }}"
     enabled: "{{ postgresql_service_enabled }}"
   register: postgresql_service_result
+  when: postgresql_cluster_version is defined
 
 # Apply pending restarts before creating anything, otherwise the roles below are created
 # against a server that has not yet adopted the new authentication rules.
@@ -296,6 +338,7 @@
     label: "{{ item.name }}"
   no_log: true
   register: postgresql_role_result
+  when: not ansible_check_mode or postgresql_cluster_online | default(false)
 
 - name: Create the PostgreSQL databases
   community.postgresql.postgresql_db:
@@ -312,6 +355,43 @@
   loop_control:
     label: "{{ item.name }}"
   register: postgresql_database_result
+  when: not ansible_check_mode or postgresql_cluster_online | default(false)
+
+# Remove the default shared CONNECT grant from databases that request isolation.
+# Отзываем общий CONNECT у баз с включённым ограничением доступа.
+- name: Restrict shared access to PostgreSQL application databases
+  community.postgresql.postgresql_privs:
+    login_db: postgres
+    type: database
+    objs: "{{ item.name }}"
+    roles: PUBLIC
+    privs: CONNECT
+    state: absent
+  become: true
+  become_user: "postgres"
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: postgresql_database_connect_result
+  when:
+    - not (item.public_connect | default(true) | bool)
+    - not ansible_check_mode or postgresql_cluster_online | default(false)
+
+# Install database-owned extensions through the local PostgreSQL administrator.
+# Устанавливаем расширения через локального администратора PostgreSQL.
+- name: Install declared PostgreSQL database extensions
+  community.postgresql.postgresql_ext:
+    login_db: "{{ item.0.name }}"
+    name: "{{ item.1 }}"
+    cascade: true
+    state: present
+  become: true
+  become_user: "postgres"
+  loop: "{{ postgresql_databases | subelements('extensions', skip_missing=true) }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 }}"
+  register: postgresql_extensions_result
+  when: not ansible_check_mode or postgresql_cluster_online | default(false)
 
 # Report PostgreSQL changes without exposing database credentials or TLS material.
 # Сообщаем об изменениях PostgreSQL без раскрытия учётных данных и TLS-материала.
@@ -324,6 +404,7 @@
       {{ postgresql_databases | length }} databases, {{ postgresql_roles | length }} roles.
   when:
     - postgresql_debug_mode | bool
+    - postgresql_cluster_version is defined
     - >-
       (postgresql_package_result.changed | default(false) | bool)
       or (postgresql_extra_packages_result.changed | default(false) | bool)
@@ -337,5 +418,7 @@
       or (postgresql_service_result.changed | default(false) | bool)
       or (postgresql_role_result.changed | default(false) | bool)
       or (postgresql_database_result.changed | default(false) | bool)
+      or (postgresql_database_connect_result.changed | default(false) | bool)
+      or (postgresql_extensions_result.changed | default(false) | bool)
   tags:
     - debug

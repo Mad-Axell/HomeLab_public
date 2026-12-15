@@ -42,6 +42,14 @@ postgresql_extra_packages: []
 # с v1.133. Модуль apt скачивает каждый файл сам
 postgresql_remote_debs: []
 
+# Map of deb URLs to SHA-256 digests verified before installing the remote package.
+# Карта URL пакетов и SHA-256 для проверки перед установкой загруженного пакета.
+postgresql_remote_deb_sha256: {}
+
+# String. Root-owned directory for verified extension package files.
+# Строка. Каталог root для проверенных пакетов расширений.
+postgresql_remote_deb_directory: "/var/cache/ansible-postgresql"
+
 # String. Directory holding every cluster of this host. On Debian it is also the home
 # directory of the postgres user, and the distribution creates the default cluster inside
 # it during package installation.
