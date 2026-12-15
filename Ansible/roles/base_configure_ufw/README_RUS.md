@@ -32,7 +32,7 @@
 | `configure_ufw_default_routed_policy` | string | no | `"deny"` | Политика для маршрутизируемого (транзитного) трафика; шлюзам нужны `configure_ufw_route_rules` для сохранения транзита. |
 | `configure_ufw_route_rules` | list | no | `[]` | Правила транзита с `rule` и необязательными `interface_in`, `interface_out`, `from_ip`, `to_ip`, `port`, `proto`, `comment`. Возвратный трафик уже принят conntrack в `ufw-before-forward`. |
 | `configure_ufw_logging` | string | no | `"low"` | Уровень журналирования UFW. |
-| `configure_ufw_rules` | list | yes | `null` | Правила с `rule`, `port`, `proto` и необязательными `from_ip`, `comment`. |
+| `configure_ufw_rules` | list | yes | `null` | Правила с `rule`, `port`, `proto` и необязательными `from_ip`, `comment`, `delete` (по умолчанию `false`). |
 
 ## Использование
 
@@ -51,6 +51,11 @@
             from_ip: "192.168.1.0/24"
             comment: "SSH from LAN"
 ```
+
+Вызови `ansible.builtin.import_role` с `name: base_configure_ufw` и
+`tasks_from: rules` для применения списка к уже установленному UFW.
+`delete: true` удаляет совпадающее правило. Помести замещающие правила
+выше в списке, чтобы сохранить разрешённый доступ.
 
 ## Check mode и diff mode
 

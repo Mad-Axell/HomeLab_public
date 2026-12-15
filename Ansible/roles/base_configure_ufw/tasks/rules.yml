@@ -1,0 +1,50 @@
+---
+# Validate the input before applying individual firewall rules.
+# Проверка входов перед применением отдельных правил файрвола.
+- name: Validate explicit UFW rules
+  ansible.builtin.assert:
+    that:
+      - configure_ufw_rules is sequence
+      - configure_ufw_rules is not string
+      - configure_ufw_rules is not mapping
+      - configure_ufw_rules | selectattr('rule', 'defined') | list | length == configure_ufw_rules | length
+      - configure_ufw_rules | selectattr('port', 'defined') | list | length == configure_ufw_rules | length
+      - configure_ufw_rules | selectattr('proto', 'defined') | list | length == configure_ufw_rules | length
+    fail_msg: Supply UFW rules with explicit rule, port, and proto fields.
+    quiet: true
+
+# Apply explicit rules in order, including any exact rules marked for deletion.
+# Применение правил по порядку, включая указанные правила на удаление.
+- name: Apply UFW rules
+  community.general.ufw:
+    rule: "{{ configure_ufw_rule.rule }}"
+    port: "{{ configure_ufw_rule.port }}"
+    proto: "{{ configure_ufw_rule.proto }}"
+    from_ip: >-
+      {{ configure_ufw_rule.from_ip
+         if configure_ufw_rule.from_ip is defined and configure_ufw_rule.from_ip is not none and configure_ufw_rule.from_ip != ''
+         else omit }}
+    comment: >-
+      {{ configure_ufw_rule.comment
+         if configure_ufw_rule.comment is defined and configure_ufw_rule.comment is not none and configure_ufw_rule.comment != ''
+         else omit }}
+    delete: "{{ configure_ufw_rule.delete | default(false) }}"
+  loop: "{{ configure_ufw_rules }}"
+  loop_control:
+    loop_var: configure_ufw_rule
+    label: >-
+      {{ 'delete ' if configure_ufw_rule.delete | default(false) else '' }}{{ configure_ufw_rule.rule }}
+      {{ configure_ufw_rule.port }}/{{ configure_ufw_rule.proto }} from {{ configure_ufw_rule.from_ip | default('any') }}
+  register: configure_ufw_rule_result
+
+# Report rule changes for both independent and full-role runs.
+# Сообщение об изменении правил при отдельном и полном запуске роли.
+- name: Display UFW rule change summary
+  ansible.builtin.debug:
+    msg: "UFW rules {{ 'WOULD CHANGE' if ansible_check_mode else 'changed' }}."
+  when:
+    - configure_ufw_debug_mode | bool
+    - configure_ufw_rule_result is defined
+    - configure_ufw_rule_result.changed
+  tags:
+    - debug

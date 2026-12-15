@@ -75,19 +75,10 @@
     label: "{{ item.rule }} {{ item.interface_in | default('*') }} -> {{ item.interface_out | default('*') }}"
   register: configure_ufw_route_rule_result
 
-# Apply explicitly declared firewall rules.
-# Применение явно объявленных правил файрвола.
-- name: Apply UFW rules
-  community.general.ufw:
-    rule: "{{ item.rule }}"
-    port: "{{ item.port }}"
-    proto: "{{ item.proto }}"
-    from_ip: "{{ item.from_ip if item.from_ip is defined and item.from_ip is not none and item.from_ip != '' else omit }}"
-    comment: "{{ item.comment if item.comment is defined and item.comment is not none and item.comment != '' else omit }}"
-  loop: "{{ configure_ufw_rules }}"
-  loop_control:
-    label: "{{ item.rule }} {{ item.port }}/{{ item.proto }}"
-  register: configure_ufw_rule_result
+# Apply the declared service rules through the shared entry point.
+# Применение объявленных правил сервисов через общий файл задач.
+- name: Apply configured UFW service rules
+  ansible.builtin.import_tasks: rules.yml
 
 # Enable UFW after its policy and rules are in place.
 # Включение UFW после настройки политики и правил.
@@ -109,7 +100,6 @@
       or (configure_ufw_logging_result.changed | default(false) | bool)
       or (configure_ufw_routed_policy_result.changed | default(false) | bool)
       or (configure_ufw_route_rule_result.changed | default(false) | bool)
-      or (configure_ufw_rule_result.changed | default(false) | bool)
       or (configure_ufw_enable_result.changed | default(false) | bool)
   tags:
     - debug

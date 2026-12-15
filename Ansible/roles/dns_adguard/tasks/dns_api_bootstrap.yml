@@ -1,0 +1,11 @@
+---
+# Verify the saved empty list without returning the application's configuration.
+# Проверка сохранённого пустого списка без вывода конфигурации приложения.
+- name: Check persisted empty AdGuard Home bootstrap DNS
+  ansible.builtin.find:
+    paths: "{{ dns_adguard_install_dir }}"
+    patterns: "AdGuardHome.yaml"
+    contains: '(?m)^dns:[ \t]*\r?\n(?:(?:[ \t][^\n]*)?\r?\n)*?^  bootstrap_dns:[ \t]*\[\][ \t]*\r?$'
+    read_whole_file: true
+    recurse: false
+  register: dns_adguard_api_persisted_bootstrap

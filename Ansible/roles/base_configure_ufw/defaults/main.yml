@@ -31,6 +31,8 @@ configure_ufw_route_rules: []
 # Строка. Уровень журналирования UFW.
 configure_ufw_logging: "low"
 
-# List. Required UFW rules; each item needs rule, port, and proto, and may contain from_ip or comment.
-# Список. Обязательные правила UFW; элементу нужны rule, port и proto, а from_ip и comment опциональны.
+# List. Required UFW rules; each item needs rule, port, and proto.
+# Optional fields are from_ip, comment, and delete (false by default).
+# Список. Обязательные правила UFW с полями rule, port и proto.
+# Дополнительные поля from_ip, comment и delete (по умолчанию false).
 configure_ufw_rules: null

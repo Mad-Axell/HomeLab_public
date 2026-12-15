@@ -102,6 +102,10 @@ reports planned field names. During apply it reads the settings again
 and verifies the result. Credentials and API values are omitted from Ansible
 output.
 
+An empty bootstrap list is also checked in the persisted configuration.
+AdGuard Home can populate default bootstrap servers in its runtime view
+even when the saved list is empty.
+
 ## Dependencies
 
 - None

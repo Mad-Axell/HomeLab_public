@@ -32,7 +32,7 @@ This role installs, configures, and enables UFW on Debian/Ubuntu. It applies the
 | `configure_ufw_default_routed_policy` | string | no | `"deny"` | Default routed (forwarded) policy; gateways need `configure_ufw_route_rules` to keep transit working. |
 | `configure_ufw_route_rules` | list | no | `[]` | Routed (transit) rules with `rule` and optional `interface_in`, `interface_out`, `from_ip`, `to_ip`, `port`, `proto`, `comment`. Return traffic is already accepted by conntrack in `ufw-before-forward`. |
 | `configure_ufw_logging` | string | no | `"low"` | UFW logging level. |
-| `configure_ufw_rules` | list | yes | `null` | Rules with `rule`, `port`, `proto`, and optional `from_ip`, `comment`. |
+| `configure_ufw_rules` | list | yes | `null` | Rules with `rule`, `port`, `proto`, and optional `from_ip`, `comment`, `delete` (defaults to `false`). |
 
 ## Usage
 
@@ -51,6 +51,11 @@ This role installs, configures, and enables UFW on Debian/Ubuntu. It applies the
             from_ip: "192.168.1.0/24"
             comment: "SSH from LAN"
 ```
+
+Use `ansible.builtin.import_role` with `name: base_configure_ufw` and
+`tasks_from: rules` to apply the ordered list to an existing UFW
+installation. Use `delete: true` to remove one matching rule. List its
+replacements first to keep the allowed traffic covered.
 
 ## Check mode and diff mode
 

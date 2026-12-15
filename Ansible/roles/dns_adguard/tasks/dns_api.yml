@@ -42,6 +42,12 @@
     fail_msg: The local AdGuard Home API rejected the login or lacks the requested DNS fields.
     quiet: true
 
+# The daemon can populate default bootstrap servers in its runtime settings.
+# Демон может подставлять серверы bootstrap DNS по умолчанию в действующие настройки.
+- name: Check the configured bootstrap DNS value
+  ansible.builtin.import_tasks: dns_api_bootstrap.yml
+  when: (dns_adguard_api_dns_options.bootstrap_dns | default(none)) == []
+
 # Compare the requested values and preserve empty lists and false values.
 # Сравнение значений с сохранением пустых списков и логических false.
 - name: Calculate the AdGuard Home DNS update
@@ -50,7 +56,9 @@
       {%- set result = namespace(changes={}) -%}
       {%- for field, value in dns_adguard_api_dns_options.items() -%}
         {%- if dns_adguard_api_current.json[field] != value
-               and not (dns_adguard_api_current.json[field] is none and value == []) -%}
+               and not (dns_adguard_api_current.json[field] is none and value == [])
+               and not (field == 'bootstrap_dns' and value == []
+                        and dns_adguard_api_persisted_bootstrap.matched | default(0) > 0) -%}
           {%- set result.changes = result.changes | combine({field: value}) -%}
         {%- endif -%}
       {%- endfor -%}
@@ -96,6 +104,14 @@
   register: dns_adguard_api_after
   no_log: true
 
+# Check that the empty bootstrap list was persisted by the API update.
+# Проверка сохранения пустого списка bootstrap DNS после обновления через API.
+- name: Check the saved bootstrap DNS value
+  ansible.builtin.import_tasks: dns_api_bootstrap.yml
+  when:
+    - dns_adguard_api_update.changed | default(false)
+    - (dns_adguard_api_dns_options.bootstrap_dns | default(none)) == []
+
 # Confirm each managed DNS value with the live read-back.
 # Проверка каждого управляемого значения DNS по ответу действующего API.
 - name: Verify the applied AdGuard Home DNS settings
@@ -104,6 +120,8 @@
       - >-
         dns_adguard_api_after.json[dns_adguard_api_field.key] == dns_adguard_api_field.value
         or (dns_adguard_api_after.json[dns_adguard_api_field.key] is none and dns_adguard_api_field.value == [])
+        or (dns_adguard_api_field.key == 'bootstrap_dns' and dns_adguard_api_field.value == []
+            and dns_adguard_api_persisted_bootstrap.matched | default(0) > 0)
     quiet: true
   loop: "{{ dns_adguard_api_dns_options | dict2items }}"
   loop_control:
