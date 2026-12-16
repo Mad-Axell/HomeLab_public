@@ -91,7 +91,7 @@
 # Применение объявленных правил сервисов через общий файл задач.
 - name: Apply configured UFW service rules
   ansible.builtin.import_tasks: rules.yml
-  when: not ansible_check_mode or configure_ufw_binary.stat.exists
+  when: not ansible_check_mode or (configure_ufw_binary is defined and configure_ufw_binary.stat.exists)
 
 # Enable UFW after its policy and rules are in place.
 # Включение UFW после настройки политики и правил.
