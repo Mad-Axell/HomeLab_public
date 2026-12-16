@@ -1,0 +1,50 @@
+---
+# List of strings. Debian packages required by the logout listener.
+# Список строк. Пакеты Debian для обработчика выхода.
+grafana_logout_packages:
+  - "python3-jwt"
+  - "python3-cryptography"
+
+# String or null. Exact HTTPS issuer of the Keycloak realm.
+# Строка или null. Точный HTTPS issuer realm Keycloak.
+grafana_logout_issuer: null
+
+# String or null. Audience of the Keycloak client for Grafana.
+# Строка или null. Audience клиента Grafana в Keycloak.
+grafana_logout_audience: null
+
+# String or null. IP address of the TLS listener.
+# Строка или null. IP-адрес TLS-слушателя.
+grafana_logout_listen_address: null
+
+# Integer. TLS port of the logout listener.
+# Целое число. TLS-порт обработчика выхода.
+grafana_logout_listen_port: 3001
+
+# String or null. Grafana HTTPS certificate name, routed to loopback by the handler.
+# Строка или null. Имя сертификата Grafana для HTTPS-вызова по loopback.
+grafana_logout_grafana_hostname: null
+
+# Integer. Port of the native Grafana API.
+# Целое число. Порт штатного API Grafana.
+grafana_logout_grafana_port: 3000
+
+# String. Prefix of the subject-derived Grafana login.
+# Строка. Префикс логина Grafana, построенного из subject.
+grafana_logout_login_prefix: "keycloak-"
+
+# String or null. Local server administrator login for Grafana's native revoke API.
+# Строка или null. Логин локального серверного администратора для API отзыва Grafana.
+grafana_logout_admin_user: null
+
+# String or null. PEM certificate chain presented by the logout listener.
+# Строка или null. PEM-цепочка сертификатов обработчика выхода.
+grafana_logout_tls_certificate: null
+
+# String. Trusted CA bundle for Keycloak and Grafana HTTPS.
+# Строка. Файл доверенного CA для HTTPS Keycloak и Grafana.
+grafana_logout_ca_file: "/usr/local/share/ca-certificates/internal-ca.crt"
+
+# Boolean. Enable the safe change summary.
+# Логическое значение. Включает безопасную сводку изменений.
+grafana_logout_debug_mode: false

@@ -279,7 +279,8 @@
     implicit_flow_enabled: false
     direct_access_grants_enabled: "{{ item.direct_access_grants_enabled | default(false) }}"
     service_accounts_enabled: "{{ item.service_accounts_enabled | default(false) }}"
-    frontchannel_logout: true
+    frontchannel_logout: "{{ item.frontchannel_logout | default(true) }}"
+    attributes: "{{ item.attributes | default(omit) }}"
     full_scope_allowed: false
     redirect_uris: "{{ item.redirect_uris | default(omit) }}"
     web_origins: "{{ item.web_origins | default(omit) }}"

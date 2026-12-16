@@ -102,6 +102,8 @@ APT проверяет репозиторий Grafana по отдельному 
 | `grafana_tls_certificate_path` | string | no | `"/etc/grafana/server.crt"` | Путь сертификата |
 | `grafana_tls_key_path` | string | no | `"/etc/grafana/server.key"` | Путь закрытого ключа |
 | `grafana_secure_cookie` | boolean | no | `false` | Установить Secure для cookie аутентификации |
+| `grafana_disable_login_form` | boolean | no | `false` | Отключает нативную веб-форму пароля |
+| `grafana_oauth_login_attribute_path` | string | no | `"preferred_username"` | Выражение JMESPath для логина OAuth |
 | `grafana_manage_datasources` | boolean | no | `true` | Записывать файл источников во время установки. |
 | `grafana_domain` | string | no | `"localhost"` | Публичное доменное имя инстанса (`domain` в grafana.ini). |
 | `grafana_root_url` | string или null | no | `null` | Полный root URL для ссылок; при `null` Grafana вычисляет его из protocol/domain/http_port. |

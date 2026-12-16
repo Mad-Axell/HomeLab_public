@@ -83,6 +83,14 @@ grafana_tls_key_path: "/etc/grafana/server.key"
 # Логическое значение. Устанавливать атрибут Secure для cookie Grafana.
 grafana_secure_cookie: false
 
+# Boolean. Hide the native password form while preserving local API recovery.
+# Логическое значение. Скрывает форму пароля, сохраняя локальный доступ к API для восстановления.
+grafana_disable_login_form: false
+
+# String. JMESPath expression used for the native OAuth username.
+# Строка. Выражение JMESPath для логина native OAuth.
+grafana_oauth_login_attribute_path: "preferred_username"
+
 # String. Public domain name of this instance, written to grafana.ini;
 # "localhost" is Grafana's own default.
 # Строка. Публичное доменное имя инстанса, записываемое в grafana.ini;

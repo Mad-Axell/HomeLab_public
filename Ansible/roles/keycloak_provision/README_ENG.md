@@ -53,7 +53,7 @@ controller-side work: it targets whatever host runs the play, usually
 | `keycloak_provision_realm_options` | dict | no | `{}` | Extra `keycloak_realm` options. |
 | `keycloak_provision_groups` | list | no | `[]` | Items with `name`. |
 | `keycloak_provision_users` | list | no | `[]` | Items with `username`, optional `email`, `first_name`, `last_name`, `enabled`, `groups` (dicts with `name`), `required_actions`, `password_var`. |
-| `keycloak_provision_clients` | list | no | `[]` | Items with `client_id`, optional `name`, `secret_var`, `redirect_uris`, `web_origins`, `post_logout_redirect_uris`, `protocol_mappers`, `direct_access_grants_enabled`, `service_accounts_enabled`. |
+| `keycloak_provision_clients` | list | no | `[]` | Items with `client_id`, optional `name`, `secret_var`, `redirect_uris`, `web_origins`, `post_logout_redirect_uris`, `protocol_mappers`, `direct_access_grants_enabled`, `service_accounts_enabled`, `frontchannel_logout`, `attributes`. |
 | `keycloak_provision_debug_mode` | boolean | no | `false` | Debug change messages. |
 | `keycloak_provision_recovery_codes_enabled` | boolean | no | `false` | Enables recovery enrollment for new users and adds the recovery authenticator as an alternative second factor in the realm's built-in browser flow. |
 

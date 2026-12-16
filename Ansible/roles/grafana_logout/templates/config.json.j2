@@ -1,0 +1,12 @@
+{{ {
+  "issuer": grafana_logout_issuer,
+  "audience": grafana_logout_audience,
+  "listen_address": grafana_logout_listen_address,
+  "listen_port": grafana_logout_listen_port | int,
+  "grafana_hostname": grafana_logout_grafana_hostname,
+  "grafana_port": grafana_logout_grafana_port | int,
+  "grafana_admin_user": grafana_logout_admin_user,
+  "login_prefix": grafana_logout_login_prefix,
+  "ca_file": grafana_logout_ca_file,
+  "replay_db": "/var/lib/grafana-logout/replay.sqlite3"
+} | to_nice_json }}

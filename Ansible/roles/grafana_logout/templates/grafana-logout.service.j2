@@ -1,0 +1,30 @@
+{{ ansible_managed | comment }}
+[Unit]
+Description=Grafana Keycloak back-channel logout
+Wants=network-online.target grafana-server.service
+After=network-online.target grafana-server.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=grafana-logout
+UMask=0077
+LoadCredential=server.crt:/etc/grafana-logout/credentials/server.crt
+LoadCredential=server.key:/etc/grafana-logout/credentials/server.key
+LoadCredential=grafana-admin-password:/etc/grafana-logout/credentials/grafana-admin-password
+ExecStart=/usr/bin/python3 -I /usr/local/lib/grafana-logout/grafana_logout.py
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

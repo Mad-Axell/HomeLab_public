@@ -1,0 +1,139 @@
+---
+# Require bounded endpoints and the credentials used for native session revocation.
+# Проверяем точные endpoints и учётные данные штатного отзыва сессий.
+- name: Validate the Grafana logout handler settings
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - grafana_logout_issuer is string and grafana_logout_issuer is match('^https://[^/]+/realms/[^/?#]+$')
+      - grafana_logout_audience is string and grafana_logout_audience | length > 0
+      - grafana_logout_listen_address is string and grafana_logout_listen_address | length > 0
+      - grafana_logout_listen_port | int > 0
+      - grafana_logout_grafana_hostname is string and grafana_logout_grafana_hostname | length > 0
+      - grafana_logout_grafana_port | int > 0
+      - grafana_logout_login_prefix is match('^[a-z][a-z0-9-]+-$')
+      - grafana_logout_admin_user is string and grafana_logout_admin_user | length > 0
+      - grafana_logout_tls_certificate is string and grafana_logout_tls_certificate | length > 0
+      - vault_grafana_logout_tls_key | default('') | length > 0
+      - vault_grafana_logout_admin_password | default('') | length > 0
+    quiet: true
+  no_log: true
+
+# Install the distribution packages used for JWT signatures.
+# Устанавливаем пакеты дистрибутива для проверки подписи JWT.
+- name: Install Grafana logout dependencies
+  ansible.builtin.apt:
+    name: "{{ grafana_logout_packages }}"
+    state: present
+    policy_rc_d: 101
+  register: grafana_logout_package_result
+
+# Create directories for root-owned configuration, credentials and executable code.
+# Создаём каталоги для конфигурации, учётных данных и исполняемого кода, принадлежащих root.
+- name: Create Grafana logout handler directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "/etc/grafana-logout", mode: "0755"}
+    - {path: "/etc/grafana-logout/credentials", mode: "0700"}
+    - {path: "/usr/local/lib/grafana-logout", mode: "0755"}
+  register: grafana_logout_directory_result
+
+# Install the listener implementation used by its systemd unit.
+# Устанавливаем код обработчика для его systemd-юнита.
+- name: Install Grafana logout handler code
+  ansible.builtin.copy:
+    src: "grafana_logout.py"
+    dest: "/usr/local/lib/grafana-logout/grafana_logout.py"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Grafana logout handler
+  register: grafana_logout_code_result
+  when: not ansible_check_mode or not grafana_logout_directory_result.changed
+
+# Store TLS material and Basic API credentials as root-only systemd inputs.
+# Храним TLS-комплект и учётные данные Basic API как доступные только root входы systemd.
+- name: Install Grafana logout handler credentials
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/grafana-logout/credentials/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "{{ item.validator | default(omit) }}"
+  loop:
+    - name: "server.crt"
+      content: "{{ grafana_logout_tls_certificate }}"
+      validator: "/usr/bin/openssl x509 -in %s -noout"
+    - name: "server.key"
+      content: "{{ vault_grafana_logout_tls_key }}"
+      validator: "/usr/bin/openssl pkey -in %s -check -noout"
+    - name: "grafana-admin-password"
+      content: "{{ vault_grafana_logout_admin_password }}"
+  no_log: true
+  diff: false
+  notify: Restart Grafana logout handler
+  register: grafana_logout_credentials_result
+  when: not ansible_check_mode or not grafana_logout_directory_result.changed
+
+# Configure the approved issuer, listener and Grafana loopback API.
+# Настраиваем разрешённого издателя, слушатель и API Grafana по loopback.
+- name: Render Grafana logout handler settings
+  ansible.builtin.template:
+    src: "config.json.j2"
+    dest: "/etc/grafana-logout/config.json"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Grafana logout handler
+  register: grafana_logout_config_result
+  when: not ansible_check_mode or not grafana_logout_directory_result.changed
+
+# Install the service unit with a dedicated runtime identity and state directory.
+# Устанавливаем юнит с отдельным системным пользователем и каталогом состояния.
+- name: Install the Grafana logout systemd unit
+  ansible.builtin.template:
+    src: "grafana-logout.service.j2"
+    dest: "/etc/systemd/system/grafana-logout.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Grafana logout handler
+  register: grafana_logout_unit_result
+
+# Apply changes before the calling play checks the endpoint.
+# Применяем изменения до проверки endpoint вызывающим сценарием.
+- name: Apply pending Grafana logout handler changes
+  ansible.builtin.meta: flush_handlers
+
+# Ensure the handler starts automatically after a reboot.
+# Проверяем автозапуск обработчика после перезагрузки.
+- name: Enable the Grafana logout handler
+  ansible.builtin.systemd_service:
+    name: "grafana-logout"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+  register: grafana_logout_service_result
+
+# Report only the overall change status.
+# Показываем только общий статус изменений.
+- name: Report Grafana logout handler changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Grafana logout handler."
+  when:
+    - grafana_logout_debug_mode
+    - >-
+      (grafana_logout_package_result is defined and grafana_logout_package_result.changed)
+      or (grafana_logout_directory_result is defined and grafana_logout_directory_result.changed)
+      or (grafana_logout_code_result is defined and grafana_logout_code_result.changed)
+      or (grafana_logout_credentials_result is defined and grafana_logout_credentials_result.changed)
+      or (grafana_logout_config_result is defined and grafana_logout_config_result.changed)
+      or (grafana_logout_unit_result is defined and grafana_logout_unit_result.changed)
+      or (grafana_logout_service_result is defined and grafana_logout_service_result.changed)
+  tags: [debug]

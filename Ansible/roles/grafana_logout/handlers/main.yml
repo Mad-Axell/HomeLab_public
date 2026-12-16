@@ -1,0 +1,9 @@
+---
+# Apply a changed handler configuration or unit.
+# Применяем изменённую конфигурацию или юнит обработчика.
+- name: Restart Grafana logout handler
+  ansible.builtin.systemd_service:
+    name: "grafana-logout"
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode
