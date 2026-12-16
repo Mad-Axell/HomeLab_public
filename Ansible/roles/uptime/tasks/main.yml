@@ -29,6 +29,7 @@
       - "compose.yml"
     state: "{{ uptime_state }}"
   register: uptime_deployment_result
+  when: not ansible_check_mode or not uptime_compose_result.changed
 
 # Report the deployment result without querying the web interface.
 # Вывод результата развертывания без опроса веб-интерфейса.

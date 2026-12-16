@@ -1,5 +1,9 @@
 # uptime
 
+Порт веб-интерфейса можно ограничить до loopback.
+
+The web listener can be restricted to loopback.
+
 ## Русский
 
 Развертывает Uptime Kuma как проект Docker Compose v2 на хосте с уже установленным Docker. Мониторы и уведомления настраиваются вручную в веб-интерфейсе и не входят в задачи роли.

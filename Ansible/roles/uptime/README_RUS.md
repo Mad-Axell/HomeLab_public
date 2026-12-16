@@ -36,6 +36,7 @@
 | `uptime_kuma_image` | string | no | `"louislam/uptime-kuma:1"` | Образ Uptime Kuma с зафиксированным тегом. |
 | `uptime_container_name` | string | no | `"uptime-kuma"` | Имя контейнера Uptime Kuma. |
 | `uptime_port` | integer | no | `3001` | Порт хоста, публикующий веб-интерфейс Uptime Kuma. |
+| `uptime_bind_address` | string | no | `""` | Адрес публикации порта; пустое значение использует все интерфейсы. |
 
 Обязательных переменных без дефолта и секретов у роли нет.
 

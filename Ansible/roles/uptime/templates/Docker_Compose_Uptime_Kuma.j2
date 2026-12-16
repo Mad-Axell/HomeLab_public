@@ -6,4 +6,4 @@ services:
     volumes:
       - {{ uptime_kuma_data_dir }}:/data
     ports:
-      - "{{ uptime_port }}:3001"
+      - "{{ (uptime_bind_address ~ ':') if uptime_bind_address else '' }}{{ uptime_port }}:3001"
