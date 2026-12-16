@@ -11,13 +11,7 @@
 # Persist the same verifier used by the current role.
 # Устанавливаем тот же скрипт проверки, который использует роль.
 - name: Install the Proxmox CIFS backing verifier
-  ansible.builtin.copy:
-    src: verify_backing.py
-    dest: "{{ cifs_storage_mount_guard_path }}"
-    owner: root
-    group: root
-    mode: "0755"
-  register: cifs_storage_mount_guard_script
+  ansible.builtin.import_tasks: install_probe.yml
 
 # Prepare the dependency directory for this guest.
 # Готовим каталог зависимостей этого гостя.

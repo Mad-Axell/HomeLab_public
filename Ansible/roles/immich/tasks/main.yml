@@ -15,6 +15,18 @@
       - immich_redis_database is none or (immich_redis_database is integer and immich_redis_database >= 0)
       - immich_db_password_var is not none
       - not (immich_manage_database | bool) or immich_db_admin_password_var is not none
+      - >-
+        not immich_storage_guard or (immich_storage_source is string and immich_storage_marker is string
+          and immich_upload_dir is match('^/mnt/[^ ]+$')
+          and immich_ml_cache_dir is string
+          and immich_db_ca_certificate is string
+          and not immich_manage_database
+          and immich_redis_username is string
+          and immich_redis_database is integer
+          and immich_server_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
+          and immich_ml_image is match('^[^ ]+@sha256:[0-9a-f]{64}$')
+          and (not immich_allow_setup or immich_web_bind_address == '127.0.0.1')
+          and immich_state in ['present', 'stopped'])
     fail_msg: >-
       immich requires Debian, non-empty immich_db_host and immich_redis_host,
       and the secret variable name immich_db_password_var. Managing the
@@ -30,6 +42,9 @@
   ansible.builtin.assert:
     that:
       - lookup('ansible.builtin.vars', item, default=none) is not none
+      - >-
+        not immich_storage_guard
+        or (lookup('ansible.builtin.vars', item) | string is match('^[^\\r\\n]+$'))
     fail_msg: "A variable named in the immich configuration must exist in VARS/secrets.yml."
   loop: >-
     {{ [immich_db_password_var]
@@ -121,9 +136,18 @@
     mode: "0755"
   loop:
     - "{{ immich_project_directory }}"
-    - "{{ immich_upload_dir }}"
-    - "{{ immich_ml_cache_dir }}"
   register: immich_directory_result
+
+# Preserve the legacy local layout for deployments that use it.
+# Сохраняем локальную схему хранения для существующих установок.
+- name: Create legacy Immich data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: ["{{ immich_upload_dir }}", "{{ immich_ml_cache_dir }}"]
+  when: not immich_storage_guard
+  register: immich_legacy_directory_result
 
 # Deploy the Compose definition for the managed Immich containers; the file
 # holds no secrets, the credentials live in .env below.
@@ -135,6 +159,7 @@
     dest: "{{ immich_project_directory }}/compose.yml"
     mode: "0644"
   register: immich_compose_result
+  notify: Reload the Immich storage controller
 
 # Write the environment file compose feeds to both containers. The file holds
 # the database and Redis passwords: the task logs nothing and produces no diff.
@@ -148,6 +173,7 @@
   no_log: true
   diff: false
   register: immich_env_result
+  notify: Reload the Immich storage controller
 
 # Start or update Immich through the Docker Compose v2 module; a changed
 # compose.yml or .env recreates the containers through the module itself, so
@@ -162,6 +188,13 @@
       - "compose.yml"
     state: "{{ immich_state }}"
   register: immich_deployment_result
+  when: not immich_storage_guard
+
+# Use the storage controller as the only launcher for guarded installs.
+# Запускаем защищённый экземпляр только через контроллер хранилища.
+- name: Configure guarded Immich lifecycle
+  ansible.builtin.include_tasks: configure_guard.yml
+  when: immich_storage_guard
 
 # Report the deployment result; results that can carry secrets are read only
 # by their changed flag.
@@ -186,6 +219,8 @@
       and (immich_db_extensions_result.changed | default(false) | bool))
       or (immich_directory_result is defined
       and (immich_directory_result.changed | default(false) | bool))
+      or (immich_legacy_directory_result is defined
+      and (immich_legacy_directory_result.changed | default(false) | bool))
       or (immich_compose_result is defined
       and (immich_compose_result.changed | default(false) | bool))
       or (immich_env_result is defined

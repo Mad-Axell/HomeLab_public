@@ -26,6 +26,31 @@ have exited. It recreates the project after the backing has recovered.
 An unproven stop leaves a durable hold file. This fixture uses real
 Docker, with a synthetic backing probe and writer.
 
+### Guarded profile
+
+The optional guarded profile uses digest-pinned images and existing
+mounts for `/data` and the machine-learning cache. The controller starts
+Compose and checks storage on startup and at runtime. The server entry
+point checks the CIFS mount and marker inside the container. Docker
+automatic container restarts are disabled. The profile uses full
+PostgreSQL TLS validation, with explicit Redis ACL identity and database.
+
+| Input | Default | Purpose |
+|---|---|---|
+| `immich_storage_guard` | false | Enable the guarded profile |
+| `immich_storage_source` | null | Exact UNC backing the data bind |
+| `immich_storage_marker` | null | Expected dataset marker |
+| `immich_storage_verifier` | `/usr/local/sbin/immich-cifs-backing-probe` | Installed backing verifier |
+| `immich_compose_name` | `immich` | Managed Docker Compose project |
+| `immich_guard_state_directory` | `/var/lib/immich-storage-guard` | Controller lock and hold state |
+| `immich_web_bind_address` | `127.0.0.1` | Host web binding |
+| `immich_allow_setup` | false | Permit first-owner setup only on loopback |
+| `immich_db_ca_certificate` | null | Public PEM CA of external PostgreSQL |
+
+With the guard enabled `immich_state` accepts `present` or `stopped`.
+Check mode previews files and skips controller activation. The calling
+play prepares the backing verifier and mounts.
+
 This role deploys Immich (photo library with machine-learning face and object
 recognition) as a Docker Compose v2 project on a target host with Docker
 already installed — in this project the `immich` host (172.25.40.92, LXC 422).

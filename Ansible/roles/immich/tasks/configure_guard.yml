@@ -1,0 +1,88 @@
+---
+# Install the controller and the preflight entry point for the server container.
+# Устанавливаем контроллер и проверку перед запуском контейнера сервера.
+- name: Install guarded Immich runtime files
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ immich_project_directory }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - { src: storage_controller.py, dest: storage-controller.py }
+    - { src: require_media_bind.sh, dest: require-media-bind.sh }
+  register: immich_guard_files_result
+  notify: Reload the Immich storage controller
+
+# Supply the private CA used for certificate and hostname validation.
+# Передаём CA для проверки сертификата и имени сервера.
+- name: Install the Immich PostgreSQL CA certificate
+  ansible.builtin.copy:
+    dest: "{{ immich_project_directory }}/postgresql-ca.pem"
+    content: "{{ immich_db_ca_certificate }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: immich_db_ca_result
+  notify: Reload the Immich storage controller
+
+# Configure one Compose project and its exact backing verifier.
+# Настраиваем один проект Compose и его точную проверку носителя.
+- name: Configure the Immich storage controller inputs
+  ansible.builtin.copy:
+    dest: "{{ immich_project_directory }}/storage-controller.json"
+    content: >-
+      {{ {'project': immich_compose_name,
+          'directory': immich_project_directory,
+          'state_directory': immich_guard_state_directory,
+          'services': ['immich-server', 'immich-machine-learning'],
+          'probe': [immich_storage_verifier, '--path', immich_upload_dir, '--source',
+                    immich_storage_source, '--marker', immich_storage_marker,
+                    '--uid', '0', '--gid', '0', '--write']} | to_nice_json }}
+    owner: root
+    group: root
+    mode: "0644"
+  register: immich_guard_config_result
+  notify: Reload the Immich storage controller
+
+# Manage the one service allowed to start the guarded Compose project.
+# Настраиваем единственную службу, которая может запускать защищённый проект Compose.
+- name: Configure the Immich storage controller unit
+  ansible.builtin.template:
+    src: immich-guarded.service.j2
+    dest: /etc/systemd/system/immich-guarded.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: immich_guard_unit_result
+  notify: Reload the Immich storage controller
+
+# Apply unit definitions and pending profile changes before convergence.
+# Загружаем определения юнитов и несохранённые изменения профиля перед проверкой состояния.
+- name: Load the Immich guarded unit
+  ansible.builtin.meta: flush_handlers
+
+# Enable only the storage controller, with a stable service state.
+# Включаем только контроллер хранилища с устойчивым состоянием службы.
+- name: Manage the guarded Immich service
+  ansible.builtin.systemd_service:
+    name: immich-guarded.service
+    enabled: "{{ immich_state == 'present' }}"
+    state: "{{ 'started' if immich_state == 'present' else 'stopped' }}"
+  when: not ansible_check_mode
+  register: immich_guard_service_result
+
+# Report only changes to the guarded lifecycle.
+# Сообщаем только об изменениях защищённого жизненного цикла.
+- name: Display guarded Immich lifecycle changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} guarded Immich lifecycle."
+  when:
+    - immich_debug_mode
+    - >-
+      (immich_guard_files_result is defined and immich_guard_files_result.changed)
+      or (immich_db_ca_result is defined and immich_db_ca_result.changed)
+      or (immich_guard_config_result is defined and immich_guard_config_result.changed)
+      or (immich_guard_unit_result is defined and immich_guard_unit_result.changed)
+      or (immich_guard_service_result is defined and immich_guard_service_result.changed)
+  tags: [debug]

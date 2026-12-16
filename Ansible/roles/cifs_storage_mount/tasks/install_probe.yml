@@ -1,0 +1,17 @@
+---
+# Validate the executable destination before writing the verifier.
+# Проверяем путь исполняемого файла до записи скрипта проверки.
+- name: Validate the CIFS backing verifier destination
+  ansible.builtin.assert:
+    that: cifs_storage_mount_guard_path is match('^/usr/local/sbin/[a-zA-Z0-9_.-]+$')
+
+# Install the reusable verifier without adding or changing any mount.
+# Устанавливаем скрипт проверки без создания или изменения монтирования.
+- name: Install the CIFS backing verifier
+  ansible.builtin.copy:
+    src: verify_backing.py
+    dest: "{{ cifs_storage_mount_guard_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  register: cifs_storage_mount_guard_script

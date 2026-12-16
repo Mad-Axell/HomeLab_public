@@ -1,0 +1,11 @@
+---
+# Apply a changed storage controller or Compose profile using its own lifecycle.
+# Применяем изменённый контроллер хранилища или профиль Compose через их жизненный цикл.
+- name: Reload the Immich storage controller
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+    name: immich-guarded.service
+    state: "{{ 'restarted' if immich_state == 'present' else 'stopped' }}"
+  when:
+    - immich_storage_guard
+    - not ansible_check_mode

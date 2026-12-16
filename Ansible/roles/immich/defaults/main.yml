@@ -6,6 +6,42 @@
 # Логическое значение. Включает уведомления об изменениях в debug-выводе.
 immich_debug_mode: false
 
+# Boolean. Require the single Compose storage controller for this installation.
+# Логическое значение. Требовать единственный контроллер Compose для этой установки.
+immich_storage_guard: false
+
+# String or null. Exact UNC backing the guarded /data bind.
+# Строка или null. Точный UNC-путь носителя защищённого /data.
+immich_storage_source: null
+
+# String or null. Expected contents of the guarded backing marker.
+# Строка или null. Ожидаемое содержимое метки защищённого носителя.
+immich_storage_marker: null
+
+# String. Installed storage verifier used by the Compose controller.
+# Строка. Установленный скрипт проверки носителя для контроллера Compose.
+immich_storage_verifier: "/usr/local/sbin/immich-cifs-backing-probe"
+
+# String. Compose project controlled by the guarded service.
+# Строка. Проект Compose, которым управляет защищённая служба.
+immich_compose_name: "immich"
+
+# String. Directory for the single controller lock and durable fencing holds.
+# Строка. Каталог блокировки контроллера и постоянной отметки аварийной остановки.
+immich_guard_state_directory: "/var/lib/immich-storage-guard"
+
+# String. IPv4 bind address for the guarded web port during native setup.
+# Строка. IPv4-адрес веб-порта для защищённой первичной настройки.
+immich_web_bind_address: "127.0.0.1"
+
+# Boolean. Permit the native first-owner setup only through the loopback binding.
+# Логическое значение. Разрешить создание первого владельца только на loopback.
+immich_allow_setup: false
+
+# String or null. Public CA for the external PostgreSQL endpoint.
+# Строка или null. Публичный сертификат CA внешнего PostgreSQL.
+immich_db_ca_certificate: null
+
 # Mapping or null. VMID, pool, template, storage and lease settings for the isolated fixture.
 # Словарь или null. VMID, пул, шаблон, хранилище и срок аренды изолированного стенда.
 immich_native_fixture: null

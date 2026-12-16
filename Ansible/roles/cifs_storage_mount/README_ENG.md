@@ -16,6 +16,10 @@ it back and removes the nonce. The guest binds to the host mount unit.
 The application still needs its own lifecycle for runtime I/O failure
 while the mount unit remains active.
 
+Use the `install_probe` entry point to install the same script at
+`cifs_storage_mount_guard_path` inside a guest that receives an
+existing bind. This entry point changes only the verifier file.
+
 | Input | Type and default | Purpose |
 |---|---|---|
 | `cifs_storage_mount_source` | string, required | UNC in the form `//server/share` |

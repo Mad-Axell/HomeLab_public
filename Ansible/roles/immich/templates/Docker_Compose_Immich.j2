@@ -2,6 +2,39 @@ services:
   immich-server:
     image: {{ immich_server_image }}
     container_name: immich-server
+{% if immich_storage_guard %}
+    restart: "no"
+    entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/immich-storage/require-media-bind.sh"]
+    command: ["start.sh"]
+    env_file:
+      - path: .env
+        format: raw
+    environment:
+      IMMICH_VERIFIED_CIFS_SOURCE: {{ immich_storage_source | to_json }}
+      IMMICH_VERIFIED_STORAGE_ID: {{ immich_storage_marker | to_json }}
+      NODE_EXTRA_CA_CERTS: /opt/immich-storage/postgresql-ca.pem
+    volumes:
+      - type: bind
+        source: {{ immich_upload_dir | to_json }}
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: {{ (immich_project_directory ~ '/require-media-bind.sh') | to_json }}
+        target: /opt/immich-storage/require-media-bind.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: {{ (immich_project_directory ~ '/postgresql-ca.pem') | to_json }}
+        target: /opt/immich-storage/postgresql-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - {{ (immich_web_bind_address ~ ':' ~ immich_web_port ~ ':2283') | to_json }}
+{% else %}
     restart: unless-stopped
     env_file:
       - .env
@@ -10,14 +43,27 @@ services:
       - /etc/localtime:/etc/localtime:ro
     ports:
       - "{{ immich_web_port }}:2283"
+{% endif %}
     depends_on:
       - immich-machine-learning
 
   immich-machine-learning:
     image: {{ immich_ml_image }}
     container_name: immich-machine-learning
+{% if immich_storage_guard %}
+    restart: "no"
+    environment:
+      TZ: {{ immich_timezone | to_json }}
+    volumes:
+      - type: bind
+        source: {{ immich_ml_cache_dir | to_json }}
+        target: /cache
+        bind:
+          create_host_path: false
+{% else %}
     restart: unless-stopped
     env_file:
       - .env
     volumes:
       - {{ immich_ml_cache_dir }}:/cache
+{% endif %}

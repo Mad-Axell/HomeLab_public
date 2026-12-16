@@ -1,0 +1,18 @@
+[Unit]
+Description=Immich Compose storage controller
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+RequiresMountsFor={{ immich_upload_dir }} {{ immich_ml_cache_dir }}
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 {{ immich_project_directory }}/storage-controller.py {{ immich_project_directory }}/storage-controller.json
+WorkingDirectory={{ immich_project_directory }}
+StateDirectory={{ immich_guard_state_directory | basename }}
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

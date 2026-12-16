@@ -5,6 +5,9 @@ The `native_fixture` entry point checks nested Docker in a separate LXC with syn
 На стенде проверяется остановка и повторное создание Compose-процесса при изменении метки носителя.
 The fixture exercises stopping and recreating the Compose writer when its backing marker changes.
 
+Защищённый профиль запускает Immich через один контроллер и проверяет CIFS внутри контейнера.
+The guarded profile uses one Compose controller and verifies CIFS inside the container.
+
 ## Русский
 
 Разворачивает Immich как проект Docker Compose v2 на хосте с уже установленным Docker: сервер и контейнер машинного обучения, база и расширения на внешнем PostgreSQL, очередь на внешнем Redis. Обратный прокси Traefik и монтирование фотохранилища вне задач роли.
