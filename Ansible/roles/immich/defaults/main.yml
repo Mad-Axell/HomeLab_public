@@ -219,3 +219,5 @@ immich_fixture_image_files:
   - "immich-fixture-postgres.tar"
   - "immich-fixture-valkey.tar"
   - "SHA256SUMS"
+  - "immich-models.tar"
+  - "MODELS-SHA256SUMS"

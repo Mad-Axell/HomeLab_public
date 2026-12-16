@@ -68,7 +68,7 @@ def start_daemon(kernel, socket, env, log):
     with log.open("ab") as output:
         daemon = subprocess.Popen(
             ["dockerd", "--host", socket, "--data-root", str(kernel / "data"),
-             "--exec-root", str(kernel / "exec"), "--pidfile", str(kernel / "docker.pid"),
+             "--exec-root", str(Path(env["XDG_RUNTIME_DIR"]) / "exec"), "--pidfile", str(kernel / "docker.pid"),
              "--iptables=false", "--ip6tables=false", "--ip-masq=false", "--bridge=none"],
             env=env, stdout=output, stderr=subprocess.STDOUT,
         )
@@ -200,8 +200,9 @@ def main():
         plugin = directory / "client/cli-plugins/docker-compose"
         plugin.parent.mkdir(parents=True)
         plugin.symlink_to(compose)
-        runtime = directory / "runtime"
-        runtime.mkdir(mode=0o700)
+        # Docker can leave a network namespace bind mounted until the guest
+        # stops. Keep the exec state on the guest's volatile /run filesystem.
+        runtime = Path(tempfile.mkdtemp(prefix="immich-docker-", dir="/run"))
         sock = f"unix://{directory / 'docker.sock'}"
         env = os.environ | {"PATH": f"{binaries / 'usr/bin'}:{os.environ['PATH']}",
                             "DOCKER_HOST": sock, "DOCKER_CONFIG": str(plugin.parent.parent),

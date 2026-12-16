@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import socket
 import struct
+import tarfile
 import tempfile
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -16,6 +17,11 @@ from __main__ import ROOT, command, wait_for
 
 SERVICES = ("server", "machine-learning", "postgres", "valkey")
 API = "http://127.0.0.1:2283/api"
+MODEL_REVISIONS = {
+    ("clip", "ViT-B-32__openai"): "8552324565fe68d87c85067f131dfa0711576de0",
+    ("facial-recognition", "buffalo_l"): "20f4da7f3cf5f630a46e8971b95e09faaa2e474d",
+    ("ocr", "PP-OCRv5_mobile"): "6af87ddd44d5a7cda911b589641965fdcfc1cd44",
+}
 
 
 def load_images(env):
@@ -34,7 +40,32 @@ def load_images(env):
                       if line.startswith(("Loaded image: ", "Loaded image ID: ")))
         aliases[service] = f"homelab-immich-fixture-{service}:verified"
         command("docker", "tag", loaded, aliases[service], env=env)
+        path.unlink()
     return aliases
+
+
+def load_models(root):
+    source = ROOT / "images"
+    archive_path = source / "immich-models.tar"
+    digest, filename = (source / "MODELS-SHA256SUMS").read_text().split()
+    assert filename == archive_path.name
+    with archive_path.open("rb") as file:
+        assert hashlib.file_digest(file, "sha256").hexdigest() == digest
+    root.mkdir()
+    with tarfile.open(archive_path) as archive:
+        manifest = json.load(archive.extractfile("MODELS.json"))
+        expected = {item["path"] for item in manifest}
+        assert {file.name for file in archive.getmembers() if file.isfile()} == expected | {"MODELS.json"}
+        assert {(item["task"], item["model"]) for item in manifest} == set(MODEL_REVISIONS)
+        for item in manifest:
+            identity = item["task"], item["model"]
+            parts = Path(item["path"]).parts
+            assert tuple(parts[:3]) == (*identity, "v2") and item["revision"] == MODEL_REVISIONS[identity]
+        archive.extractall(root, filter="data")
+    archive_path.unlink()
+    for item in manifest:
+        with (root / item["path"]).open("rb") as file:
+            assert hashlib.file_digest(file, "sha256").hexdigest() == item["sha256"]
 
 
 def request(url, body=None, token=None, content_type="application/json"):
@@ -93,18 +124,22 @@ def compose_config(images, root, media, pg_secret, app_secret, queue_secret):
                 for name, img in images.items()}
     services["postgres"]["environment"] = {"POSTGRES_PASSWORD": pg_secret,
                                            "POSTGRES_INITDB_ARGS": "--data-checksums"}
+    services["postgres"]["healthcheck"] = {
+        "test": ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], "interval": "3s",
+    }
     services["valkey"].update(command=["valkey-server", "/config/fixture.conf"],
                               volumes=[f"{redis_conf}:/config/fixture.conf:ro"])
     services["machine-learning"]["environment"] = {
-        "HF_HUB_OFFLINE": "1", "MACHINE_LEARNING_HOST": "127.0.0.1",
+        "HF_HUB_OFFLINE": "1", "IMMICH_HOST": "127.0.0.1",
+        "MACHINE_LEARNING_MODEL_REVISION": "v2",
     }
+    services["machine-learning"]["volumes"] = [f"{root / 'models'}:/cache"]
     services["server"].update(
         extra_hosts=["immich-machine-learning:127.0.0.1"],
         environment={"DB_HOSTNAME": "127.0.0.1", "DB_USERNAME": "fixture",
                      "DB_PASSWORD": app_secret, "DB_DATABASE_NAME": "fixture",
                      "REDIS_HOSTNAME": "127.0.0.1", "REDIS_USERNAME": "fixture", "REDIS_PASSWORD": queue_secret,
-                     "REDIS_DBINDEX": "2", "IMMICH_ALLOW_SETUP": "true", "IMMICH_HOST": "127.0.0.1",
-                     "IMMICH_TELEMETRY_INCLUDE": "none"},
+                     "REDIS_DBINDEX": "2", "IMMICH_ALLOW_SETUP": "true", "IMMICH_HOST": "127.0.0.1"},
         volumes=[{"type": "bind", "source": str(media), "target": "/data", "bind": {"create_host_path": False}}],
     )
     return {"services": services}
@@ -114,6 +149,7 @@ def prove_application(env, root):
     interfaces = {name for _, name in socket.if_nameindex()}
     assert interfaces == {"lo"}, f"Unexpected interfaces in the application fixture: {interfaces}"
     images = load_images(env)
+    load_models(root / "models")
     pg_secret, app_secret, queue_secret, admin_secret = (secrets.token_hex(24) for _ in range(4))
     with tempfile.TemporaryDirectory(prefix="application-", dir="/mnt/immich") as data:
         project = root / "application.yml"
@@ -140,7 +176,7 @@ def prove_application(env, root):
             wait_for(lambda: request("http://127.0.0.1:3003/ping")[0] == 200,
                      60, "The offline Immich ML service did not reach HTTP readiness")
             print("PASS the pinned Immich ML container reached HTTP readiness", flush=True)
-            run("up", "-d", "server")
+            run("up", "-d", "--wait", "--wait-timeout", "65", "server", timeout=80)
             wait_for(lambda: request(f"{API}/server/ping")[0] == 200,
                      120, "The native Immich server did not reach HTTP readiness")
             public_tables = sql("SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tableowner='fixture'",
@@ -157,6 +193,13 @@ def prove_application(env, root):
             asset = upload(token, 17)
             assert request(f"{API}/assets/{asset}", token=token)[0] == 200, "The uploaded asset was not indexed"
             print("PASS native mobile API login, upload, indexing and thumbnail", flush=True)
+
+            def found_asset_by_embedding():
+                status, result = request(f"{API}/search/smart", {"query": "abstract gradient colors"}, token)
+                return status == 200 and any(item["id"] == asset for item in json.loads(result)["assets"]["items"])
+
+            wait_for(found_asset_by_embedding, 100, "Immich did not retrieve the synthetic asset by its ML embedding")
+            print("PASS offline ML generated an image embedding and returned the asset by text search", flush=True)
             run("stop", "valkey")
             run("start", "valkey")
             upload(token, 71)

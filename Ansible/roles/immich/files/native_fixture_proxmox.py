@@ -15,7 +15,7 @@ HOSTNAME = "immich-native-fixture"
 GUEST_PATH = "/opt/immich-fixture"
 PACKAGES = ("docker-ce.deb", "docker-ce-cli.deb", "containerd.io.deb", "docker-compose-plugin.deb", "SHA256SUMS")
 IMAGES = ("immich-server.tar", "immich-machine-learning.tar", "immich-fixture-postgres.tar",
-          "immich-fixture-valkey.tar", "SHA256SUMS")
+          "immich-fixture-valkey.tar", "SHA256SUMS", "immich-models.tar", "MODELS-SHA256SUMS")
 
 
 def command(*args, check=True, timeout=40):
@@ -144,7 +144,8 @@ def main():
     if not args.application:
         test_guest(args, staging)
         return
-    subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=staging / "images", check=True, timeout=90)
+    subprocess.run(["sha256sum", "--check", "SHA256SUMS", "MODELS-SHA256SUMS"],
+                   cwd=staging / "images", check=True, timeout=120)
     current = config(args.vmid)
     original = current["memory"]
     available = int(next(line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()

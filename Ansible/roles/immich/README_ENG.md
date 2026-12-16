@@ -12,13 +12,14 @@ synthetic Compose writer and is stopped when the test ends.
 | `immich_native_fixture` | map or null, null | VMID, pool, template, storage, host staging path, owner and lease hours |
 | `immich_fixture_package_source` | string or null, null | Controller directory with the four vendor packages and their validated digest manifest |
 | `immich_fixture_package_files` | list of strings | Internal package names and digest manifest transferred to the fixture |
-| `immich_fixture_image_source` | string or null, null | Controller directory with four verified OCI archives and their SHA256SUMS, enabling the application run |
+| `immich_fixture_image_source` | string or null, null | Controller directory with four verified OCI archives, the pinned ML model bundle and their checksum manifests |
 | `immich_fixture_image_files` | list of strings | Fixed archive and manifest names staged for the application run |
 
 With the optional images the fixture temporarily reserves 4 GiB in the
 networkless LXC and checks database migration, first administrator, the
 mobile HTTP API, upload, thumbnail, queue reconnection and session logout.
-ML is checked for HTTP readiness. The fixture uses throwaway app credentials,
+ML is checked by matching a text query to a synthetic image via its embedding.
+The fixture uses throwaway app credentials,
 PostgreSQL, Valkey and synthetic images. Check mode validates the guest
 identity without transferring archives or starting the guest.
 
