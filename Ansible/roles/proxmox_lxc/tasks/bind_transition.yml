@@ -89,7 +89,7 @@
       ansible.builtin.command:
         argv: [pct, shutdown, "{{ hostvars[proxmox_lxc_target_host].proxmox.vmid | string }}", "--timeout", "90"]
       changed_when: true
-      when: proxmox_lxc_bind_power_before.stdout | trim == 'status: running'
+      when: "proxmox_lxc_bind_power_before.stdout | trim == 'status: running'"
 
     # Switch the config with the guest stopped. Restore it if the new boot fails.
     # Меняем конфигурацию остановленного гостя и восстанавливаем её при ошибке запуска.
@@ -127,7 +127,7 @@
           ansible.builtin.command:
             argv: [pct, start, "{{ hostvars[proxmox_lxc_target_host].proxmox.vmid | string }}"]
           changed_when: true
-          when: proxmox_lxc_bind_power_before.stdout | trim == 'status: running'
+          when: "proxmox_lxc_bind_power_before.stdout | trim == 'status: running'"
 
         # Keep the transition failure visible to the caller.
         # Явно сообщаем об ошибке изменения.
