@@ -19,6 +19,10 @@ netbox_seed_native_ipam: {}
 # Словарь или null. Сгенерированный план для нативной синхронизации инвентаря.
 netbox_seed_native_inventory: null
 
+# Mapping or null. Generated connection plan for the NetBox 4.6 native entry point.
+# Словарь или null. Сформированный план соединений для нативной точки входа NetBox 4.6.
+netbox_seed_native_connections: null
+
 # Boolean. Show a summary of applied changes.
 # Логическое значение. Показывать сводку применённых изменений.
 netbox_seed_debug_mode: false
