@@ -42,13 +42,6 @@ if (!in_array($mode, ['check', 'apply'], true)
 }
 
 $fqdn = "$name.$domain";
-if ($mode === 'apply') {
-    $lock = fopen('/var/run/ansible-pfsense-dns-host-override.lock', 'c');
-    if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
-        fail_override('Another DNS host override transaction is active.');
-    }
-}
-
 $revision = hash_file('sha256', '/conf/config.xml');
 $hosts = current_hosts();
 if (!config_path_enabled('unbound')) {
@@ -79,6 +72,11 @@ if ($mode === 'check') {
     exit(0);
 }
 
+// Do not pass the transaction lock to the restarted resolver process.
+$lock = fopen('/var/run/pfsense-ansible-host-override.lock', 'ce');
+if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+    fail_override('Another DNS host override transaction is active.');
+}
 if (!is_string($revision) || hash_file('sha256', '/conf/config.xml') !== $revision) {
     fail_override('The pfSense configuration changed while planning the override.');
 }
