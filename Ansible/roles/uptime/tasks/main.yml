@@ -1,4 +1,18 @@
 ---
+# Confirm that first-owner setup uses only an isolated listener and supplied credentials.
+# Проверяем локальную привязку и учётные данные первого владельца.
+- name: Validate isolated Uptime Kuma owner setup
+  ansible.builtin.assert:
+    that:
+      - uptime_bind_address == '127.0.0.1'
+      - vault_uptime_owner_user | default('') | length > 0
+      - vault_uptime_owner_password | default('') | length > 0
+    quiet: true
+  no_log: true
+  when:
+    - uptime_manage_owner
+    - uptime_state == 'present'
+
 # Create the Compose project directory and the persistent data directory.
 # Создание каталога проекта Compose и каталога постоянных данных.
 - name: Create Uptime Kuma directories
@@ -31,6 +45,35 @@
   register: uptime_deployment_result
   when: not ansible_check_mode or not uptime_compose_result.changed
 
+# Seed the initial owner and verify credentials through the application's own API.
+# Создаём первого владельца и проверяем учётные данные через API приложения.
+- name: Seed the Uptime Kuma owner on the local API
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/docker"
+      - "exec"
+      - "--interactive"
+      - "--workdir"
+      - "/app"
+      - "{{ uptime_container_name }}"
+      - "node"
+      - "-e"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/seed_owner.js') }}"
+    stdin: >-
+      {{ {'username': vault_uptime_owner_user, 'password': vault_uptime_owner_password} | to_json }}
+  register: uptime_owner_result
+  changed_when: uptime_owner_result.stdout | trim == 'owner created'
+  failed_when: uptime_owner_result.rc not in [0, 75]
+  until: uptime_owner_result.rc != 75
+  retries: 12
+  delay: 5
+  no_log: true
+  diff: false
+  when:
+    - uptime_manage_owner
+    - uptime_state == 'present'
+    - not ansible_check_mode
+
 # Report the deployment result without querying the web interface.
 # Вывод результата развертывания без опроса веб-интерфейса.
 - name: Display Uptime Kuma change summary
@@ -43,6 +86,7 @@
       and (uptime_directory_result.changed | default(false) | bool))
       or (uptime_compose_result is defined
       and (uptime_compose_result.changed | default(false) | bool))
+      or (uptime_owner_result is defined and (uptime_owner_result.changed | default(false) | bool))
       or (uptime_deployment_result is defined
       and (uptime_deployment_result.changed | default(false) | bool))
   tags:

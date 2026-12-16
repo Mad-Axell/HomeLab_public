@@ -33,3 +33,7 @@ uptime_port: 3001
 # String. Address used for the published port. Empty publishes on all interfaces.
 # Строка. Адрес публикации порта. Пустое значение публикует на всех интерфейсах.
 uptime_bind_address: ""
+
+# Boolean. Seed and verify the first owner through the Kuma loopback API.
+# Логическое значение. Создавать и проверять первого владельца через локальный API Kuma.
+uptime_manage_owner: false

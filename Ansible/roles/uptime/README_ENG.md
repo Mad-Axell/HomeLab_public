@@ -37,6 +37,9 @@ This role deploys Uptime Kuma as a Docker Compose v2 project on a target host wi
 | `uptime_container_name` | string | no | `"uptime-kuma"` | Uptime Kuma container name. |
 | `uptime_port` | integer | no | `3001` | Host port publishing the Uptime Kuma web interface. |
 | `uptime_bind_address` | string | no | `""` | Address used to publish the port. Empty uses all interfaces. |
+| `uptime_manage_owner` | boolean | no | `false` | Seed and verify the first owner over an isolated IPv4 loopback listener. |
+
+When enabled, pass `vault_uptime_owner_user` and `vault_uptime_owner_password` as secrets. The task sends credentials over standard input, verifies the application login, and accepts an enrolled account's MFA challenge. Check mode skips owner setup.
 
 The role has no required variables without defaults and no secrets.
 

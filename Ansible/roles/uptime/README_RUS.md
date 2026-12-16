@@ -37,6 +37,9 @@
 | `uptime_container_name` | string | no | `"uptime-kuma"` | Имя контейнера Uptime Kuma. |
 | `uptime_port` | integer | no | `3001` | Порт хоста, публикующий веб-интерфейс Uptime Kuma. |
 | `uptime_bind_address` | string | no | `""` | Адрес публикации порта; пустое значение использует все интерфейсы. |
+| `uptime_manage_owner` | boolean | no | `false` | Создать и проверить первого владельца через интерфейс IPv4 loopback. |
+
+Если включено, передай `vault_uptime_owner_user` и `vault_uptime_owner_password` как секреты. Задача передаёт их через стандартный вход, проверяет вход через API и учитывает запрос MFA для уже настроенного фактора. Check mode пропускает настройку владельца.
 
 Обязательных переменных без дефолта и секретов у роли нет.
 

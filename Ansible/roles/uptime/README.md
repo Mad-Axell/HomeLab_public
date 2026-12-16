@@ -1,8 +1,8 @@
 # uptime
 
-Порт веб-интерфейса можно ограничить до loopback.
+Порт веб-интерфейса можно ограничить до loopback для создания первого владельца.
 
-The web listener can be restricted to loopback.
+The web listener can be restricted to loopback for initial owner setup.
 
 ## Русский
 
