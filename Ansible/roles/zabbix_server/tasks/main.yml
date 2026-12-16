@@ -282,6 +282,12 @@
 - name: Apply pending Zabbix restarts
   ansible.builtin.meta: flush_handlers
 
+# Skip live readiness checks until this run can apply service changes.
+# ???????? ?????????? ??????????? ????? ????????? ?????????? ????????? ??????.
+- name: Finish the installed-service configuration forecast
+  ansible.builtin.meta: end_host
+  when: ansible_check_mode
+
 # A handler is only as durable as the run that notified it. The configuration was written
 # in a run that failed later on, before the flush, so the restart never happened - and every
 # later run saw an unchanged file, notified nothing, and left the server on its old
@@ -329,12 +335,6 @@
   until: (zabbix_server_db_link_after.stdout | trim | int) >= 2
   register: zabbix_server_db_link_after
   when: zabbix_server_recovery.changed | default(false)
-
-# Existing service forecasts stop before runtime API operations.
-# Прогноз на настроенном сервере заканчивается до вызовов рабочего API.
-- name: Finish the installed-service forecast before API checks
-  ansible.builtin.meta: end_host
-  when: ansible_check_mode
 
 - name: Wait for the Zabbix frontend to answer
   ansible.builtin.uri:
