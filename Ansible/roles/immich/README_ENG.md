@@ -19,8 +19,9 @@ With the optional images the fixture temporarily reserves 4 GiB in the
 networkless LXC and checks database migration, first administrator, the
 mobile HTTP API, upload, thumbnail, queue reconnection and session logout.
 ML is checked by matching a text query to a synthetic image via its embedding.
-The fixture uses throwaway app credentials,
-PostgreSQL, Valkey and synthetic images. Check mode validates the guest
+The fixture uses throwaway app credentials, PostgreSQL, Valkey and synthetic
+images. Optimized models are generated on the synthetic backing, where
+the fixture requires 12 GiB free before starting. Check mode validates the guest
 identity without transferring archives or starting the guest.
 
 Check mode validates the selected guest and previews the staging directory.

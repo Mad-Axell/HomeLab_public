@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import struct
 import tarfile
@@ -116,7 +117,7 @@ def upload(token, seed):
     return asset
 
 
-def compose_config(images, root, media, pg_secret, app_secret, queue_secret):
+def compose_config(images, root, media, model_cache, pg_secret, app_secret, queue_secret):
     redis_conf = root / "valkey.conf"
     redis_conf.write_text(f"bind 127.0.0.1\nuser default off\n"
                           f"user fixture on >{queue_secret} ~* &* +@all\n", encoding="ascii")
@@ -132,8 +133,11 @@ def compose_config(images, root, media, pg_secret, app_secret, queue_secret):
     services["machine-learning"]["environment"] = {
         "HF_HUB_OFFLINE": "1", "IMMICH_HOST": "127.0.0.1",
         "MACHINE_LEARNING_MODEL_REVISION": "v2",
+        "MACHINE_LEARNING_REQUEST_THREADS": "2",
+        "MACHINE_LEARNING_MODEL_INTRA_OP_THREADS": "2",
+        "MACHINE_LEARNING_MODEL_INTER_OP_THREADS": "1",
     }
-    services["machine-learning"]["volumes"] = [f"{root / 'models'}:/cache"]
+    services["machine-learning"]["volumes"] = [f"{model_cache}:/cache"]
     services["server"].update(
         extra_hosts=["immich-machine-learning:127.0.0.1"],
         environment={"DB_HOSTNAME": "127.0.0.1", "DB_USERNAME": "fixture",
@@ -148,13 +152,19 @@ def compose_config(images, root, media, pg_secret, app_secret, queue_secret):
 def prove_application(env, root):
     interfaces = {name for _, name in socket.if_nameindex()}
     assert interfaces == {"lo"}, f"Unexpected interfaces in the application fixture: {interfaces}"
+    backing = Path("/mnt/immich")
+    assert shutil.disk_usage(backing).free >= 12 * 1024**3, "Insufficient space on the synthetic backing for ML"
     images = load_images(env)
-    load_models(root / "models")
     pg_secret, app_secret, queue_secret, admin_secret = (secrets.token_hex(24) for _ in range(4))
-    with tempfile.TemporaryDirectory(prefix="application-", dir="/mnt/immich") as data:
+    with tempfile.TemporaryDirectory(prefix="application-", dir=backing) as data:
+        media = Path(data) / "media"
+        media.mkdir()
+        model_cache = Path(data) / "models"
+        load_models(model_cache)
         project = root / "application.yml"
         project.touch(mode=0o600)
-        project.write_text(json.dumps(compose_config(images, root, Path(data), pg_secret, app_secret, queue_secret)))
+        project.write_text(json.dumps(compose_config(images, root, media, model_cache,
+                                                     pg_secret, app_secret, queue_secret)))
         compose = ["docker", "compose", "-p", "immich-application-fixture", "-f", str(project)]
 
         def run(*args, **kwargs):
