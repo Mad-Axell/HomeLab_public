@@ -1,0 +1,93 @@
+---
+# Validate required inputs before creating a collector.
+# Проверяем обязательные параметры перед созданием сборщика.
+- name: Validate Proxmox guest metrics inputs
+  ansible.builtin.assert:
+    that:
+      - pve_guest_metrics_target is string and pve_guest_metrics_target | length > 0
+      - pve_guest_metrics_guests | type_debug == 'list'
+      - pve_guest_metrics_textfile_dir is match('^/')
+    quiet: true
+
+# Require the existing exporter directory and avoid creating an unused endpoint.
+# Проверяем каталог действующего экспортера.
+- name: Inspect the node exporter textfile directory
+  ansible.builtin.stat:
+    path: "{{ pve_guest_metrics_textfile_dir }}"
+  register: pve_guest_metrics_textfile
+
+# Treat an absent exporter as a deployment error.
+# Считаем отсутствие экспортера ошибкой развёртывания.
+- name: Require the node exporter textfile directory
+  ansible.builtin.assert:
+    that: pve_guest_metrics_textfile.stat.isdir | default(false)
+    quiet: true
+
+# Install the local native collector.
+# Устанавливаем локальный сборщик Proxmox.
+- name: Install the Proxmox guest metrics collector
+  ansible.builtin.copy:
+    src: "pve-guest-metrics.py"
+    dest: "/usr/local/bin/pve-guest-metrics"
+    owner: root
+    group: root
+    mode: "0755"
+  register: pve_guest_metrics_script
+  notify: Reload Proxmox guest metrics units
+
+# Write only the approved guest identities and the exporter path.
+# Записываем только допущенные идентификаторы гостей и путь экспортера.
+- name: Configure the approved Proxmox guests
+  ansible.builtin.copy:
+    content: >-
+      {{ {'target': pve_guest_metrics_target,
+          'guests': pve_guest_metrics_guests,
+          'textfile_dir': pve_guest_metrics_textfile_dir} | to_nice_json(indent=2) }}
+    dest: "/etc/pve-guest-metrics.json"
+    owner: root
+    group: root
+    mode: "0640"
+  register: pve_guest_metrics_config
+  notify: Reload Proxmox guest metrics units
+
+# Install the service and timer.
+# Устанавливаем службу и таймер.
+- name: Install Proxmox guest metrics units
+  ansible.builtin.copy:
+    src: "{{ pve_guest_metrics_unit }}"
+    dest: "/etc/systemd/system/{{ pve_guest_metrics_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pve_guest_metrics_unit_files }}"
+  loop_control:
+    loop_var: pve_guest_metrics_unit
+  register: pve_guest_metrics_units
+  notify: Reload Proxmox guest metrics units
+
+# Load the units before starting their timer.
+# Загружаем юниты до запуска таймера.
+- name: Apply the Proxmox guest metrics units
+  ansible.builtin.meta: flush_handlers
+
+# Ensure scheduling is active after a reboot.
+# Обеспечиваем запуск сбора после перезагрузки.
+- name: Enable the Proxmox guest metrics timer
+  ansible.builtin.systemd_service:
+    name: "pve-guest-metrics.timer"
+    state: started
+    enabled: true
+  when: not ansible_check_mode or not pve_guest_metrics_units.changed
+
+# Report meaningful changes with a check-mode-aware summary.
+# Сообщаем об изменениях с учётом режима проверки.
+- name: Report Proxmox guest metrics changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Proxmox guest metrics collector."
+  when:
+    - pve_guest_metrics_debug_mode | bool
+    - >-
+      (pve_guest_metrics_script is defined and pve_guest_metrics_script.changed)
+      or (pve_guest_metrics_config is defined and pve_guest_metrics_config.changed)
+      or (pve_guest_metrics_units is defined and pve_guest_metrics_units.changed)
+  tags: [debug]

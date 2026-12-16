@@ -1,0 +1,7 @@
+---
+# Load unit changes without restarting node_exporter or any guest.
+# Перечитываем юниты без перезапуска node_exporter и гостей.
+- name: Reload Proxmox guest metrics units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode

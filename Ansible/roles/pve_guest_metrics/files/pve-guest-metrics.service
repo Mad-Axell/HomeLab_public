@@ -1,0 +1,8 @@
+[Unit]
+Description=Publish metrics for registered Proxmox guests
+After=pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pve-guest-metrics
+TimeoutStartSec=45

@@ -1,0 +1,22 @@
+---
+# String or null. Scrape target used by dashboards for the Proxmox node.
+# Строка или null. Адрес сбора метрик узла Proxmox для дашборда.
+pve_guest_metrics_target: null
+
+# List of mappings. Guests approved for export on this Proxmox node.
+# Список словарей. Гости этого узла Proxmox, допущенные к сбору метрик.
+pve_guest_metrics_guests: []
+
+# Path. Directory read by the existing node_exporter textfile collector.
+# Путь. Каталог действующего сборщика textfile node_exporter.
+pve_guest_metrics_textfile_dir: "/var/lib/prometheus/node-exporter"
+
+# List of strings. Unit files installed by this role.
+# Список строк. Юниты, устанавливаемые этой ролью.
+pve_guest_metrics_unit_files:
+  - "pve-guest-metrics.service"
+  - "pve-guest-metrics.timer"
+
+# Boolean. Whether to report changes under the debug tag.
+# Логическое. Выводить ли результат изменения по тегу debug.
+pve_guest_metrics_debug_mode: false
