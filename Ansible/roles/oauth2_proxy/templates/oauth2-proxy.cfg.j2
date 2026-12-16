@@ -18,6 +18,9 @@ allowed_groups = {{ oauth2_proxy_allowed_groups | to_json }}
 http_address = "{{ oauth2_proxy_http_address }}"
 upstreams = {{ oauth2_proxy_upstreams | to_json }}
 reverse_proxy = true
+{% if oauth2_proxy_trusted_proxy_ips | length > 0 -%}
+trusted_proxy_ips = {{ oauth2_proxy_trusted_proxy_ips | to_json }}
+{% endif -%}
 pass_host_header = true
 set_xauthrequest = true
 {% if oauth2_proxy_ssl_upstream_insecure_skip_verify | bool -%}

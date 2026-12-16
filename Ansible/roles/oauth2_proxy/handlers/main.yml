@@ -6,3 +6,6 @@
     name: "{{ oauth2_proxy_service_name }}"
     state: restarted
     daemon_reload: true
+  when:
+    - not ansible_check_mode
+    - oauth2_proxy_service_state == "started"

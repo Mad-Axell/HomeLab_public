@@ -41,10 +41,11 @@ referenced by variable name only.
 
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `oauth2_proxy_version` | string | no | `"7.13.0"` | Pinned release. |
+| `oauth2_proxy_version` | string | no | `"7.15.6"` | Pinned release. |
 | `oauth2_proxy_arch` | string | no | `"amd64"` | Asset architecture. |
 | `oauth2_proxy_download_url` | string | no | derived | Tarball URL. |
 | `oauth2_proxy_download_checksum` | string\|null | no | `null` | get_url checksum. |
+| `oauth2_proxy_trusted_proxy_ips` | list of strings | no | `[]` | Proxies allowed to set forwarded headers. When empty the upstream defaults apply. |
 | `oauth2_proxy_http_address` | string | no | `"0.0.0.0:4180"` | Listener. |
 | `oauth2_proxy_oidc_issuer_url` | string | yes | `null` | OIDC issuer URL. |
 | `oauth2_proxy_client_id` | string | no | `"oauth2-proxy"` | OIDC client id. |
@@ -94,5 +95,5 @@ Referenced by name only; the playbook loads `VARS/secrets.yml`:
 - Cookie sessions only; a Redis session store is not modelled.
 - A single global `allowed_groups` set — per-route group splits require a
   second instance with its own port and config.
-- Check mode reports predicted changes; the live ping check is skipped in
-  check mode.
+- Check mode skips extraction, first-start and restart operations, and any
+  files that require a service account missing on a fresh host.
