@@ -391,11 +391,14 @@
   register: netbox_nginx_result
   when: not ansible_check_mode or netbox_release_stat.stat.exists
 
+# Predict the Nginx symlink even when the preceding template is still hypothetical.
+# В check mode прогнозируем ссылку, даже если шаблон ещё не записан.
 - name: Enable the nginx site
   ansible.builtin.file:
     src: "/etc/nginx/sites-available/netbox"
     dest: "/etc/nginx/sites-enabled/netbox"
     state: link
+    force: "{{ ansible_check_mode }}"
   notify: Reload nginx
   when: not ansible_check_mode or netbox_release_stat.stat.exists
 

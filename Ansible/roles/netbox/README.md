@@ -11,3 +11,5 @@ PostgreSQL TLS / TLS PostgreSQL: `netbox_database_sslmode`, `netbox_database_ssl
 The role installs ACL tools for Ansible privilege changes. Роль устанавливает ACL-инструменты для смены пользователя Ansible.
 
 Check mode skips handlers. Обработчики пропускаются в check mode.
+
+A planned Nginx symlink appears in the dry run once Nginx is installed. В check mode можно увидеть план ссылки Nginx после установки пакета.

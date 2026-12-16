@@ -86,3 +86,5 @@ that contain credentials suppress diff output.
 The package list includes ACL tools for tasks executed as the NetBox system account.
 
 The restart and reload handlers only run on a real apply.
+
+On an installed release, check mode can forecast the Nginx symlink before the template is written.
