@@ -161,7 +161,7 @@
 # одна из версий, - поэтому защитой служит наличие базовой таблицы.
 - name: Check whether the Zabbix schema is already loaded
   community.postgresql.postgresql_query:
-    db: "{{ zabbix_server_database_name }}"
+    login_db: "{{ zabbix_server_database_name }}"
     query: "SELECT to_regclass('public.users') IS NOT NULL AS loaded"
     ssl_mode: "{{ 'verify-full' if zabbix_server_database_ca_file else 'prefer' }}"
     ca_cert: "{{ zabbix_server_database_ca_file if zabbix_server_database_ca_file else omit }}"
