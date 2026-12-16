@@ -29,7 +29,9 @@ metadata. Use unique metric names within the exporter.
 named object. A value is an observation unless an `above` threshold is set.
 A mount entry specifies `path`, source regex, `fstype` and `mode`. The check
 uses the visible mount when several binds share that path. Mounts require
-the profile's `lxc_target`. An optional recording profile defines
+the profile's `lxc_target`. An optional `companions` list on the primary
+profile publishes additional services with their own name and probes on
+the same exporter. Service names must be distinct. An optional recording profile defines
 `root`, `cameras` and `maximum_age` for per-camera Frigate files.
 
 ```yaml

@@ -163,8 +163,7 @@ def write_results(lines, directory):
             temporary.unlink(missing_ok=True)
 
 
-def main():
-    config = json.loads(Path("/etc/service-metrics.json").read_text(encoding="utf-8"))
+def collect(config):
     base = {"scope": "production", "service": config["service"]}
     recorded = int(time.time())
     lines, checks = [], []
@@ -185,6 +184,14 @@ def main():
     if config.get("mounts"):
         labels = base | {"lxc_target": config["lxc_target"]}
         lines.append(metric("homelab_lxc_mount_timestamp_seconds", labels, recorded))
+    return lines
+
+
+def main():
+    config = json.loads(Path("/etc/service-metrics.json").read_text(encoding="utf-8"))
+    lines = collect(config)
+    for companion in config.get("companions", []):
+        lines.extend(collect(companion))
     write_results(lines, config["directory"])
 
 

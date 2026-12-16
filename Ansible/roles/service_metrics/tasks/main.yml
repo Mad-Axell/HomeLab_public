@@ -8,6 +8,11 @@
       - service_metrics_profile.service is match('^[a-z0-9][a-z0-9-]*$')
       - service_metrics_profile.probes | default([]) | type_debug == 'list'
       - service_metrics_profile.mounts | default([]) | type_debug == 'list'
+      - service_metrics_profile.companions | default([]) | type_debug == 'list'
+      - >-
+        (service_metrics_profile.companions | default([]) | map(attribute='service') | list
+         + [service_metrics_profile.service]) | unique | length
+        == (service_metrics_profile.companions | default([]) | length + 1)
       - service_metrics_profile.probes | default([]) | length + service_metrics_profile.mounts | default([]) | length > 0
       - service_metrics_textfile_directory is match('^/')
     quiet: true
