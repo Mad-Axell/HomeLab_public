@@ -158,7 +158,7 @@ and the service report predicted changes. Limitations:
 
 Import `tasks_from: sandbox` on a Proxmox node with the existing isolated pool and
 a cached Debian template with Python 3.13. Set `whisper_webui_sandbox` with
-`vmid`, `pool`, `owner`, `ttl` (1?24 hours), `storage`, `template` (volume ID),
+`vmid`, `pool`, `owner`, `ttl` (1–24 hours), `storage`, `template` (volume ID),
 `bundle` (absolute controller path), and `sha256` for the bundle. The bundle
 contains a `manifest.json` of SHA-256 hashes, a local CTranslate2 model under
 `model/`, pinned Python wheels under `wheels/` including pip and faster-whisper
