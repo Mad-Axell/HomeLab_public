@@ -80,9 +80,11 @@ the default embedded SQLite, creates its database and role itself by default
 | `n8n_data_dir` | string | no | `"/opt/n8n/data"` | Host directory mounted into the container as `/home/node/.n8n`; owned by uid/gid 1000. |
 | `n8n_image` | string | no | `"docker.n8n.io/n8nio/n8n:stable"` | n8n image; pin `X.Y.Z` for a fixed version. |
 | `n8n_container_name` | string | no | `"n8n"` | n8n container name. |
+| `n8n_host_network` | boolean | no | `false` | Use host networking instead of publishing a bridge port. |
 | `n8n_web_port` | integer | no | `5678` | Host port publishing the web interface. |
 | `n8n_timezone` | string | no | `"Europe/Moscow"` | IANA timezone for workflow schedules. |
 | `n8n_db_host` | string | yes | `null` | PostgreSQL address; no default, asserted. |
+| `n8n_db_ca_file` | string | no | `null` | Absolute path to a readable PEM CA file whose directory is mounted read-only. Enables PostgreSQL TLS with hostname verification. |
 | `n8n_db_port` | integer | no | `5432` | PostgreSQL port. |
 | `n8n_db_name` | string | no | `"n8n"` | n8n database; created by the role when `n8n_manage_database` is `true`. |
 | `n8n_db_user` | string | no | `"n8n"` | n8n login; created by the role when `n8n_manage_database` is `true`. |
@@ -179,3 +181,5 @@ The role supports `--check --diff`. Limitations:
   `compose.yml`, `.env` and on-disk data.
 - Reruns are idempotent: a project already in the desired state reports no
   changes.
+
+When the Docker socket is absent or the project files would change, check mode skips Compose execution. The database driver is installed only when the role manages the database.

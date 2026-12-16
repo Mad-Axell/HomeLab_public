@@ -39,6 +39,10 @@ n8n_container_name: "n8n"
 # Целое число. Порт хоста, публикующий веб-интерфейс n8n.
 n8n_web_port: 5678
 
+# Boolean. Use the host network so the listener is subject to the host INPUT policy.
+# Логическое значение. Использовать сеть хоста, чтобы на порт действовала цепочка INPUT.
+n8n_host_network: false
+
 # String. IANA timezone used for workflow schedules (GENERIC_TIMEZONE and TZ).
 # Строка. Часовой пояс IANA для расписаний workflows (GENERIC_TIMEZONE и TZ).
 n8n_timezone: "Europe/Moscow"
@@ -53,6 +57,12 @@ n8n_timezone: "Europe/Moscow"
 # сервер - хост postgresql на 172.25.40.151, адрес приходит из playbook или
 # host_vars.
 n8n_db_host: null
+
+# String or null. Absolute path to a PEM CA file on the target. Enables
+# PostgreSQL certificate and name verification for n8n and database creation.
+# Строка или null. Абсолютный путь к PEM CA на целевом хосте. Включает
+# проверку сертификата и имени PostgreSQL в n8n и при создании базы.
+n8n_db_ca_file: null
 
 # Integer. PostgreSQL port.
 # Целое число. Порт PostgreSQL.

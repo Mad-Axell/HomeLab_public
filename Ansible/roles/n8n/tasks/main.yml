@@ -9,6 +9,7 @@
       - ansible_facts.os_family == 'Debian'
       - n8n_db_host is string
       - (n8n_db_host | string | trim | length) > 0
+      - n8n_db_ca_file is none or (n8n_db_ca_file is string and n8n_db_ca_file is match('^/'))
       - n8n_db_password_var is not none
       - n8n_encryption_key_var is not none
       - not (n8n_manage_database | bool) or n8n_db_admin_password_var is not none
@@ -42,6 +43,7 @@
   ansible.builtin.apt:
     name: "{{ n8n_database_packages }}"
     state: present
+  when: n8n_manage_database | bool
   register: n8n_database_packages_result
 
 # The service owns the database it lives in, as every application here does.
@@ -56,6 +58,8 @@
     login_user: "{{ n8n_db_admin_user }}"
     login_password: "{{ lookup('ansible.builtin.vars', n8n_db_admin_password_var) }}"
     login_db: "postgres"
+    ssl_mode: "{{ 'verify-full' if n8n_db_ca_file is not none else omit }}"
+    ca_cert: "{{ n8n_db_ca_file if n8n_db_ca_file is not none else omit }}"
     state: present
   when: n8n_manage_database | bool
   no_log: true
@@ -73,6 +77,8 @@
     login_port: "{{ n8n_db_port }}"
     login_user: "{{ n8n_db_admin_user }}"
     login_password: "{{ lookup('ansible.builtin.vars', n8n_db_admin_password_var) }}"
+    ssl_mode: "{{ 'verify-full' if n8n_db_ca_file is not none else omit }}"
+    ca_cert: "{{ n8n_db_ca_file if n8n_db_ca_file is not none else omit }}"
     state: present
   when: n8n_manage_database | bool
   no_log: true
@@ -127,6 +133,13 @@
   diff: false
   register: n8n_env_result
 
+# Inspect the Docker socket before using Compose in check mode.
+# Проверяем сокет Docker перед запуском Compose в режиме моделирования.
+- name: Check for the installed Docker daemon
+  ansible.builtin.stat:
+    path: "/var/run/docker.sock"
+  register: n8n_docker_socket
+
 # Start or update n8n through the Docker Compose v2 module; a changed
 # compose.yml or .env recreates the container through the module itself, so
 # no restart handler is needed.
@@ -140,6 +153,11 @@
       - "compose.yml"
     state: "{{ n8n_state }}"
   register: n8n_deployment_result
+  no_log: true
+  when: >-
+    not ansible_check_mode
+    or (n8n_docker_socket.stat.issock | default(false)
+        and not n8n_compose_result.changed and not n8n_env_result.changed)
 
 # Report the deployment result; results that can carry secrets are read only
 # by their changed flag.

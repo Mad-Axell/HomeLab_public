@@ -80,9 +80,11 @@ SQLite, по умолчанию сама создаёт базу и роль (`n
 | `n8n_data_dir` | string | no | `"/opt/n8n/data"` | Каталог хоста, монтируемый в контейнер как `/home/node/.n8n`; владелец uid/gid 1000. |
 | `n8n_image` | string | no | `"docker.n8n.io/n8nio/n8n:stable"` | Образ n8n; для фиксации версии укажите `X.Y.Z`. |
 | `n8n_container_name` | string | no | `"n8n"` | Имя контейнера n8n. |
+| `n8n_host_network` | boolean | no | `false` | Сеть хоста вместо публикации порта Docker bridge. |
 | `n8n_web_port` | integer | no | `5678` | Порт хоста, публикующий веб-интерфейс. |
 | `n8n_timezone` | string | no | `"Europe/Moscow"` | Часовой пояс IANA для расписаний workflows. |
 | `n8n_db_host` | string | yes | `null` | Адрес PostgreSQL; умолчания нет, проверяется assert. |
+| `n8n_db_ca_file` | string | no | `null` | Абсолютный путь к PEM CA. Каталог подключается только для чтения. Включает TLS PostgreSQL с проверкой имени. |
 | `n8n_db_port` | integer | no | `5432` | Порт PostgreSQL. |
 | `n8n_db_name` | string | no | `"n8n"` | База n8n; создаётся ролью при `n8n_manage_database: true`. |
 | `n8n_db_user` | string | no | `"n8n"` | Логин n8n; создаётся ролью при `n8n_manage_database: true`. |
@@ -180,3 +182,5 @@ secrets.yml и никогда не попадает в host_vars. Playbook по�
   сохраняет `compose.yml`, `.env` и данные на диске.
 - Повторные прогоны идемпотентны: проект уже в требуемом состоянии не
   сообщает изменений.
+
+Если сокет Docker ещё отсутствует или файлы проекта изменятся, check mode пропускает запуск Compose. Драйвер PostgreSQL устанавливается только при управлении базой из роли.
