@@ -1,0 +1,20 @@
+---
+# String. IPv4 address for the API listener.
+# Строка. IPv4-адрес API.
+alertmanager_listen_address: "127.0.0.1"
+
+# Integer. TCP port for the API listener.
+# Целое число. TCP-порт API.
+alertmanager_listen_port: 9093
+
+# Mapping or null. Complete Alertmanager routing and receiver configuration.
+# Словарь или null. Полная конфигурация маршрутов и получателей Alertmanager.
+alertmanager_configuration: null
+
+# Mapping. Optional exporter-toolkit TLS and authentication settings.
+# Словарь. Необязательные параметры TLS и аутентификации exporter-toolkit.
+alertmanager_web_configuration: {}
+
+# Boolean. Report package or configuration changes under the debug tag.
+# Логическое значение. Сообщать об изменениях пакета и настроек по тегу debug.
+alertmanager_debug_mode: false

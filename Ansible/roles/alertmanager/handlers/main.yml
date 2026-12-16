@@ -1,0 +1,8 @@
+---
+# Restart the standalone service when its arguments or rules have changed.
+# Перезапускаем отдельную службу после изменения параметров или правил.
+- name: Restart standalone Alertmanager
+  ansible.builtin.systemd_service:
+    name: "prometheus-alertmanager"
+    state: restarted
+  when: not ansible_check_mode

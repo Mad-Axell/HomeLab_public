@@ -1,0 +1,117 @@
+---
+# Validate required routing and the protection of a non-loopback listener.
+# Проверяем маршрутизацию и защиту слушателя за пределами loopback.
+- name: Validate standalone Alertmanager inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - alertmanager_listen_address is match('^[0-9.]+$')
+      - alertmanager_listen_port is integer and alertmanager_listen_port > 0 and alertmanager_listen_port < 65536
+      - alertmanager_configuration is mapping
+      - alertmanager_configuration.route is mapping
+      - alertmanager_configuration.receivers is sequence and alertmanager_configuration.receivers is not string
+      - alertmanager_web_configuration is mapping
+      - >-
+        alertmanager_listen_address == '127.0.0.1'
+        or (alertmanager_web_configuration.tls_server_config.cert_file | default('') | length > 0
+            and alertmanager_web_configuration.tls_server_config.key_file | default('') | length > 0
+            and (alertmanager_web_configuration.basic_auth_users | default({}) | length > 0
+                 or (alertmanager_web_configuration.tls_server_config.client_auth_type | default('') == 'RequireAndVerifyClientCert'
+                     and alertmanager_web_configuration.tls_server_config.client_ca_file | default('') | length > 0)))
+    quiet: true
+  no_log: true
+
+# Install the Debian service without starting its vendor default listener.
+# Устанавливаем пакет Debian без запуска слушателя с настройками поставщика.
+- name: Install Alertmanager without auto-start
+  ansible.builtin.apt:
+    name: "prometheus-alertmanager"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    policy_rc_d: 101
+  register: alertmanager_package
+
+# Detect a clean check-mode guest without its package configuration directories.
+# Определяем чистый гость в check mode, где пакет ещё не создал каталоги.
+- name: Check for the installed Alertmanager validator
+  ansible.builtin.stat:
+    path: "/usr/bin/amtool"
+    get_checksum: false
+    get_mime: false
+  register: alertmanager_validator
+
+# Validate the routing file before replacing live configuration.
+# Проверяем маршруты до замены рабочей конфигурации.
+- name: Apply the validated Alertmanager routing configuration
+  ansible.builtin.copy:
+    content: "{{ alertmanager_configuration | to_nice_yaml(indent=2, sort_keys=false) }}"
+    dest: "/etc/prometheus/alertmanager.yml"
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: "/usr/bin/amtool check-config %s"
+  no_log: true
+  diff: false
+  register: alertmanager_routing
+  notify: Restart standalone Alertmanager
+  when: alertmanager_validator.stat.exists
+
+# Write the optional TLS and access control file without exposing credential hashes.
+# Пишем дополнительный файл TLS и контроля доступа без вывода хешей учётных данных.
+- name: Apply Alertmanager web protection
+  ansible.builtin.copy:
+    content: "{{ alertmanager_web_configuration | to_nice_yaml(indent=2, sort_keys=false) }}"
+    dest: "/etc/prometheus/alertmanager-web.yml"
+    owner: root
+    group: prometheus
+    mode: "0640"
+  no_log: true
+  diff: false
+  register: alertmanager_web
+  notify: Restart standalone Alertmanager
+  when:
+    - alertmanager_validator.stat.exists
+    - alertmanager_web_configuration | length > 0
+
+# Set the listener and explicitly disable the peer listener for a standalone service.
+# Задаём адрес API и отключаем порт кластера для отдельной службы.
+- name: Configure Alertmanager service arguments
+  ansible.builtin.copy:
+    content: |
+      ARGS="--config.file=/etc/prometheus/alertmanager.yml --storage.path=/var/lib/prometheus/alertmanager --web.listen-address={{ alertmanager_listen_address }}:{{ alertmanager_listen_port }} --cluster.listen-address={{ ' --web.config.file=/etc/prometheus/alertmanager-web.yml' if alertmanager_web_configuration else '' }}"
+    dest: "/etc/default/prometheus-alertmanager"
+    owner: root
+    group: root
+    mode: "0644"
+  register: alertmanager_arguments
+  notify: Restart standalone Alertmanager
+  when: alertmanager_validator.stat.exists
+
+# Apply notifications before the calling play checks the API.
+# Применяем уведомления до проверки API вызывающим плейбуком.
+- name: Apply pending Alertmanager configuration changes
+  ansible.builtin.meta: flush_handlers
+
+# Ensure the configured standalone service is enabled and running.
+# Проверяем автозапуск и состояние настроенной отдельной службы.
+- name: Enable the configured Alertmanager service
+  ansible.builtin.systemd_service:
+    name: "prometheus-alertmanager"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# Display only safe change information.
+# Показываем только безопасную информацию об изменении.
+- name: Report standalone Alertmanager changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} standalone Alertmanager."
+  when:
+    - alertmanager_debug_mode
+    - >-
+      (alertmanager_package is defined and alertmanager_package.changed)
+      or (alertmanager_routing is defined and alertmanager_routing.changed)
+      or (alertmanager_web is defined and alertmanager_web.changed)
+      or (alertmanager_arguments is defined and alertmanager_arguments.changed)
+  tags: [debug]
