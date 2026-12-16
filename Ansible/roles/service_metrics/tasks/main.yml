@@ -55,6 +55,18 @@
   when: service_metrics_oidc_probe_enabled | bool
   register: service_metrics_oidc_probe_file
 
+# Install the optional pinned controller probe.
+# Устанавливаем необязательную пробу контроллера с закреплённым сертификатом.
+- name: Install the pinned controller probe
+  ansible.builtin.copy:
+    src: "service-metrics-unifi.py"
+    dest: "/usr/local/bin/service-metrics-unifi"
+    owner: root
+    group: root
+    mode: "0755"
+  when: service_metrics_unifi_probe_enabled | bool
+  register: service_metrics_unifi_probe_file
+
 # Install the public trust anchor used by local HTTPS probes.
 # Устанавливаем публичный сертификат для локальных HTTPS-проб.
 - name: Install service metrics public CA
@@ -120,6 +132,7 @@
     - >-
       (service_metrics_runner is defined and service_metrics_runner is changed)
       or (service_metrics_oidc_probe_file is defined and service_metrics_oidc_probe_file is changed)
+      or (service_metrics_unifi_probe_file is defined and service_metrics_unifi_probe_file is changed)
       or (service_metrics_config is defined and service_metrics_config is changed)
       or (service_metrics_unit_result is defined and service_metrics_unit_result is changed)
       or (service_metrics_timer is defined and service_metrics_timer is changed)

@@ -13,6 +13,7 @@ node_exporter и команды из профиля. Служба работае
 |---|---|---|
 | `service_metrics_profile` | `null` | Обязательный профиль приложения |
 | `service_metrics_oidc_probe_enabled` | `false` | Установить пробу OIDC для Viewer. На хосте требуется Python requests. |
+| `service_metrics_unifi_probe_enabled` | `false` | Установить пробу loopback-контроллера с закреплённым сертификатом. |
 | `service_metrics_ca_source` | `null` | Публичный CA на контроллере, копируется в `/etc/service-metrics-ca.pem` |
 | `service_metrics_textfile_directory` | `/var/lib/prometheus/node-exporter` | Действующий выходной каталог textfile |
 | `service_metrics_units` | Служба и таймер | Внутренний список юнитов |
@@ -22,6 +23,10 @@ node_exporter и команды из профиля. Служба работае
 проверяет доступ выделенного Viewer в Grafana и ожидаемый отказ OAuth2 Proxy.
 Отдельный профиль Vaultwarden проверяет штатный SSO и синхронизацию
 с помощью приглашённой учётной записи. Публикует результат проверок и их время.
+
+Проба контроллера перед входом проверяет SHA-256 сертификата. Она читает
+количество клиентов по точкам доступа и завершает сессию. При замене
+сертификата администратором обновите отпечаток в профиле.
 
 Профиль задаёт `service` и списки `probes` или `mounts`. У пробы есть
 `signal`, `argv`, необязательные `subject`, `environment` и список

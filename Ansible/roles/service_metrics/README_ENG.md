@@ -14,6 +14,7 @@ must contain trusted local read-only commands.
 |---|---|---|
 | `service_metrics_profile` | `null` | Required application profile |
 | `service_metrics_oidc_probe_enabled` | `false` | Install the optional OIDC viewer probe. Requires Python requests on that host. |
+| `service_metrics_unifi_probe_enabled` | `false` | Install the optional loopback controller probe with a configured certificate pin. |
 | `service_metrics_ca_source` | `null` | Optional public CA file on the controller, copied to `/etc/service-metrics-ca.pem` |
 | `service_metrics_textfile_directory` | `/var/lib/prometheus/node-exporter` | Existing textfile output directory |
 | `service_metrics_units` | Service and timer | Internal list of packaged units |
@@ -23,6 +24,10 @@ The OIDC viewer probe accepts its settings on stdin, verifies the internal CA,
 checks Grafana access with a dedicated viewer and verifies the OAuth2 Proxy
 rejection for that identity. A Vaultwarden profile can check native SSO and
 synchronization using a separate invited account. It exports explicit pass or fail samples and a timestamp.
+
+The controller probe checks the SHA-256 leaf certificate pin before login.
+It reads per-AP client counts and ends the session. Update the profile pin
+when the administrator rotates the controller certificate.
 
 A profile names the `service` and supplies `probes` or `mounts`. A probe has
 `signal`, `argv`, optional `subject`, `environment` and a list of regexes
