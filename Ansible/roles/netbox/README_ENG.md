@@ -84,3 +84,5 @@ missing release or Nginx installation are rendered when installed. Settings
 that contain credentials suppress diff output.
 
 The package list includes ACL tools for tasks executed as the NetBox system account.
+
+The restart and reload handlers only run on a real apply.

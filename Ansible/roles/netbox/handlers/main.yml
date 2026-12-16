@@ -1,15 +1,24 @@
 ---
+# Restart an installed web process after a real configuration change.
+# Перезапускаем установленный веб-сервис после реального изменения настроек.
 - name: Restart NetBox
   ansible.builtin.systemd:
     name: "netbox"
     state: restarted
+  when: not ansible_check_mode
 
+# Restart the job worker after applying the application configuration.
+# Перезапускаем воркер после применения настроек приложения.
 - name: Restart NetBox worker
   ansible.builtin.systemd:
     name: "netbox-rq"
     state: restarted
+  when: not ansible_check_mode
 
+# Reload the installed web server after validating its configuration.
+# Перечитываем настройки установленного веб-сервера после проверки.
 - name: Reload nginx
   ansible.builtin.systemd:
     name: "nginx"
     state: reloaded
+  when: not ansible_check_mode

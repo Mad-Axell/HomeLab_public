@@ -9,3 +9,5 @@ an external Redis, served by gunicorn behind nginx.
 PostgreSQL TLS / TLS PostgreSQL: `netbox_database_sslmode`, `netbox_database_sslrootcert`.
 
 The role installs ACL tools for Ansible privilege changes. Роль устанавливает ACL-инструменты для смены пользователя Ansible.
+
+Check mode skips handlers. Обработчики пропускаются в check mode.
