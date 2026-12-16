@@ -237,6 +237,7 @@
   diff: false
   notify: Restart Grafana server
   register: grafana_tls_result
+  tags: [grafana_tls]
 
 # Render Grafana settings once the TLS material, if requested, is available.
 # Записываем настройки Grafana после установки комплекта TLS при его использовании.

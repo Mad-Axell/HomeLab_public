@@ -56,9 +56,9 @@
   register: grafana_logout_code_result
   when: not ansible_check_mode or not grafana_logout_directory_result.changed
 
-# Store TLS material and Basic API credentials as root-only systemd inputs.
-# Храним TLS-комплект и учётные данные Basic API как доступные только root входы systemd.
-- name: Install Grafana logout handler credentials
+# Store TLS material as root-only systemd inputs.
+# Храним TLS-комплект как доступные только root входы systemd.
+- name: Install Grafana logout TLS files
   ansible.builtin.copy:
     content: "{{ item.content }}"
     dest: "/etc/grafana-logout/credentials/{{ item.name }}"
@@ -73,8 +73,22 @@
     - name: "server.key"
       content: "{{ vault_grafana_logout_tls_key }}"
       validator: "/usr/bin/openssl pkey -in %s -check -noout"
-    - name: "grafana-admin-password"
-      content: "{{ vault_grafana_logout_admin_password }}"
+  no_log: true
+  diff: false
+  notify: Restart Grafana logout handler
+  register: grafana_logout_tls_result
+  when: not ansible_check_mode or not (grafana_logout_directory_result.changed | default(false))
+  tags: [grafana_tls]
+
+# Store the native API password as a separate root-only credential.
+# Храним пароль штатного API отдельно в файле, доступном только root.
+- name: Install the Grafana logout API password
+  ansible.builtin.copy:
+    content: "{{ vault_grafana_logout_admin_password }}"
+    dest: "/etc/grafana-logout/credentials/grafana-admin-password"
+    owner: root
+    group: root
+    mode: "0600"
   no_log: true
   diff: false
   notify: Restart Grafana logout handler
@@ -132,6 +146,7 @@
       (grafana_logout_package_result is defined and grafana_logout_package_result.changed)
       or (grafana_logout_directory_result is defined and grafana_logout_directory_result.changed)
       or (grafana_logout_code_result is defined and grafana_logout_code_result.changed)
+      or (grafana_logout_tls_result is defined and grafana_logout_tls_result.changed)
       or (grafana_logout_credentials_result is defined and grafana_logout_credentials_result.changed)
       or (grafana_logout_config_result is defined and grafana_logout_config_result.changed)
       or (grafana_logout_unit_result is defined and grafana_logout_unit_result.changed)

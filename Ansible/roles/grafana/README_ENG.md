@@ -242,7 +242,8 @@ loads them on its next scan. The call requires no secrets or restart.
 For this entry point, `--check --diff` checks the destination and
 rendering and previews file changes. Verify publication and panel data
 separately in the running Grafana. The `debug` tag reports file changes
-when `grafana_debug_mode` is enabled.
+when `grafana_debug_mode` is enabled. The `grafana_tls` tag updates the TLS
+files of an installed server and notifies the restart handler.
 
 ## Check mode and diff mode
 

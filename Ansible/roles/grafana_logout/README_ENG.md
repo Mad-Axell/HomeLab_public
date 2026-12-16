@@ -2,6 +2,9 @@
 
 Runs an internal HTTPS listener for a single Keycloak OIDC client. It validates RS256 logout events and bounds the lifetime and replay of each event. It maps the verified subject to the exact Grafana login and uses the native loopback Admin API to revoke that user's sessions. One event revokes all Grafana sessions for the mapped user. An event for a user absent from Grafana succeeds without changes.
 
+The `grafana_tls` tag updates TLS files on the installed listener and
+notifies the restart handler.
+
 ## Inputs
 
 | Variable | Type | Default | Purpose |
