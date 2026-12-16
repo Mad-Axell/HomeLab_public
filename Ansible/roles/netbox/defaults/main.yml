@@ -90,18 +90,12 @@ netbox_packages:
   - "sudo"
   - "acl"
 
-# List of strings. Extra pip requirement specifiers added to the requirements.txt
-# install, used to pin transitive dependencies the release leaves unbounded.
-# pymdown-extensions 13.x is incompatible with the Markdown version NetBox pins and
-# aborts the bundled documentation build with 'Highlight.__init__() missing 1
-# required positional argument: md'.
-# Список строк. Дополнительные спецификаторы пакетов pip, добавляемые к установке
-# requirements.txt, чтобы запинить транзитивные зависимости, которые выпуск не
-# ограничивает. pymdown-extensions 13.x несовместим с запиненной NetBox версией
-# Markdown и обрывает сборку встроенной документации ошибкой
-# 'Highlight.__init__() missing 1 required positional argument: md'.
+# List of strings. Additional pip requirements applied with the release's requirements.txt.
+# Список строк. Дополнительные ограничения pip для установки вместе с requirements.txt выпуска.
+# NetBox 4.6.10 pins mkdocstrings 1.0.6, which needs the pre-12.2 highlighting API.
+# NetBox 4.6.10 фиксирует mkdocstrings 1.0.6, которому нужен API подсветки до 12.2.
 netbox_pip_extra_requirements:
-  - "pymdown-extensions<13"
+  - "pymdown-extensions<12.2"
 
 # Application
 # Приложение

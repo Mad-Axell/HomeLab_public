@@ -13,3 +13,5 @@ The role installs ACL tools for Ansible privilege changes. Роль устана
 Check mode skips handlers. Обработчики пропускаются в check mode.
 
 A planned Nginx symlink appears in the dry run once Nginx is installed. В check mode можно увидеть план ссылки Nginx после установки пакета.
+
+NetBox 4.6.10 docs / справка NetBox 4.6.10: `pymdown-extensions<12.2`.

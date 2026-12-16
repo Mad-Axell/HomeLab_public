@@ -42,14 +42,9 @@ role refuses a configuration that gives both the same value.
 
 ## Transitive pip dependencies
 
-The release `requirements.txt` pins direct dependencies and leaves transitive
-ones unbounded — and the newest version is not guaranteed compatible.
-pymdown-extensions 13.x turned out incompatible with the pinned Markdown version
-and aborted the bundled documentation build with `Highlight.__init__() missing 1
-required positional argument: md`, which reads as a problem in NetBox sources
-rather than dependency resolution. `netbox_pip_extra_requirements` appends
-specifiers to the same pip invocation, so the constraint reaches the resolver
-instead of being patched by a separate downgrade afterwards.
+NetBox 4.6.10 pins mkdocstrings 1.0.6. Its documentation build requires
+`pymdown-extensions<12.2`. The role passes this constraint to the pip resolver
+together with the release requirements. [Upstream compatibility issue](https://github.com/mkdocstrings/mkdocstrings/issues/829).
 
 ## The API token is created once
 
