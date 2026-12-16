@@ -6,6 +6,23 @@
 # Логическое значение. Включает уведомления об изменениях в debug-выводе.
 immich_debug_mode: false
 
+# Mapping or null. VMID, pool, template, storage and lease settings for the isolated fixture.
+# Словарь или null. VMID, пул, шаблон, хранилище и срок аренды изолированного стенда.
+immich_native_fixture: null
+
+# String or null. Controller directory with verified vendor Docker packages for the fixture.
+# Строка или null. Каталог проверенных пакетов Docker на контроллере для стенда.
+immich_fixture_package_source: null
+
+# List of strings. Required vendor packages and their validated digest manifest.
+# Список строк. Пакеты поставщика и проверенный список их контрольных сумм.
+immich_fixture_package_files:
+  - "docker-ce.deb"
+  - "docker-ce-cli.deb"
+  - "containerd.io.deb"
+  - "docker-compose-plugin.deb"
+  - "SHA256SUMS"
+
 # String. Desired Docker Compose project state: present or absent.
 # Строка. Требуемое состояние проекта Docker Compose: present или absent.
 immich_state: "present"

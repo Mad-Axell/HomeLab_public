@@ -1,0 +1,161 @@
+#!/usr/bin/python3
+"""Exercise a real, networkless Docker Compose writer in a disposable LXC."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+
+
+ROOT = Path("/opt/immich-fixture")
+PACKAGES = ("docker-ce.deb", "docker-ce-cli.deb", "containerd.io.deb", "docker-compose-plugin.deb")
+
+
+def command(*args, env=None, check=True, timeout=30):
+    return subprocess.run(args, env=env, check=check, timeout=timeout, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+def build_rootfs(directory):
+    root = directory / "rootfs"
+    for binary, destination in (("/bin/dash", "/bin/sh"), ("/bin/sleep", "/bin/sleep")):
+        target = root / destination.lstrip("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(binary, target)
+        for line in command("ldd", binary).stdout.splitlines():
+            path = next((token for token in line.split() if token.startswith("/")), None)
+            if path:
+                library = root / path.lstrip("/")
+                library.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, library)
+    archive = directory / "image.tar"
+    with tarfile.open(archive, "w") as stream:
+        stream.add(root, arcname=".")
+    return archive
+
+
+def write_project(path, data):
+    path.write_text(f"""services:
+  writer:
+    image: homelab-fixture:local
+    pull_policy: never
+    network_mode: none
+    restart: "no"
+    command:
+      - /bin/sh
+      - -eu
+      - -c
+      - 'test -r /data/.homelab-storage-id; printf verified > /data/compose-write; sleep 40'
+    volumes:
+      - type: bind
+        source: {data}
+        target: /data
+        bind:
+          create_host_path: false
+""", encoding="utf-8")
+
+
+def start_daemon(kernel, socket, env, log):
+    log.write_text("", encoding="utf-8")
+    with log.open("ab") as output:
+        daemon = subprocess.Popen(
+            ["dockerd", "--host", socket, "--data-root", str(kernel / "data"),
+             "--exec-root", str(kernel / "exec"), "--pidfile", str(kernel / "docker.pid"),
+             "--iptables=false", "--ip6tables=false", "--ip-masq=false", "--bridge=none"],
+            env=env, stdout=output, stderr=subprocess.STDOUT,
+        )
+    try:
+        for _ in range(25):
+            if daemon.poll() is not None:
+                raise RuntimeError("The isolated Docker daemon exited")
+            if command("docker", "info", env=env, check=False, timeout=4).returncode == 0:
+                return daemon
+            time.sleep(1)
+        raise RuntimeError("The isolated Docker daemon did not become ready")
+    except Exception as error:
+        stop_daemon(daemon)
+        evidence = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-24:])
+        raise RuntimeError(f"{error}\n{evidence}") from error
+
+
+def stop_daemon(daemon):
+    if daemon.poll() is None:
+        daemon.terminate()
+        daemon.wait(timeout=45)
+
+
+def prove_compose(env, directory):
+    source = Path("/mnt/immich")
+    marker = source / ".homelab-storage-id"
+    assert marker.read_text(encoding="ascii").strip() == "sandbox-immich:fixture"
+    project = directory / "compose.yml"
+    write_project(project, source)
+    base = ["docker", "compose", "-f", str(project), "-p", "immich-native-fixture"]
+    command(*base, "up", "-d", env=env)
+    container = command(*base, "ps", "-q", env=env).stdout.strip()
+    assert container, "The fixture writer was not started"
+    inspected = json.loads(command("docker", "inspect", container, env=env).stdout)[0]
+    assert inspected["HostConfig"]["NetworkMode"] == "none"
+    assert inspected["HostConfig"]["RestartPolicy"]["Name"] in ("", "no")
+    mount = next(item for item in inspected["Mounts"] if item["Destination"] == "/data")
+    assert mount["Source"] == str(source) and mount["Type"] == "bind" and mount["RW"]
+    sentinel = source / "compose-write"
+    for _ in range(20):
+        if sentinel.exists() and sentinel.read_text(encoding="ascii") == "verified":
+            break
+        time.sleep(0.25)
+    else:
+        raise RuntimeError("The nested container did not write through the synthetic bind")
+    sentinel.unlink()
+    print("PASS unprivileged nested Docker and writable synthetic /data bind", flush=True)
+
+    missing = directory / "missing"
+    negative = directory / "compose-missing.yml"
+    write_project(negative, missing)
+    result = command("docker", "compose", "-f", str(negative), "-p", "immich-negative",
+                     "up", "-d", env=env, check=False)
+    assert result.returncode and "does not exist" in result.stdout and not missing.exists(), result.stdout
+    print("PASS Compose refused a missing host path without creating one", flush=True)
+    return base
+
+
+def main():
+    package_dir = ROOT / "packages"
+    subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=package_dir, timeout=30, check=True)
+    binaries = ROOT / "binaries"
+    binaries.mkdir(exist_ok=True)
+    for name in PACKAGES:
+        command("dpkg-deb", "-x", str(package_dir / name), str(binaries), timeout=80)
+    compose = next((binaries / "usr").glob("lib*/docker/cli-plugins/docker-compose"))
+    with tempfile.TemporaryDirectory(prefix="docker-run-", dir=ROOT) as workspace:
+        directory = Path(workspace)
+        plugin = directory / "client/cli-plugins/docker-compose"
+        plugin.parent.mkdir(parents=True)
+        plugin.symlink_to(compose)
+        sock = f"unix://{directory / 'docker.sock'}"
+        env = os.environ | {"PATH": f"{binaries / 'usr/bin'}:{os.environ['PATH']}",
+                            "DOCKER_HOST": sock, "DOCKER_CONFIG": str(plugin.parent.parent)}
+        daemon_args = (directory, sock, env, directory / "daemon.log")
+        daemon = start_daemon(*daemon_args)
+        try:
+            print(command("docker", "version", "--format", "{{.Server.Version}}", env=env).stdout.strip(), flush=True)
+            print(command("docker", "compose", "version", env=env).stdout.strip(), flush=True)
+            command("docker", "import", str(build_rootfs(directory)), "homelab-fixture:local", env=env)
+            base = prove_compose(env, directory)
+        finally:
+            stop_daemon(daemon)
+        daemon = start_daemon(*daemon_args)
+        try:
+            running = command(*base, "ps", "-q", "--status", "running", env=env).stdout.strip()
+            assert not running, "The fixture writer restarted without its controller"
+            print("PASS the writer remained stopped after a Docker daemon restart", flush=True)
+        finally:
+            stop_daemon(daemon)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,8 @@
 # immich
 
+Точка входа `native_fixture` проверяет вложенный Docker на отдельном LXC с синтетическим носителем.
+The `native_fixture` entry point checks nested Docker in a separate LXC with synthetic storage.
+
 ## Русский
 
 Разворачивает Immich как проект Docker Compose v2 на хосте с уже установленным Docker: сервер и контейнер машинного обучения, база и расширения на внешнем PostgreSQL, очередь на внешнем Redis. Обратный прокси Traefik и монтирование фотохранилища вне задач роли.

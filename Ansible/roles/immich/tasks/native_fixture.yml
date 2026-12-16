@@ -1,0 +1,86 @@
+---
+# Validate the exact sandbox resources before staging test files.
+# Проверяем точные ресурсы песочницы перед подготовкой файлов проверки.
+- name: Validate Immich native fixture inputs
+  ansible.builtin.assert:
+    that:
+      - immich_native_fixture is mapping
+      - immich_native_fixture.vmid is integer and immich_native_fixture.vmid >= 483 and immich_native_fixture.vmid <= 499
+      - immich_native_fixture.pool is match('^[a-zA-Z0-9_-]+$')
+      - immich_native_fixture.storage is match('^[a-zA-Z0-9_-]+$')
+      - immich_native_fixture.template is match('^[a-zA-Z0-9_-]+:vztmpl/[a-zA-Z0-9_.-]+$')
+      - immich_native_fixture.staging is match('^/var/lib/vz/immich-fixture-[0-9]+$')
+      - immich_native_fixture.owner is match('^[a-zA-Z0-9_-]+$')
+      - immich_native_fixture.ttl is integer and immich_native_fixture.ttl >= 1 and immich_native_fixture.ttl <= 24
+      - immich_fixture_package_source is string and immich_fixture_package_source.startswith('/')
+
+# Prepare a protected directory for vendor packages and synthetic storage.
+# Готовим защищённый каталог пакетов поставщика и синтетического хранилища.
+- name: Create the Immich fixture staging directory
+  ansible.builtin.file:
+    path: "{{ immich_native_fixture.staging }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  register: immich_fixture_staging_result
+
+# Transfer only the signed-repository packages for this offline fixture.
+# Передаём только пакеты из подписанного репозитория для автономной проверки.
+- name: Stage the matched Docker packages
+  ansible.builtin.copy:
+    src: "{{ immich_fixture_package_source }}/{{ item }}"
+    dest: "{{ immich_native_fixture.staging }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ immich_fixture_package_files }}"
+  when: not ansible_check_mode
+  register: immich_fixture_package_result
+
+# Transfer the test entry point from the checked-out role.
+# Передаём точку входа проверки из проверяемой версии роли.
+- name: Stage the nested Docker test
+  ansible.builtin.copy:
+    src: native_fixture_guest.py
+    dest: "{{ immich_native_fixture.staging }}/native_fixture_guest.py"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode
+  register: immich_fixture_script_result
+
+# Run the fixture via Proxmox console without a guest NIC or live data.
+# Выполняем проверку через Proxmox в госте без сетевого интерфейса и рабочих данных.
+- name: Run the isolated Immich Docker platform fixture
+  ansible.builtin.script:
+    cmd: >-
+      native_fixture_proxmox.py
+      --vmid {{ immich_native_fixture.vmid | string | quote }}
+      --pool {{ immich_native_fixture.pool | quote }}
+      --template {{ immich_native_fixture.template | quote }}
+      --storage {{ immich_native_fixture.storage | quote }}
+      --staging {{ immich_native_fixture.staging | quote }}
+      --owner {{ immich_native_fixture.owner | quote }}
+      --ttl {{ immich_native_fixture.ttl | string | quote }}
+      {{ '--check' if ansible_check_mode else '' }}
+    executable: /usr/bin/python3
+  check_mode: false
+  register: immich_fixture_run_result
+  changed_when: "'CREATED isolated CT' in immich_fixture_run_result.stdout"
+
+# Report the native fixture observations and any staging changes.
+# Сообщаем результаты проверки и изменения её подготовительных файлов.
+- name: Display the Immich native fixture evidence
+  ansible.builtin.debug:
+    msg: "{{ immich_fixture_run_result.stdout_lines }}"
+  when:
+    - immich_debug_mode
+    - immich_fixture_run_result is defined
+    - >-
+      immich_fixture_run_result.changed
+      or (immich_fixture_staging_result is defined and immich_fixture_staging_result.changed)
+      or (immich_fixture_package_result is defined and immich_fixture_package_result.changed)
+      or (immich_fixture_script_result is defined and immich_fixture_script_result.changed)
+      or immich_fixture_run_result is succeeded
+  tags: [debug]

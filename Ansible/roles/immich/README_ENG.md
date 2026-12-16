@@ -1,5 +1,23 @@
 # immich
 
+The `native_fixture` entry point runs on Proxmox and requires the Debian
+LXC template, a local disk storage, Python 3 and the official Docker
+packages already checked against a signed vendor index. It creates or
+reuses a stopped guest in a reserved fixture VMID range and uses no
+guest NIC, credentials or application data. The guest runs a local
+synthetic Compose writer and is stopped when the test ends.
+
+| Fixture input | Type and default | Purpose |
+|---|---|---|
+| `immich_native_fixture` | map or null, null | VMID, pool, template, storage, host staging path, owner and lease hours |
+| `immich_fixture_package_source` | string or null, null | Controller directory with the four vendor packages and their validated digest manifest |
+| `immich_fixture_package_files` | list of strings | Internal package names and digest manifest transferred to the fixture |
+
+Check mode validates the selected guest and previews the staging directory.
+The live fixture verifies the writable bind, refuses an absent host
+directory and verifies that the writer remains stopped after a Docker
+daemon restart.
+
 This role deploys Immich (photo library with machine-learning face and object
 recognition) as a Docker Compose v2 project on a target host with Docker
 already installed — in this project the `immich` host (172.25.40.92, LXC 422).
