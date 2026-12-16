@@ -50,10 +50,17 @@ services:
   immich-machine-learning:
     image: {{ immich_ml_image }}
     container_name: immich-machine-learning
+{% if immich_storage_guard or immich_ml_model_revision is not none %}
+    environment:
+{% if immich_storage_guard %}
+      TZ: {{ immich_timezone | to_json }}
+{% endif %}
+{% if immich_ml_model_revision is not none %}
+      MACHINE_LEARNING_MODEL_REVISION: {{ immich_ml_model_revision | to_json }}
+{% endif %}
+{% endif %}
 {% if immich_storage_guard %}
     restart: "no"
-    environment:
-      TZ: {{ immich_timezone | to_json }}
     volumes:
       - type: bind
         source: {{ immich_ml_cache_dir | to_json }}

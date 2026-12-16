@@ -95,6 +95,10 @@ immich_server_image: "ghcr.io/immich-app/immich-server:release"
 # Строка. Образ машинного обучения Immich; тег должен совпадать с образом сервера.
 immich_ml_image: "ghcr.io/immich-app/immich-machine-learning:release"
 
+# String or null. Runtime model revision expected by the staged model cache.
+# Строка или null. Ревизия, соответствующая подготовленному кэшу моделей.
+immich_ml_model_revision: null
+
 # Integer. Host port publishing the Immich web interface.
 # Целое число. Порт хоста, публикующий веб-интерфейс Immich.
 immich_web_port: 2283

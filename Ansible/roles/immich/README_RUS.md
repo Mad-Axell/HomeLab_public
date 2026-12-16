@@ -155,6 +155,7 @@ compose-контейнеров, как описано в каталоге Docs. 
 | `immich_ml_cache_dir` | string | no | `"/opt/immich/model-cache"` | Каталог хоста, монтируемый в ML-контейнер как `/cache`. |
 | `immich_server_image` | string | no | `"ghcr.io/immich-app/immich-server:release"` | Образ сервера; для фиксации версии укажите `vX.Y.Z`. |
 | `immich_ml_image` | string | no | `"ghcr.io/immich-app/immich-machine-learning:release"` | Образ машинного обучения; тег должен совпадать с сервером. |
+| `immich_ml_model_revision` | string or null | no | `null` | Ревизия экспорта, соответствующая подготовленному кэшу моделей. |
 | `immich_web_port` | integer | no | `2283` | Порт хоста, публикующий веб-интерфейс. |
 | `immich_timezone` | string | no | `"Europe/Moscow"` | Часовой пояс IANA для меток времени библиотеки. |
 | `immich_db_host` | string | yes | `null` | Адрес PostgreSQL; умолчания нет, проверяется assert. |

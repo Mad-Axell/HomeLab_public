@@ -9,6 +9,8 @@ An optional fixture run exercises the released application API with synthetic im
 
 Защищённый профиль запускает Immich через один контроллер и проверяет CIFS внутри контейнера.
 The guarded profile uses one Compose controller and verifies CIFS inside the container.
+Ревизия ML может быть закреплена под подготовленный кэш моделей.
+The ML model revision can be pinned to match the staged cache.
 
 ## Русский
 

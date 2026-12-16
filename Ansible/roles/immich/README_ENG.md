@@ -155,6 +155,7 @@ and secrets are passed by variable name through `*_password_var`.
 | `immich_ml_cache_dir` | string | no | `"/opt/immich/model-cache"` | Host directory mounted into the ML container as `/cache`. |
 | `immich_server_image` | string | no | `"ghcr.io/immich-app/immich-server:release"` | Server image; pin `vX.Y.Z` for a fixed version. |
 | `immich_ml_image` | string | no | `"ghcr.io/immich-app/immich-machine-learning:release"` | Machine-learning image; must match the server tag. |
+| `immich_ml_model_revision` | string or null | no | `null` | Optional export revision expected by the staged cache. |
 | `immich_web_port` | integer | no | `2283` | Host port publishing the web interface. |
 | `immich_timezone` | string | no | `"Europe/Moscow"` | IANA timezone for library timestamps. |
 | `immich_db_host` | string | yes | `null` | PostgreSQL address; no default, asserted. |

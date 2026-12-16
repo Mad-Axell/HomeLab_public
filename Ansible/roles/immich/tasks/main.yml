@@ -14,6 +14,7 @@
       - immich_redis_username is none or (immich_redis_username is match('^[a-zA-Z0-9_-]+$') and immich_redis_password_var is not none)
       - immich_redis_database is none or (immich_redis_database is integer and immich_redis_database >= 0)
       - immich_db_password_var is not none
+      - immich_ml_model_revision is none or (immich_ml_model_revision is string and immich_ml_model_revision is match('^[a-zA-Z0-9._-]+$'))
       - not (immich_manage_database | bool) or immich_db_admin_password_var is not none
       - >-
         not immich_storage_guard or (immich_storage_source is string and immich_storage_marker is string
