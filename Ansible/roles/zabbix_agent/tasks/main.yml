@@ -182,7 +182,9 @@
     ansible_httpapi_ca_path: "{{ zabbix_agent_api_ca_path }}"
     ansible_user: "{{ zabbix_agent_api_user }}"
     ansible_httpapi_pass: "{{ lookup('ansible.builtin.vars', zabbix_agent_api_password_var) }}"
-  when: zabbix_agent_register | bool
+  when:
+    - zabbix_agent_register | bool
+    - not ansible_check_mode or not zabbix_agent_group_result.changed
   # Макросы - аргумент модуля, и Ansible печатает аргументы при падении задачи. С тех пор
   # как через них проходит секрет, вывод приходится скрывать. Цена известна: настоящая
   # ошибка API тоже перестаёт быть видимой, и диагностировать её приходится, временно сняв
