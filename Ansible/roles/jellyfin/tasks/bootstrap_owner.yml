@@ -21,6 +21,9 @@
     status_code: 200
   check_mode: false
   register: jellyfin_owner_startup_state
+  retries: 12
+  delay: 3
+  until: jellyfin_owner_startup_state.json.StartupWizardCompleted | default(none) is boolean
 
 # Configure the supplied administrator only during a fresh wizard.
 # Настраиваем заданного администратора только в новом мастере.
