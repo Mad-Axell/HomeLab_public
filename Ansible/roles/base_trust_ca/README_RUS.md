@@ -12,7 +12,7 @@
 
 - Проверяет вход: Debian-семейство, непустой PEM с `BEGIN CERTIFICATE`.
 - Пишет якорь доверия в `/usr/local/share/ca-certificates/`.
-- По изменению файла вызывает `update-ca-certificates` через handler.
+- При изменении файла или отсутствии ссылки вызывает `update-ca-certificates` через handler.
 
 ## Требования
 
