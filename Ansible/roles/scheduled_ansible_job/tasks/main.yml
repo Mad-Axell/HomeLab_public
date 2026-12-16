@@ -1,0 +1,33 @@
+---
+# Require a named job without introducing command or credential output.
+# Проверяем имя и команду задания без вывода команды или учётных данных.
+- name: Validate the scheduled controller job
+  ansible.builtin.assert:
+    that:
+      - scheduled_ansible_job_name is string and scheduled_ansible_job_name | trim | length > 0
+      - scheduled_ansible_job_command is string and scheduled_ansible_job_command | trim | length > 0
+      - scheduled_ansible_job_hour is match('^([01]?[0-9]|2[0-3])$')
+      - scheduled_ansible_job_minute is match('^[0-5]?[0-9]$')
+    quiet: true
+
+# Keep one idempotent daily entry in the controller user's crontab.
+# Поддерживаем одну идемпотентную ежедневную запись в crontab контроллера.
+- name: Schedule the daily controller job
+  ansible.builtin.cron:
+    name: "{{ scheduled_ansible_job_name }}"
+    job: "{{ scheduled_ansible_job_command }}"
+    hour: "{{ scheduled_ansible_job_hour }}"
+    minute: "{{ scheduled_ansible_job_minute }}"
+    state: present
+  register: scheduled_ansible_job_cron_result
+
+# Report the changed schedule without printing the command.
+# Сообщаем об изменении расписания без вывода команды.
+- name: Report the controller schedule change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'Updated' }} the daily job {{ scheduled_ansible_job_name }}."
+  when:
+    - scheduled_ansible_job_debug_mode | bool
+    - scheduled_ansible_job_cron_result is defined
+    - scheduled_ansible_job_cron_result.changed
+  tags: [debug]

@@ -1,0 +1,20 @@
+---
+# String or null. Unique crontab entry name.
+# Строка или null. Уникальное имя записи в crontab.
+scheduled_ansible_job_name: null
+
+# String or null. Complete command to execute under the current controller user.
+# Строка или null. Команда для запуска от текущего пользователя контроллера.
+scheduled_ansible_job_command: null
+
+# String. Controller-local hour for the daily run.
+# Строка. Час ежедневного запуска по времени контроллера.
+scheduled_ansible_job_hour: "2"
+
+# String. Minute for the daily run.
+# Строка. Минута ежедневного запуска.
+scheduled_ansible_job_minute: "17"
+
+# Boolean. Report a changed crontab entry.
+# Логическое значение. Сообщать об изменении записи crontab.
+scheduled_ansible_job_debug_mode: false

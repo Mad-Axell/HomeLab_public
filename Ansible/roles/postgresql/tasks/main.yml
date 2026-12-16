@@ -44,6 +44,7 @@
       - vault_postgresql_tls_private_key is defined and vault_postgresql_tls_private_key is string and vault_postgresql_tls_private_key | length > 0
   when: postgresql_tls_directory is not none
   no_log: true
+  tags: [postgresql_tls]
 
 # Install postgresql-common on its own first. It creates the postgres system user without
 # creating a cluster, which lets the data directory be handed over before the server
@@ -115,7 +116,8 @@
     group: "postgres"
     mode: "0755"
   register: postgresql_tls_directory_result
-  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_common_result.changed)
+  when: postgresql_tls_directory is not none and not (ansible_check_mode and postgresql_common_result.changed | default(false))
+  tags: [postgresql_tls]
 
 # Install the issued chain and root certificate.
 # Устанавливаем выпущенную цепочку и корневой сертификат.
@@ -135,7 +137,10 @@
     label: "{{ item.filename }}"
   register: postgresql_tls_certificate_result
   notify: Reload PostgreSQL
-  when: postgresql_tls_directory is not none and not (ansible_check_mode and (postgresql_common_result.changed or postgresql_tls_directory_result.changed))
+  when: >-
+    postgresql_tls_directory is not none and not (ansible_check_mode and
+    (postgresql_common_result.changed | default(false) or postgresql_tls_directory_result.changed))
+  tags: [postgresql_tls]
 
 # Protect the server key and reload the cluster when the key is renewed.
 # Защищаем ключ сервера и перечитываем конфигурацию кластера при обновлении ключа.
@@ -150,7 +155,10 @@
   diff: false
   register: postgresql_tls_key_result
   notify: Reload PostgreSQL
-  when: postgresql_tls_directory is not none and not (ansible_check_mode and (postgresql_common_result.changed or postgresql_tls_directory_result.changed))
+  when: >-
+    postgresql_tls_directory is not none and not (ansible_check_mode and
+    (postgresql_common_result.changed | default(false) or postgresql_tls_directory_result.changed))
+  tags: [postgresql_tls]
 
 # Now the server itself. The Debian packaging creates the default cluster inside the data
 # root, which at this point is the external storage.
@@ -233,7 +241,8 @@
   register: postgresql_cluster_result
   changed_when: false
   check_mode: false
-  when: not (ansible_check_mode and postgresql_common_result.changed)
+  when: not (ansible_check_mode and postgresql_common_result.changed | default(false))
+  tags: [postgresql_tls]
 
 - name: Resolve the managed cluster
   ansible.builtin.set_fact:
@@ -242,6 +251,7 @@
     postgresql_cluster_data_directory: "{{ postgresql_cluster_result.stdout_lines[0].split()[5] }}"
     postgresql_cluster_online: "{{ postgresql_cluster_result.stdout_lines[0].split()[3] is match('^online') }}"
   when: postgresql_cluster_result.stdout_lines | default([]) | length > 0
+  tags: [postgresql_tls]
 
 - name: Require exactly one cluster to manage
   ansible.builtin.assert:
@@ -252,6 +262,7 @@
       {{ postgresql_cluster_result.stdout_lines | length }}. This role manages the single
       cluster the distribution creates; remove the extra ones or manage them separately.
   when: not ansible_check_mode or postgresql_cluster_version is defined
+  tags: [postgresql_tls]
 
 # Confirm the cluster really landed on the external storage. The check above ran before
 # initdb; this one proves the outcome rather than the intent.
@@ -324,6 +335,7 @@
 # сервере, ещё не принявшем новые правила аутентификации.
 - name: Apply pending PostgreSQL restarts
   ansible.builtin.meta: flush_handlers
+  tags: [postgresql_tls]
 
 - name: Create the PostgreSQL roles
   community.postgresql.postgresql_user:

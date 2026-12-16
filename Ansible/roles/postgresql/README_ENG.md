@@ -41,6 +41,8 @@ The key has mode `0600` and is hidden from output and diffs. A certificate or ke
 change notifies the cluster reload handler. Check mode skips TLS file copies if the
 directory would be created or changed. On an empty host, check mode forecasts
 package changes and skips operations that need the future system account or cluster.
+On an installed host, the `postgresql_tls` tag installs new TLS files and reloads
+the running cluster without installing packages or changing database grants.
 
 Each `postgresql_databases` entry can declare an `extensions` list. The local
 `postgres` administrator installs those extensions and their dependencies.
