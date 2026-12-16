@@ -1,0 +1,50 @@
+---
+# Validate the exact guest identity and conversion paths before the maintenance window.
+# Проверяем идентификатор гостя и пути преобразования перед окном обслуживания.
+- name: Validate the Jellyfin LXC conversion inputs
+  ansible.builtin.assert:
+    that:
+      - jellyfin_lxc_conversion is mapping
+      - jellyfin_lxc_conversion.vmid | string is match('^[1-9][0-9]+$')
+      - jellyfin_lxc_conversion.hostname is match('^[A-Za-z0-9_.-]+$')
+      - jellyfin_lxc_conversion.host_path is match('^/mnt/[^ ,]+$')
+      - jellyfin_lxc_conversion.guest_path is match('^/mnt/[^ ,]+$')
+      - jellyfin_lxc_conversion.render is match('^/dev/dri/renderD[0-9]+$')
+      - jellyfin_lxc_conversion.render_gid is integer and jellyfin_lxc_conversion.render_gid > 0
+      - jellyfin_lxc_conversion.source is match('^//[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$')
+      - jellyfin_media_verifier_path is match('^/usr/local/bin/[A-Za-z0-9_-]+$')
+      - jellyfin_media_credentials_path is match('^/etc/[A-Za-z0-9_.-]+$')
+      - ansible_check_mode or jellyfin_lxc_conversion_apply
+
+# Use PVE backup and restore to shift ownership, and revert on a failed startup.
+# Сдвигаем владельцев через резервирование и восстановление PVE с откатом при неудачном старте.
+- name: Convert the Jellyfin LXC with a verified rollback archive
+  ansible.builtin.script:
+    cmd: >-
+      convert_lxc.py
+      --vmid {{ jellyfin_lxc_conversion.vmid | string | quote }}
+      --hostname {{ jellyfin_lxc_conversion.hostname | quote }}
+      --host-path {{ jellyfin_lxc_conversion.host_path | quote }}
+      --guest-path {{ jellyfin_lxc_conversion.guest_path | quote }}
+      --source {{ jellyfin_lxc_conversion.source | quote }}
+      --verifier {{ jellyfin_media_verifier_path | quote }}
+      --render {{ jellyfin_lxc_conversion.render | quote }}
+      --render-gid {{ jellyfin_lxc_conversion.render_gid | string | quote }}
+      --credentials {{ jellyfin_media_credentials_path | quote }}
+      --backup-base {{ jellyfin_lxc_backup_base | quote }}
+      {{ '--check' if ansible_check_mode else '' }}
+    executable: /usr/bin/python3
+  check_mode: false
+  register: jellyfin_lxc_conversion_result
+  changed_when: "'CONVERTED AND VERIFIED' in jellyfin_lxc_conversion_result.stdout"
+
+# Report the conversion and the retained local rollback archive.
+# Сообщаем о преобразовании и сохранённой локальной резервной копии.
+- name: Display the Jellyfin LXC conversion result
+  ansible.builtin.debug:
+    msg: "{{ jellyfin_lxc_conversion_result.stdout_lines | select('match', '^(CONVERTED|Verified rollback backup)') | list }}"
+  when:
+    - jellyfin_debug_mode
+    - jellyfin_lxc_conversion_result is defined
+    - jellyfin_lxc_conversion_result.changed
+  tags: [debug]

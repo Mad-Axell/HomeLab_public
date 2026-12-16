@@ -4,6 +4,6 @@ Description=Verify the Jellyfin library backing
 [Service]
 Type=oneshot
 ExecCondition=/usr/bin/systemctl is-active --quiet {{ jellyfin_service_name }}.service
-ExecStart=/usr/local/bin/jellyfin-media-health
+ExecStart={{ jellyfin_media_verifier_path }}
 ExecStopPost=/bin/sh -eu -c 'case "$$SERVICE_RESULT" in success|exec-condition) ;; *) /usr/bin/systemctl --no-block stop {{ jellyfin_service_name }}.service ;; esac'
 TimeoutStartSec=5

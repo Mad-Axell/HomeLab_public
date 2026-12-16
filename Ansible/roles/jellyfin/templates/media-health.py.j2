@@ -3,6 +3,7 @@
 
 import os
 from pathlib import Path
+import signal
 import subprocess
 
 
@@ -40,5 +41,11 @@ def verify():
         os.close(root)
 
 
+def expire(_signal, _frame):
+    raise TimeoutError("The Jellyfin media check exceeded its deadline")
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGALRM, expire)
+    signal.alarm(5)
     verify()

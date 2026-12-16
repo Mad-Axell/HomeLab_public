@@ -114,6 +114,30 @@ jellyfin_media_credentials_path: "/etc/jellyfin-media-smb.credentials"
 # Строка. Путь исполняемого скрипта проверки носителя медиатеки.
 jellyfin_media_verifier_path: "/usr/local/bin/jellyfin-media-health"
 
+# Boolean. Media is a read-only bind supplied by the hypervisor.
+# Логическое значение. Гипервизор подаёт медиатеку как bind только для чтения.
+jellyfin_media_host_bind: false
+
+# String or null. Render device for the native VA-API encoding profile.
+# Строка или null. Render-устройство для встроенного профиля VA-API.
+jellyfin_vaapi_device: null
+
+# Integer or null. Render group ID expected inside the LXC guest.
+# Целое число или null. Ожидаемый GID группы render внутри LXC.
+jellyfin_vaapi_gid: null
+
+# Mapping or null. Exact Proxmox guest and storage/device inputs for conversion.
+# Словарь или null. Точный гость Proxmox и параметры носителя и устройства.
+jellyfin_lxc_conversion: null
+
+# Boolean. Apply the approved conversion after validating and backing up the guest.
+# Логическое значение. Применить согласованное преобразование после проверки и резервирования.
+jellyfin_lxc_conversion_apply: false
+
+# String. Existing Proxmox directory for protected rollback archives.
+# Строка. Существующий каталог Proxmox для защищённых резервных архивов.
+jellyfin_lxc_backup_base: "/var/lib/vz/dump"
+
 # Service
 # Сервис
 

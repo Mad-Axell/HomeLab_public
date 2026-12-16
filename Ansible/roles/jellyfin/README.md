@@ -2,6 +2,8 @@
 
 `media_verifier` проверяет носитель на хосте или в госте.
 `media_verifier` checks the backing on the host or in the guest.
+`convert_lxc` converts an existing LXC with a verified rollback archive.
+`convert_lxc` преобразует существующий LXC с проверенным архивом для отката.
 
 `bootstrap_owner` configures the initial native administrator via localhost and verifies logout. Точка входа `bootstrap_owner` настраивает первого администратора через localhost и проверяет завершение сеанса.
 

@@ -19,9 +19,10 @@
         jellyfin_media_cifs_source is none
         or (jellyfin_media_dirs | length == 1
             and jellyfin_media_cifs_source is match('^//[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$')
-            and jellyfin_media_cifs_user is string
-            and jellyfin_media_cifs_password_var is string
-            and (lookup('ansible.builtin.vars', jellyfin_media_cifs_password_var, default='') | length > 0)
+            and (jellyfin_media_host_bind
+                 or (jellyfin_media_cifs_user is string
+                     and jellyfin_media_cifs_password_var is string
+                     and (lookup('ansible.builtin.vars', jellyfin_media_cifs_password_var, default='') | length > 0)))
             and jellyfin_media_marker_value is match('^[a-zA-Z0-9_/-]+:[0-9]+$'))
     fail_msg: >-
       jellyfin requires a Debian-family host and valid package, group and

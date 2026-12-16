@@ -6,6 +6,22 @@ check at `jellyfin_media_verifier_path` (default
 directory, exact CIFS source and expected storage marker. A live run verifies
 the current filesystem, while check mode previews the script.
 
+`jellyfin_media_host_bind` (default `false`) uses the verified
+read-only mount supplied by the hypervisor. It retires the guest's old
+CIFS fstab entry and root-only credential file after checking the bind.
+`jellyfin_vaapi_device` and `jellyfin_vaapi_gid` default to `null`.
+When the render device is configured, native owner verification tests
+hardware H.264 decode, scaling and encode as the service user before
+enabling the verified VA-API setting.
+
+The `convert_lxc` entry point accepts `jellyfin_lxc_conversion`, a
+mapping with VMID, hostname, host and guest paths, CIFS source, render
+device and render GID. It requires the existing host verifier, current
+Jellyfin root filesystem and PVE tools. Check mode validates the inputs
+without stopping the guest. The approved live run requires
+`jellyfin_lxc_conversion_apply: true` and retains a verified rollback
+archive under `jellyfin_lxc_backup_base` (default `/var/lib/vz/dump`).
+
 The `bootstrap_owner` entry point accepts `jellyfin_owner_username_var` and `jellyfin_owner_password_var` for approved existing credentials. It modifies the first administrator while the startup wizard is open. It preserves the credentials of a server whose wizard is complete and verifies the supplied administrator with a short-lived native login. `jellyfin_owner_api_url` defaults to `http://127.0.0.1:8096`. The client identity is set by `jellyfin_owner_client_header`. Check mode reads the wizard status without writing settings or opening a session.
 The acceptance task logs out and verifies that the closed session can no longer read the native profile.
 

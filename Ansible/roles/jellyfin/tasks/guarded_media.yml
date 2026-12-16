@@ -1,65 +1,35 @@
 ---
-# Install the native CIFS client for the selected media share.
-# Устанавливаем клиент CIFS для выбранной медиатеки.
-- name: Install the Jellyfin CIFS client
-  ansible.builtin.apt:
-    name: cifs-utils
-    state: present
-    update_cache: true
-    cache_valid_time: 3600
+# Connect directly from the guest only when it owns the SMB mount.
+# ?????????? CIFS ?? ?????, ?????? ???? ?? ??????? ?????? ????????????.
+- name: Configure a guest-owned Jellyfin share
+  ansible.builtin.include_tasks: guest_cifs.yml
+  when: not jellyfin_media_host_bind
 
-# Check whether the mountpoint already has a verified backing.
-# Проверяем, есть ли у точки монтирования нужный носитель.
-- name: Read the active Jellyfin media mount
-  ansible.builtin.command:
-    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE,VFS-OPTIONS", "--mountpoint", "{{ jellyfin_media_dirs[0] }}"]
-  changed_when: false
-  check_mode: false
-  register: jellyfin_existing_media_mount
-  failed_when: >-
-    jellyfin_existing_media_mount.rc not in [0, 1]
-    or (jellyfin_existing_media_mount.rc == 0
-      and (jellyfin_existing_media_mount.stdout.split()[0:2] != [jellyfin_media_cifs_source, 'cifs']
-           or 'ro' not in jellyfin_existing_media_mount.stdout.split()[2].split(',')))
+# Verify the backing before enabling any consumers or retiring a legacy mount.
+# ????????? ???????? ?? ????????? ???????????? ? ?????????? ??????? ????????????.
+- name: Apply the Jellyfin backing verifier
+  ansible.builtin.import_tasks: media_verifier.yml
 
-# Protect the underlying directory when there is no mounted share.
-# Закрываем нижний каталог, пока шара не смонтирована.
-- name: Protect the Jellyfin media underlay
-  ansible.builtin.file:
-    path: "{{ jellyfin_media_dirs[0] }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0700"
-  when: jellyfin_existing_media_mount.rc == 1
-
-# Store the existing read-only account credentials without exposing their values.
-# Записываем учётные данные читателя без раскрытия их значений.
-- name: Write the Jellyfin CIFS credentials
-  ansible.builtin.copy:
-    dest: "{{ jellyfin_media_credentials_path }}"
-    owner: root
-    group: root
-    mode: "0600"
-    content: |
-      username={{ jellyfin_media_cifs_user }}
-      password={{ lookup('ansible.builtin.vars', jellyfin_media_cifs_password_var) }}
-  no_log: true
-  diff: false
-
-# Mount the encrypted SMB media share with read-only permissions.
-# Подключаем зашифрованную SMB-шару медиатеки только для чтения.
-- name: Mount the Jellyfin media share
+# Retire the guest mount configuration after attaching the host bind.
+# ??????? ??????? ????????? ???????????? ????? ??????????? bind ?????.
+- name: Remove the retired Jellyfin CIFS fstab entry
   ansible.posix.mount:
     path: "{{ jellyfin_media_dirs[0] }}"
-    src: "{{ jellyfin_media_cifs_source }}"
-    fstype: cifs
-    opts: >-
-      {{ 'credentials=' ~ jellyfin_media_credentials_path
-         ~ ',ro,vers=3.1.1,seal,cache=strict,soft,echo_interval=5'
-         ~ ',nosuid,nodev,noexec,_netdev,file_mode=0444,dir_mode=0555' }}
-    state: mounted
-  register: jellyfin_media_mount_result
+    state: absent_from_fstab
+  when: jellyfin_media_host_bind
+  register: jellyfin_legacy_fstab_result
+  notify: Load Jellyfin systemd unit definitions
+
+# Retain the protected backup and remove the obsolete guest credential file.
+# ????????? ????????? ????? ? ??????? ?????????? ???? ??????????? ? ?????.
+- name: Remove the retired guest SMB credentials
+  ansible.builtin.file:
+    path: "{{ jellyfin_media_credentials_path }}"
+    state: absent
+  when: jellyfin_media_host_bind
+  register: jellyfin_legacy_credentials_result
+  no_log: true
+  diff: false
 
 # Resolve the name of the generated systemd mount unit.
 # Определяем имя юнита монтирования, который создаёт systemd.
@@ -69,16 +39,6 @@
   changed_when: false
   check_mode: false
   register: jellyfin_media_mount_unit
-
-# Install a bounded read-only check for the media backing.
-# Устанавливаем ограниченную по времени проверку медиатеки только для чтения.
-- name: Install the Jellyfin media verifier
-  ansible.builtin.template:
-    src: media-health.py.j2
-    dest: "/usr/local/bin/jellyfin-media-health"
-    owner: root
-    group: root
-    mode: "0755"
 
 # Install per-service unit overrides for the real mount dependency.
 # Создаём переопределение службы с зависимостью от нужного монтирования.
@@ -110,14 +70,6 @@
 # Загружаем зависимость и таймер проверки до запуска сервера.
 - name: Load the Jellyfin media health units
   ansible.builtin.meta: flush_handlers
-
-# Check the real backing before enabling the runtime timer.
-# Проверяем фактический носитель перед включением таймера.
-- name: Verify the mounted Jellyfin library
-  ansible.builtin.command:
-    argv: ["/usr/bin/timeout", "5", "/usr/local/bin/jellyfin-media-health"]
-  changed_when: false
-  when: not ansible_check_mode
 
 # Monitor the source throughout the lifetime of the media server.
 # Контролируем источник при работе медиасервера.

@@ -105,6 +105,11 @@
           - jellyfin_owner_login.json.AccessToken is string
           - jellyfin_owner_login.json.AccessToken | length > 0
       no_log: true
+    # Apply and check hardware acceleration within the existing administrator session.
+    # Включаем и проверяем аппаратное ускорение в текущем сеансе администратора.
+    - name: Configure the verified Jellyfin VA-API profile
+      ansible.builtin.include_tasks: vaapi_owner_profile.yml
+      when: jellyfin_vaapi_device is not none
   always:
     # Close the temporary session when authentication provided a token.
     # Закрываем временный сеанс, если при входе был получен токен.
@@ -146,4 +151,15 @@
       (jellyfin_owner_wizard_result is defined and jellyfin_owner_wizard_result.changed)
       or (ansible_check_mode and jellyfin_owner_startup_state is defined
           and not jellyfin_owner_startup_state.json.StartupWizardCompleted | bool)
+  tags: [debug]
+
+# Report a changed encoding profile without exposing the acceptance session.
+# Сообщаем об изменении профиля кодирования без раскрытия сеанса проверки.
+- name: Display the Jellyfin VA-API profile change
+  ansible.builtin.debug:
+    msg: "CHANGED the verified Jellyfin VA-API profile."
+  when:
+    - jellyfin_debug_mode
+    - jellyfin_vaapi_profile_result is defined
+    - jellyfin_vaapi_profile_result.changed
   tags: [debug]

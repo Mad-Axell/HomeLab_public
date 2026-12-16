@@ -1,0 +1,70 @@
+---
+# Exercise the render device with the Jellyfin FFmpeg binaries and service identity.
+# Проверяем render-устройство с FFmpeg Jellyfin от имени службы.
+- name: Verify native VA-API video transcoding
+  ansible.builtin.script:
+    cmd: "vaapi_probe.py {{ jellyfin_vaapi_device | quote }}"
+    executable: /usr/bin/python3
+  become: true
+  become_user: "{{ jellyfin_service_user }}"
+  changed_when: false
+
+# Read the current encoding settings so unrelated options are retained.
+# Читаем текущие настройки кодирования, чтобы сохранить остальные параметры.
+- name: Read the Jellyfin encoding profile
+  ansible.builtin.uri:
+    url: "{{ jellyfin_owner_api_url }}/System/Configuration/encoding"
+    use_proxy: false
+    follow_redirects: none
+    headers:
+      Authorization: '{{ jellyfin_owner_client_header }}, Token="{{ jellyfin_owner_login.json.AccessToken }}"'
+    status_code: 200
+  register: jellyfin_vaapi_previous_profile
+  no_log: true
+
+# Preserve unrelated options and enable the verified H.264 VA-API profile.
+# Сохраняем остальные параметры и включаем проверенный профиль H.264 VA-API.
+- name: Apply the Jellyfin VA-API encoding profile
+  ansible.builtin.uri:
+    url: "{{ jellyfin_owner_api_url }}/System/Configuration/encoding"
+    use_proxy: false
+    follow_redirects: none
+    method: POST
+    headers:
+      Authorization: '{{ jellyfin_owner_client_header }}, Token="{{ jellyfin_owner_login.json.AccessToken }}"'
+    body_format: json
+    body: >-
+      {{ jellyfin_vaapi_previous_profile.json | combine({
+           'HardwareAccelerationType': 'vaapi',
+           'VaapiDevice': jellyfin_vaapi_device,
+           'EnableHardwareEncoding': true,
+           'HardwareDecodingCodecs': ['h264']}) }}
+    status_code: 204
+  when: >-
+    jellyfin_vaapi_previous_profile.json.HardwareAccelerationType != 'vaapi'
+    or jellyfin_vaapi_previous_profile.json.VaapiDevice != jellyfin_vaapi_device
+    or not jellyfin_vaapi_previous_profile.json.EnableHardwareEncoding
+    or 'h264' not in jellyfin_vaapi_previous_profile.json.HardwareDecodingCodecs
+  changed_when: true
+  register: jellyfin_vaapi_profile_result
+  no_log: true
+  diff: false
+
+# Verify the server reports the accepted VA-API configuration after writing it.
+# Проверяем, что сервер сообщает о принятой конфигурации VA-API после записи.
+- name: Verify the Jellyfin VA-API profile
+  ansible.builtin.uri:
+    url: "{{ jellyfin_owner_api_url }}/System/Configuration/encoding"
+    use_proxy: false
+    follow_redirects: none
+    headers:
+      Authorization: '{{ jellyfin_owner_client_header }}, Token="{{ jellyfin_owner_login.json.AccessToken }}"'
+    status_code: 200
+  register: jellyfin_vaapi_effective_profile
+  failed_when: >-
+    jellyfin_vaapi_effective_profile.status != 200
+    or jellyfin_vaapi_effective_profile.json.HardwareAccelerationType != 'vaapi'
+    or jellyfin_vaapi_effective_profile.json.VaapiDevice != jellyfin_vaapi_device
+    or not jellyfin_vaapi_effective_profile.json.EnableHardwareEncoding
+    or 'h264' not in jellyfin_vaapi_effective_profile.json.HardwareDecodingCodecs
+  no_log: true

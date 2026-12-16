@@ -1,0 +1,62 @@
+---
+# Install the native CIFS client for the selected media share.
+# Устанавливаем клиент CIFS для выбранной медиатеки.
+- name: Install the Jellyfin CIFS client
+  ansible.builtin.apt:
+    name: cifs-utils
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# Check whether the mountpoint already has a verified backing.
+# Проверяем, есть ли у точки монтирования нужный носитель.
+- name: Read the active Jellyfin media mount
+  ansible.builtin.command:
+    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE,VFS-OPTIONS", "--mountpoint", "{{ jellyfin_media_dirs[0] }}"]
+  changed_when: false
+  check_mode: false
+  register: jellyfin_existing_media_mount
+  failed_when: >-
+    jellyfin_existing_media_mount.rc not in [0, 1]
+    or (jellyfin_existing_media_mount.rc == 0
+      and (jellyfin_existing_media_mount.stdout.split()[0:2] != [jellyfin_media_cifs_source, 'cifs']
+           or 'ro' not in jellyfin_existing_media_mount.stdout.split()[2].split(',')))
+
+# Protect the underlying directory when there is no mounted share.
+# Закрываем нижний каталог, пока шара не смонтирована.
+- name: Protect the Jellyfin media underlay
+  ansible.builtin.file:
+    path: "{{ jellyfin_media_dirs[0] }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: jellyfin_existing_media_mount.rc == 1
+
+# Store the existing read-only account credentials without exposing their values.
+# Записываем учётные данные читателя без раскрытия их значений.
+- name: Write the Jellyfin CIFS credentials
+  ansible.builtin.copy:
+    dest: "{{ jellyfin_media_credentials_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      username={{ jellyfin_media_cifs_user }}
+      password={{ lookup('ansible.builtin.vars', jellyfin_media_cifs_password_var) }}
+  no_log: true
+  diff: false
+
+# Mount the encrypted SMB media share with read-only permissions.
+# Подключаем зашифрованную SMB-шару медиатеки только для чтения.
+- name: Mount the Jellyfin media share
+  ansible.posix.mount:
+    path: "{{ jellyfin_media_dirs[0] }}"
+    src: "{{ jellyfin_media_cifs_source }}"
+    fstype: cifs
+    opts: >-
+      {{ 'credentials=' ~ jellyfin_media_credentials_path
+         ~ ',ro,vers=3.1.1,seal,cache=strict,soft,echo_interval=5'
+         ~ ',nosuid,nodev,noexec,_netdev,file_mode=0444,dir_mode=0555' }}
+    state: mounted
+  register: jellyfin_media_mount_result
