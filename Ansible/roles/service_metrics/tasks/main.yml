@@ -43,6 +43,18 @@
     mode: "0755"
   register: service_metrics_runner
 
+# Install the browser probe only on the host that runs authenticated checks.
+# Устанавливаем браузерную пробу на хосте аутентифицированных проверок.
+- name: Install the OIDC browser probe
+  ansible.builtin.copy:
+    src: "service-metrics-oidc.py"
+    dest: "/usr/local/bin/service-metrics-oidc"
+    owner: root
+    group: root
+    mode: "0755"
+  when: service_metrics_oidc_probe_enabled | bool
+  register: service_metrics_oidc_probe_file
+
 # Install the public trust anchor used by local HTTPS probes.
 # Устанавливаем публичный сертификат для локальных HTTPS-проб.
 - name: Install service metrics public CA
@@ -107,6 +119,7 @@
     - service_metrics_debug_mode | bool
     - >-
       (service_metrics_runner is defined and service_metrics_runner is changed)
+      or (service_metrics_oidc_probe_file is defined and service_metrics_oidc_probe_file is changed)
       or (service_metrics_config is defined and service_metrics_config is changed)
       or (service_metrics_unit_result is defined and service_metrics_unit_result is changed)
       or (service_metrics_timer is defined and service_metrics_timer is changed)

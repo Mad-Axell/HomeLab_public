@@ -13,10 +13,15 @@ must contain trusted local read-only commands.
 | Input | Default | Purpose |
 |---|---|---|
 | `service_metrics_profile` | `null` | Required application profile |
+| `service_metrics_oidc_probe_enabled` | `false` | Install the optional OIDC viewer probe. Requires Python requests on that host. |
 | `service_metrics_ca_source` | `null` | Optional public CA file on the controller, copied to `/etc/service-metrics-ca.pem` |
 | `service_metrics_textfile_directory` | `/var/lib/prometheus/node-exporter` | Existing textfile output directory |
 | `service_metrics_units` | Service and timer | Internal list of packaged units |
 | `service_metrics_debug_mode` | `false` | Report a change with the `debug` tag |
+
+The OIDC viewer probe accepts its settings on stdin, verifies the internal CA,
+checks Grafana access with a dedicated viewer and verifies the OAuth2 Proxy
+rejection for that identity. It exports explicit pass or fail samples and a timestamp.
 
 A profile names the `service` and supplies `probes` or `mounts`. A probe has
 `signal`, `argv`, optional `subject`, `environment` and a list of regexes

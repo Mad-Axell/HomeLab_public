@@ -12,10 +12,15 @@ node_exporter и команды из профиля. Служба работае
 | Вход | По умолчанию | Назначение |
 |---|---|---|
 | `service_metrics_profile` | `null` | Обязательный профиль приложения |
+| `service_metrics_oidc_probe_enabled` | `false` | Установить пробу OIDC для Viewer. На хосте требуется Python requests. |
 | `service_metrics_ca_source` | `null` | Публичный CA на контроллере, копируется в `/etc/service-metrics-ca.pem` |
 | `service_metrics_textfile_directory` | `/var/lib/prometheus/node-exporter` | Действующий выходной каталог textfile |
 | `service_metrics_units` | Служба и таймер | Внутренний список юнитов |
 | `service_metrics_debug_mode` | `false` | Результат изменения по тегу `debug` |
+
+Проба OIDC получает настройки через stdin, проверяет внутренний CA,
+проверяет доступ выделенного Viewer в Grafana и ожидаемый отказ OAuth2 Proxy.
+Публикует результат проверок и их время.
 
 Профиль задаёт `service` и списки `probes` или `mounts`. У пробы есть
 `signal`, `argv`, необязательные `subject`, `environment` и список

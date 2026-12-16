@@ -3,6 +3,10 @@
 # Словарь. Настройки с именем сервиса, целью, пробами и проверками монтирований.
 service_metrics_profile: null
 
+# Boolean. Install the optional browser login probe on the exporter host.
+# Логическое. Установить необязательную браузерную пробу на хост экспортера.
+service_metrics_oidc_probe_enabled: false
+
 # String or null. Public CA file on the controller for local TLS probes.
 # Строка или null. Публичный сертификат CA на контроллере для TLS-проб.
 service_metrics_ca_source: null
