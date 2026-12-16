@@ -35,21 +35,6 @@
   vars:
     proxmox_host_firewall_proxy_live_host: "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode }}"
 
-# Render the current host policy with the one requested rule.
-# Формируем действующую политику узла с одним согласованным правилом.
-- name: Resolve the targeted Proxmox HTTPS rule candidate
-  ansible.builtin.set_fact:
-    proxmox_host_firewall_proxy_candidate: >-
-      {%- set lines = proxmox_host_firewall_proxy_live_host.splitlines() -%}
-      {%- set deny = lines.index('IN DROP') -%}
-      {%- if proxmox_host_firewall_https_proxy_rule in lines -%}
-      {{ proxmox_host_firewall_proxy_live_host }}
-      {%- else -%}
-      {{ (lines[:deny] + [proxmox_host_firewall_https_proxy_rule] + lines[deny:]) | join('\n') ~ '\n' }}
-      {%- endif -%}
-  vars:
-    proxmox_host_firewall_proxy_live_host: "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode }}"
-
 # Verify the specific TCP tuple is compiled before the terminal deny.
 # Проверяем, что точная TCP-пара скомпилирована до завершающего запрета.
 - name: Compile the targeted Proxmox HTTPS rule before publication
@@ -59,11 +44,19 @@
       - "/usr/bin/perl"
       - "-MFile::Temp=tempdir"
       - "-MJSON::PP=decode_json"
+      - "-MMIME::Base64=encode_base64"
       - "-MPVE::Firewall"
       - "-e"
       - |
         local $SIG{__WARN__} = sub { die @_ };
         my $data = decode_json(do { local $/; <STDIN> });
+        my @host_lines = split(/\n/, $data->{host}, -1);
+        unless (grep { $_ eq $data->{rule} } @host_lines) {
+            my ($terminal) = grep { $host_lines[$_] eq 'IN DROP' } 0 .. $#host_lines;
+            die "missing native incoming deny" unless defined($terminal);
+            splice(@host_lines, $terminal, 0, $data->{rule});
+            $data->{host} = join("\n", @host_lines);
+        }
         my $dir = tempdir(CLEANUP => 1);
         for my $name ('cluster', 'host') {
             open(my $file, '>', "$dir/$name.fw") or die "open candidate: $!";
@@ -81,14 +74,16 @@
             /-s $from(?:\/32)?\s/ && /-d $to(?:\/32)?\s/ && /-p (?:6|tcp)\s/
             && /--dport 8006\s/ && /-j RETURN\b/
         } @rules[0 .. $drop - 1];
-        print "Proxmox HTTPS proxy rule compiled before the terminal deny\n";
+        print encode_base64($data->{host}, "");
     stdin: >-
       {{ {'cluster': proxmox_host_firewall_proxy_files.results[0].content | b64decode,
-          'host': proxmox_host_firewall_proxy_candidate,
+          'host': proxmox_host_firewall_proxy_files.results[1].content | b64decode,
+          'rule': proxmox_host_firewall_https_proxy_rule,
           'source': proxmox_host_firewall_https_proxy_address,
           'destination': proxmox_host_firewall_address} | to_json }}
   changed_when: false
   check_mode: false
+  register: proxmox_host_firewall_proxy_compiled
 
 # Preview or publish the candidate with the native locked writer and backup.
 # Проверяем diff или записываем кандидат штатным writer с блокировкой и копией.
@@ -102,7 +97,7 @@
       - "{{ 'preview-host' if ansible_check_mode else 'publish-host' }}"
       - "{{ ansible_facts.hostname }}"
       - "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode | hash('sha256') }}"
-    stdin: "{{ proxmox_host_firewall_proxy_candidate }}"
+    stdin: "{{ proxmox_host_firewall_proxy_compiled.stdout | b64decode }}"
     stdin_add_newline: false
   register: proxmox_host_firewall_proxy_rule_result
   check_mode: false
