@@ -16,4 +16,6 @@ and owns `/etc/prometheus/prometheus.yml` as a whole: scrape jobs either render
 verbatim from `prometheus_scrape_configs` or are generated from inventory groups
 by `ansible_host` on `prometheus_node_exporter_port` (9100 by default).
 
+An explicit service listener can be set for an isolated bootstrap.
+
 Full documentation: [README_ENG.md](README_ENG.md)

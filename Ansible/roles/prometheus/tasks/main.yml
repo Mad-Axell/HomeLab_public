@@ -9,6 +9,7 @@
       - prometheus_target_groups is sequence
       - prometheus_target_groups | length > 0
       - prometheus_node_exporter_port | int > 0
+      - prometheus_web_listen_address is none or prometheus_web_listen_address is match('^[0-9.]+:[0-9]+$')
     fail_msg: >-
       prometheus requires Debian, a scrape_configs list and at least one
       inventory target group for the generated job.
@@ -28,7 +29,31 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+    policy_rc_d: 101
   register: prometheus_package_result
+
+# Read the package state before rendering configuration on a fresh host.
+# Читаем состояние пакета перед рендером конфигурации на новом хосте.
+- name: Check for the installed Prometheus validator
+  ansible.builtin.stat:
+    path: "/usr/bin/promtool"
+    get_checksum: false
+    get_mime: false
+  register: prometheus_validator
+
+# Set an explicit listener only when requested by the caller.
+# Задаём явный адрес слушателя, если его передал вызывающий сценарий.
+- name: Apply the explicit Prometheus listener
+  ansible.builtin.copy:
+    content: |
+      ARGS="--web.listen-address={{ prometheus_web_listen_address }}"
+    dest: "/etc/default/prometheus"
+    owner: root
+    group: root
+    mode: "0644"
+  register: prometheus_listener_result
+  notify: Restart Prometheus with explicit listener
+  when: prometheus_web_listen_address is not none
 
 # The scrape list is resolved once, ahead of the template, so the generated job
 # and the change summary describe the same set of addresses. unique + sort keep
@@ -94,9 +119,12 @@
     owner: "prometheus"
     group: "prometheus"
     mode: "0640"
+    validate: "/usr/bin/promtool check config %s"
+  no_log: true
   diff: false
   notify: Reload prometheus
   register: prometheus_config_result
+  when: prometheus_validator.stat.exists
 
 # Manage the desired service state.
 # Управление требуемым состоянием сервиса.
@@ -106,6 +134,7 @@
     state: "{{ prometheus_service_state }}"
     enabled: "{{ prometheus_service_enabled }}"
   register: prometheus_service_result
+  when: prometheus_validator.stat.exists
 
 # Display a summary of the change.
 # Отображение сводки об изменении.
@@ -121,6 +150,7 @@
     - >-
       (prometheus_package_result.changed | default(false) | bool)
       or (prometheus_config_result.changed | default(false) | bool)
+      or (prometheus_listener_result.changed | default(false) | bool)
       or (prometheus_service_result.changed | default(false) | bool)
   tags:
     - debug

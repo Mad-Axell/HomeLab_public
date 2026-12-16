@@ -41,6 +41,7 @@
 | `prometheus_debug_mode` | boolean | no | `false` | Показывать сводку после значимых изменений. |
 | `prometheus_packages` | list | no | `["prometheus"]` | Устанавливаемые пакеты. |
 | `prometheus_config_path` | string | no | `"/etc/prometheus/prometheus.yml"` | Файл конфигурации, которым роль владеет целиком. |
+| `prometheus_web_listen_address` | строка или null | no | `null` | Явный адрес API. При заданном значении роль ведёт `/etc/default/prometheus` и перезапускает работающую службу при изменении. |
 | `prometheus_scrape_interval` | string | no | `"15s"` | Глобальный интервал опроса. |
 | `prometheus_evaluation_interval` | string | no | `"15s"` | Глобальный интервал вычисления правил. |
 | `prometheus_scrape_configs` | list | no | `[]` | Полное содержимое `scrape_configs`; когда пусто, генерируются задания `prometheus` и `nodes`. |
@@ -80,6 +81,10 @@
 ```
 
 ## Check mode и diff mode
+
+Пакет устанавливается без автоматического запуска. При первом check mode
+конфигурация и служба пропускаются до появления `promtool`. Установленный
+валидатор проверяет сгенерированный файл перед заменой.
 
 Роль поддерживает запуск:
 

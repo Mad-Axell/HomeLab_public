@@ -43,6 +43,7 @@ scraped hosts are installed by the separate `node_exporter` role.
 | `prometheus_debug_mode` | boolean | no | `false` | Show a summary after significant changes. |
 | `prometheus_packages` | list | no | `["prometheus"]` | Packages to install. |
 | `prometheus_config_path` | string | no | `"/etc/prometheus/prometheus.yml"` | Configuration file the role owns as a whole. |
+| `prometheus_web_listen_address` | string or null | no | `null` | Explicit API listener. When set, the role manages `/etc/default/prometheus` and restarts the running service on change. |
 | `prometheus_scrape_interval` | string | no | `"15s"` | Global scrape interval. |
 | `prometheus_evaluation_interval` | string | no | `"15s"` | Global rule evaluation interval. |
 | `prometheus_scrape_configs` | list | no | `[]` | Complete `scrape_configs` content; when empty the `prometheus` and `nodes` jobs are generated. |
@@ -83,6 +84,10 @@ With manually described scrape jobs:
 ```
 
 ## Check mode and diff mode
+
+The package is installed with auto-start suppressed. On a fresh check run,
+the routing configuration and service are skipped until `promtool` exists.
+The installed validator checks the generated configuration before replacement.
 
 The role supports running:
 
