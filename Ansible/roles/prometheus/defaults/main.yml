@@ -42,6 +42,19 @@ prometheus_scrape_interval: "15s"
 # Строка. Глобальный интервал вычисления правил.
 prometheus_evaluation_interval: "15s"
 
+# List of mappings. Optional rule groups rendered into the managed rule file.
+# Список отображений. Необязательные группы правил, записываемые в файл роли.
+prometheus_rule_groups: []
+
+# String. Path of the managed rule file.
+# Строка. Путь к файлу правил роли.
+prometheus_rule_file: "/etc/prometheus/ansible-rules.yml"
+
+# List of mappings. Alertmanager targets and HTTP/TLS options as in Prometheus configuration.
+# Список отображений. Цели Alertmanager и параметры HTTP/TLS в формате Prometheus.
+prometheus_alertmanagers: []
+
+
 # List of dicts. Complete scrape_configs content, rendered verbatim into the
 # configuration. When empty, the template instead generates a "prometheus"
 # self-job and one "nodes" job from the inventory groups below - which is the

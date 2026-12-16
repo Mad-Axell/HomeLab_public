@@ -46,6 +46,9 @@ scraped hosts are installed by the separate `node_exporter` role.
 | `prometheus_web_listen_address` | string or null | no | `null` | Explicit API listener. When set, the role manages `/etc/default/prometheus` and restarts the running service on change. |
 | `prometheus_scrape_interval` | string | no | `"15s"` | Global scrape interval. |
 | `prometheus_evaluation_interval` | string | no | `"15s"` | Global rule evaluation interval. |
+| `prometheus_rule_groups` | list | no | `[]` | Rule groups validated with promtool. |
+| `prometheus_rule_file` | string | no | `"/etc/prometheus/ansible-rules.yml"` | Managed rule file referenced when rule groups are supplied. |
+| `prometheus_alertmanagers` | list | no | `[]` | Alertmanager destinations and connection settings. |
 | `prometheus_scrape_configs` | list | no | `[]` | Complete `scrape_configs` content; when empty the `prometheus` and `nodes` jobs are generated. |
 | `prometheus_extra_scrape_configs` | list | no | `[]` | Extra jobs appended verbatim after the generated `prometheus`/`nodes` jobs; ignored when `prometheus_scrape_configs` is set. |
 | `prometheus_extra_jobs` | list | no | `[]` | Generated jobs `{name, groups, port, interval?}` appended after `nodes`; targets resolved from inventory groups via hostvars inside the role. |

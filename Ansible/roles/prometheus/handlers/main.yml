@@ -8,7 +8,9 @@
   ansible.builtin.systemd:
     name: "{{ prometheus_service_name }}"
     state: reloaded
-  when: prometheus_service_state == 'started'
+  when:
+    - not ansible_check_mode
+    - prometheus_service_state == 'started'
 
 # Listener changes require a restart because they are command-line arguments.
 # Для смены адреса слушателя перезапускаем службу с новыми аргументами.

@@ -11,6 +11,16 @@ global:
   scrape_interval: {{ prometheus_scrape_interval }}
   evaluation_interval: {{ prometheus_evaluation_interval }}
 
+{% if prometheus_rule_groups | length > 0 %}
+rule_files:
+  - {{ prometheus_rule_file | to_json }}
+{% endif %}
+{% if prometheus_alertmanagers | length > 0 %}
+alerting:
+  alertmanagers:
+{{ prometheus_alertmanagers | to_nice_yaml(indent=2) | indent(4, true) }}
+{% endif %}
+
 scrape_configs:
 {% if prometheus_scrape_configs | length > 0 %}
 {{ prometheus_scrape_configs | to_nice_yaml(indent=2) | indent(2, true) }}

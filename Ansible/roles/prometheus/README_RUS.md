@@ -44,6 +44,9 @@
 | `prometheus_web_listen_address` | строка или null | no | `null` | Явный адрес API. При заданном значении роль ведёт `/etc/default/prometheus` и перезапускает работающую службу при изменении. |
 | `prometheus_scrape_interval` | string | no | `"15s"` | Глобальный интервал опроса. |
 | `prometheus_evaluation_interval` | string | no | `"15s"` | Глобальный интервал вычисления правил. |
+| `prometheus_rule_groups` | list | no | `[]` | Группы правил, проверяемые promtool. |
+| `prometheus_rule_file` | string | no | `"/etc/prometheus/ansible-rules.yml"` | Управляемый файл правил, подключается при наличии групп. |
+| `prometheus_alertmanagers` | list | no | `[]` | Адреса и параметры подключения Alertmanager. |
 | `prometheus_scrape_configs` | list | no | `[]` | Полное содержимое `scrape_configs`; когда пусто, генерируются задания `prometheus` и `nodes`. |
 | `prometheus_extra_scrape_configs` | list | no | `[]` | Дополнительные задания, дословно дописываемые после генерируемых `prometheus`/`nodes`; игнорируется при заданном `prometheus_scrape_configs`. |
 | `prometheus_extra_jobs` | list | no | `[]` | Генерируемые задания `{name, groups, port, interval?}`, дописываемые после `nodes`; цели разрешаются из групп инвентаря через hostvars внутри роли. |
