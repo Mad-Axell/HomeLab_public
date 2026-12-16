@@ -84,16 +84,20 @@ def retire_guest_mount(vmid, source, guest_path, credentials):
         run("pct", "unmount", vmid)
 
 
-def await_jellyfin(vmid):
+def await_jellyfin(vmid, retry_start=False):
     expires = time.monotonic() + 85
+    next_start = time.monotonic() + 8
     while time.monotonic() < expires:
         try:
-            response = run("pct", "exec", vmid, "--", "curl", "-fsS", "--max-time", "3",
+            response = run("pct", "exec", vmid, "--", "curl", "-fs", "--max-time", "3",
                            "http://127.0.0.1:8096/health", capture=True, timeout=8)
             if response.stdout.strip() == "Healthy":
                 return
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             pass
+        if retry_start and time.monotonic() > next_start:
+            run("pct", "exec", vmid, "--", "systemctl", "start", "--no-block", "jellyfin.service", timeout=10)
+            next_start = time.monotonic() + 8
         time.sleep(2)
     raise RuntimeError("The Jellyfin health endpoint did not become ready")
 
@@ -152,9 +156,11 @@ def convert(args):
         check(stopped(args.vmid), "Guest failed to shut down before the backup")
         archive = backup(args.vmid, directory)
         replaced = True
-        restore(args, archive, storage, "1", "--onboot", "0", "--features", "nesting=1",
-                "--mp0", args.mount, "--dev0", f"{args.render},gid={args.render_gid},mode=0660,uid=0")
+        # With fast restore PVE derives the root disk from the archive.
+        restore(args, archive, storage, "1", "--onboot", "0", "--features", "nesting=1")
         retire_guest_mount(args.vmid, args.source, args.guest_path, args.credentials)
+        run("pct", "set", args.vmid, "--mp0", args.mount, "--dev0",
+            f"{args.render},gid={args.render_gid},mode=0660,uid=0")
         add_host_guard(args)
         run("pct", "start", args.vmid)
         verify_candidate(args)
@@ -167,7 +173,7 @@ def convert(args):
             restore(args, archive, storage, "0")
         if stopped(args.vmid):
             run("pct", "start", args.vmid)
-            await_jellyfin(args.vmid)
+            await_jellyfin(args.vmid, retry_start=True)
             print("The original Jellyfin container is healthy", flush=True)
         raise
     print("CONVERTED AND VERIFIED")
