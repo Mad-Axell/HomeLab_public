@@ -101,12 +101,23 @@
   changed_when: >-
     proxmox_vm_haos_http_configured.rc == 0
     and 'CONFIG_UPDATED' in (proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default('')
-  failed_when: >-
-    proxmox_vm_haos_http_configured.rc != 0
-    or ((proxmox_vm_haos_http_configured.stdout | from_json).exitcode | default(1)) != 0
   when:
     - not ansible_check_mode
     - proxmox_vm_haos_http_native.port | int != proxmox_vm_haos_http_port | int
+
+# Report the last allowlisted stage if native enrollment did not complete.
+# При сбое выводим только имя последнего этапа из разрешённого списка.
+- name: Verify the native Core enrollment transaction
+  ansible.builtin.assert:
+    that: ((proxmox_vm_haos_http_configured.stdout | from_json).exitcode | default(1)) == 0
+    fail_msg: >-
+      Native Core enrollment failed at {{
+        ((proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default(''))
+        | regex_findall('(?m)^STAGE_(AUTH|ONBOARDING|SETTINGS|BIND|CONFIRM)$')
+        | last | default('START')
+      }}.
+    quiet: true
+  when: proxmox_vm_haos_http_configured is defined and proxmox_vm_haos_http_configured is not skipped
 
 # Wait for Core to return the enrolled user's auth-provider list on the configured port.
 # Ждём, пока Core вернёт список способов входа владельца на заданном порту.
