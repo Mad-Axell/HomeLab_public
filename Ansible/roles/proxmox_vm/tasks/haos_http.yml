@@ -39,21 +39,6 @@
   failed_when: proxmox_vm_haos_http_info.rc != 0 or ((proxmox_vm_haos_http_info.stdout | from_json).exitcode | default(1)) != 0
   when: not ansible_check_mode
 
-# Remove precisely the ignored YAML stanza written during the initial attempt.
-# Удаляем только проигнорированный YAML-блок из первоначальной попытки.
-- name: Remove the obsolete HAOS enrollment YAML stanza
-  ansible.builtin.command:
-    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "15", --,
-           docker, exec, homeassistant, python3, -c,
-           "{{ lookup('ansible.builtin.file', role_path ~ '/files/haos_http_cleanup.py') }}",
-           "{{ proxmox_vm_haos_http_port }}"]
-  register: proxmox_vm_haos_http_cleanup
-  changed_when: >-
-    proxmox_vm_haos_http_cleanup.rc == 0
-    and 'REMOVED' in (proxmox_vm_haos_http_cleanup.stdout | from_json)['out-data'] | default('')
-  failed_when: proxmox_vm_haos_http_cleanup.rc != 0 or ((proxmox_vm_haos_http_cleanup.stdout | from_json).exitcode | default(1)) != 0
-  when: not ansible_check_mode
-
 # Let Core stage, verify and promote its HTTP settings using an ephemeral loopback client.
 # Меняем и подтверждаем HTTP-настройки через временного клиента Core с доступом по loopback.
 - name: Apply and verify the supported HAOS HTTP settings
@@ -133,6 +118,38 @@
   until: >-
     proxmox_vm_haos_http_verified.rc == 0
     and (proxmox_vm_haos_http_verified.stdout | from_json)['out-data'] | default('') == '200'
+  when: not ansible_check_mode
+
+# Keep traffic closed until Core has confirmed the port as stable.
+# Сохраняем вход закрытым, пока Core не подтвердит порт как постоянный.
+- name: Verify the confirmed Core listener before permitting network access
+  ansible.builtin.command:
+    argv:
+      - qm
+      - guest
+      - exec
+      - "{{ proxmox_vm_http_target.proxmox.vmid }}"
+      - --timeout
+      - "12"
+      - --
+      - docker
+      - exec
+      - homeassistant
+      - python3
+      - -c
+      - >-
+        import json, pathlib, sys;
+        settings = json.loads(pathlib.Path('/config/.storage/http').read_text())['data'];
+        assert settings['stable']['server_port'] == int(sys.argv[1]) and settings['pending'] is None
+      - "{{ proxmox_vm_haos_http_port }}"
+  register: proxmox_vm_haos_http_stable
+  changed_when: false
+  failed_when: >-
+    proxmox_vm_haos_http_stable.rc != 0
+    or ((proxmox_vm_haos_http_stable.stdout | from_json).exitcode | default(1)) != 0
+  retries: 5
+  delay: 3
+  until: proxmox_vm_haos_http_stable is succeeded
   when: not ansible_check_mode
 
 # Read the selected guest's firewall rules without changing them.
