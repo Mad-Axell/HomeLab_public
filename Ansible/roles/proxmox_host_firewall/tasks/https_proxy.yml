@@ -74,7 +74,8 @@
         die "missing terminal incoming deny" unless defined($drop);
         my ($from, $to) = map { quotemeta($data->{$_}) } qw(source destination);
         die "missing TCP 8006 proxy allow before the deny" unless grep {
-            /-s $from(?:\/32)?\s/ && /-d $to(?:\/32)?\s/ && /--dport 8006\s/ && /-j ACCEPT\b/
+            /-s $from(?:\/32)?\s/ && /-d $to(?:\/32)?\s/ && /-p (?:6|tcp)\s/
+            && /--dport 8006\s/ && /-j RETURN\b/
         } @rules[0 .. $drop - 1];
         print "Proxmox HTTPS proxy rule compiled before the terminal deny\n";
     stdin: >-
