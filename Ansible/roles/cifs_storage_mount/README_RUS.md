@@ -26,6 +26,8 @@
 ```yaml
 - hosts: storage_clients
   become: true
+  vars:
+    vault_cifs_storage_mount_password: "{{ archive_smb_password }}"
   roles:
     - role: cifs_storage_mount
       vars:
@@ -34,7 +36,6 @@
         cifs_storage_mount_username: "archive-reader"
         cifs_storage_mount_credentials_path: "/etc/archive-smb.credentials"
         cifs_storage_mount_marker: "{{ archive_storage_id }}"
-        vault_cifs_storage_mount_password: "{{ archive_smb_password }}"
 ```
 
 В режиме check показываются планируемые изменения пакетов, целевого
