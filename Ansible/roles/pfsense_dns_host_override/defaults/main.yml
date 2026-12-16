@@ -1,0 +1,16 @@
+---
+# Dictionary or null. One approved IPv4 host override with host, domain, ip and descr.
+# Словарь или null. Одна утверждённая IPv4-запись с полями host, domain, ip и descr.
+pfsense_dns_host_override_record: null
+
+# String. Path to the native pfSense PHP interpreter.
+# Строка. Путь к штатному интерпретатору PHP pfSense.
+pfsense_dns_host_override_php: "/usr/local/bin/php"
+
+# Boolean. Permit an actual single-record change in a real run.
+# Логическое значение. Разрешить изменение одной записи в реальном прогоне.
+pfsense_dns_host_override_apply: false
+
+# Boolean. Show the planned or applied DNS record.
+# Логическое значение. Показать планируемую или добавленную запись DNS.
+pfsense_dns_host_override_debug_mode: false
