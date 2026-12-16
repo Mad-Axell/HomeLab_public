@@ -31,7 +31,7 @@ This role creates a Frigate Docker Compose project and manages its startup throu
 | `frigate_debug_mode` | boolean | no | `false` | Reports whether the role changed anything. |
 | `frigate_project_directory` | string | no | `"/opt/frigate"` | Compose-project directory. |
 | `frigate_media_directory` | string | no | `"/mnt/frigate"` | Existing media mount in the LXC. |
-| `frigate_media_mount` | mapping | yes | `null` | Expected `fstype` and exact mountinfo `source`. |
+| `frigate_media_mount` | mapping | yes | `null` | Expected `fstype`, exact mountinfo `source` and optional mountinfo `root` for a dedicated subdirectory (defaults to `/`). |
 | `frigate_image` | string | no | stable image | Frigate image. |
 | `frigate_image_entrypoint` | string | no | `"/init"` | Native image entrypoint. |
 | `frigate_container_name` | string | no | `"frigate"` | Container name. |

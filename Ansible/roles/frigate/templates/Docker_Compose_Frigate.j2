@@ -8,6 +8,8 @@ services:
       - /usr/local/lib/frigate-check-media.py
       - --start
       - {{ frigate_image_entrypoint | to_json }}
+      - --root
+      - {{ frigate_media_mount.root | default('/') | to_json }}
       - /media/frigate
       - {{ frigate_media_mount.fstype | to_json }}
       - {{ frigate_media_mount.source | to_json }}

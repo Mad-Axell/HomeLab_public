@@ -15,7 +15,7 @@ def mountinfo_field(value):
     return value
 
 
-def verified_mount(path, filesystem, source):
+def verified_mount(path, filesystem, source, expected_root="/"):
     mounts = []
     for line in Path("/proc/self/mountinfo").read_text().splitlines():
         attributes, _, backing = line.partition(" - ")
@@ -25,7 +25,11 @@ def verified_mount(path, filesystem, source):
     if len(mounts) != 1:
         raise RuntimeError("expected one dedicated recording mount at the configured path")
     mount_id, root, options, (actual_filesystem, actual_source, super_options) = mounts[0]
-    if root != "/" or actual_filesystem != filesystem or actual_source != mountinfo_field(source):
+    if (
+        root != mountinfo_field(expected_root)
+        or actual_filesystem != filesystem
+        or actual_source != mountinfo_field(source)
+    ):
         raise RuntimeError("recording mount backing does not match the configured filesystem and source")
     if "rw" not in options.split(",") or "rw" not in super_options.split(","):
         raise RuntimeError("recording mount is not writable")
@@ -38,8 +42,8 @@ def require_mount(fd, mount_id):
         raise RuntimeError("recording mount changed during verification")
 
 
-def probe(path, filesystem, source):
-    mount_id = verified_mount(path, filesystem, source)
+def probe(path, filesystem, source, expected_root="/"):
+    mount_id = verified_mount(path, filesystem, source, expected_root)
     directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     root_fd = os.open(path, directory_flags)
     try:
@@ -70,7 +74,7 @@ def probe(path, filesystem, source):
             os.close(probe_dir)
     finally:
         os.close(root_fd)
-    if verified_mount(path, filesystem, source) != mount_id:
+    if verified_mount(path, filesystem, source, expected_root) != mount_id:
         raise RuntimeError("recording mount changed before application start")
 
 
@@ -79,18 +83,22 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--probe", action="store_true")
     mode.add_argument("--start", metavar="ENTRYPOINT")
+    parser.add_argument("--root", default="/", help="Expected root within the backing filesystem")
     parser.add_argument("path")
     parser.add_argument("filesystem")
     parser.add_argument("source")
     args = parser.parse_args()
     try:
         if args.probe:
-            probe(args.path, args.filesystem, args.source)
+            probe(args.path, args.filesystem, args.source, args.root)
         else:
-            mount_id = verified_mount(args.path, args.filesystem, args.source)
+            mount_id = verified_mount(args.path, args.filesystem, args.source, args.root)
             if args.start:
                 child = subprocess.Popen(
-                    [sys.executable, __file__, "--probe", args.path, args.filesystem, args.source]
+                    [
+                        sys.executable, __file__, "--probe", "--root", args.root,
+                        args.path, args.filesystem, args.source,
+                    ]
                 )
                 try:
                     if child.wait(timeout=5):
@@ -98,7 +106,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     child.kill()
                     raise RuntimeError("recording mount exceeded the five-second I/O deadline") from None
-                if verified_mount(args.path, args.filesystem, args.source) != mount_id:
+                if verified_mount(args.path, args.filesystem, args.source, args.root) != mount_id:
                     raise RuntimeError("recording mount was replaced during the startup probe")
                 os.execv(args.start, [args.start])
     except (OSError, RuntimeError) as error:

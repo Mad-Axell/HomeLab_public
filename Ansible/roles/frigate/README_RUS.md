@@ -31,7 +31,7 @@
 | `frigate_debug_mode` | boolean | no | `false` | Показывает факт изменения. |
 | `frigate_project_directory` | string | no | `"/opt/frigate"` | Каталог Compose-проекта. |
 | `frigate_media_directory` | string | no | `"/mnt/frigate"` | Существующая точка монтирования медиа в LXC. |
-| `frigate_media_mount` | mapping | yes | `null` | Ожидаемые `fstype` и точный `source` по mountinfo. |
+| `frigate_media_mount` | mapping | yes | `null` | Ожидаемые `fstype`, точный `source` и необязательный `root` по mountinfo для отдельного подкаталога (по умолчанию `/`). |
 | `frigate_image` | string | no | stable image | Образ Frigate. |
 | `frigate_image_entrypoint` | string | no | `"/init"` | Штатная точка входа образа. |
 | `frigate_container_name` | string | no | `"frigate"` | Имя контейнера. |

@@ -14,8 +14,8 @@ frigate_project_directory: "/opt/frigate"
 # Строка. Существующая точка монтирования медиа Frigate в пространстве имен хоста Docker.
 frigate_media_directory: "/mnt/frigate"
 
-# Mapping. Required filesystem type and exact source of the media mount.
-# Словарь. Обязательные тип файловой системы и точный источник точки монтирования медиа.
+# Mapping. Filesystem type, exact source and optional root within the media filesystem (defaults to "/").
+# Словарь. Тип ФС, точный источник и необязательный корень внутри ФС медиа (по умолчанию "/").
 frigate_media_mount: null
 
 # String. Frigate container image.

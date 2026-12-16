@@ -9,6 +9,7 @@
       - frigate_ports is sequence
       - frigate_media_mount is mapping and frigate_media_mount.fstype is match("^[A-Za-z0-9_]+$")
       - frigate_media_mount.source is match("^[A-Za-z0-9_/][A-Za-z0-9_./:-]*$")
+      - frigate_media_mount.root | default('/') is match("^/[A-Za-z0-9_./-]*$")
       - frigate_media_directory is match("^/[A-Za-z0-9_./-]+$")
       - frigate_project_directory is match("^/[A-Za-z0-9_./-]+$")
       - frigate_image_entrypoint is match("^/[A-Za-z0-9_./-]+$")
@@ -20,7 +21,8 @@
 - name: Verify the recording mount in the Frigate LXC
   ansible.builtin.script:
     cmd: >-
-      check_media.py {{ frigate_media_directory | quote }}
+      check_media.py --root {{ frigate_media_mount.root | default('/') | quote }}
+      {{ frigate_media_directory | quote }}
       {{ frigate_media_mount.fstype | quote }} {{ frigate_media_mount.source | quote }}
     executable: "/usr/bin/python3"
   changed_when: false
