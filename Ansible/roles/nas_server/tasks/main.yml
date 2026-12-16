@@ -62,6 +62,14 @@
       }}
   when: nas_server_samba_enabled | bool
 
+# Check required mount identities before configuring any service that exports them.
+# Проверяем идентичности монтирований до настройки экспортирующего их сервиса.
+- name: Install the NAS mount guard
+  ansible.builtin.import_tasks: mount_guard.yml
+  when:
+    - nas_server_samba_enabled | bool
+    - nas_server_guard_mounts | length > 0
+
 # Install Samba and the client used to verify a share from the server itself.
 # Установка Samba и клиента, которым ресурс проверяется с самого сервера.
 - name: Install Samba packages
@@ -88,6 +96,7 @@
   loop_control:
     label: "{{ item.path }}"
   register: nas_server_directory_result
+  when: item.path not in (nas_server_guard_mounts | map(attribute='path') | list)
 
 # Read shares held in the configuration registry. This role owns smb.conf and does not
 # include the registry, so anything defined there - typically by Cockpit File Sharing or a

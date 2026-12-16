@@ -13,3 +13,5 @@ Publishes one NAS directory through Samba and/or NFS on Debian. Cockpit and disk
 Full documentation: [README_ENG.md](README_ENG.md)
 
 The `fence_shares` entry point applies surgical share containment. Точка входа `fence_shares` ограничивает доступ к указанным ресурсам.
+
+Optional native mount checks use `nas_server_guard_mounts`. Опциональная защита монтирований использует `nas_server_guard_mounts`.

@@ -15,3 +15,5 @@ Initial provisioning can require a free VMID.
 Selected ZFS bind mounts can be checked by GUID before every start.
 Empty bind directories can be prepared using the running guest's ID map.
 [English guide](README_ENG.md)
+
+A running guest bind transition can use `tasks_from: bind_transition`. Для смены монтирований действующего гостя предусмотрен `tasks_from: bind_transition`.

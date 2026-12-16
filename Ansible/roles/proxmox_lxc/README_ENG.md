@@ -141,3 +141,16 @@ successful guest creation. An empty catalog fails automatic selection.
 API tasks without check mode support are skipped. Secrets and API results
 are protected from logging and diff output. Change summaries use the
 `debug` tag and `proxmox_lxc_debug_mode`. There are no handlers.
+
+## Controlled bind transition for an existing guest
+
+The `bind_transition` entry point verifies the source datasets and the
+executables in `proxmox_lxc_mount_verifiers`, on the inventory node for
+`proxmox_lxc_target_host`. It computes a candidate from exact
+`proxmox_lxc_bind_transition_remove` and `proxmox_lxc_bind_transition_add`
+lines without modifying snapshot blocks. These lists default to empty.
+The real change requires `proxmox_lxc_bind_transition_apply: true`, which
+defaults to false. It installs the pre-start verifier, gracefully stops the
+guest if it is running, applies the config and starts the guest. The previous
+config is restored if the new boot fails. Check mode forecasts the change
+without stopping the guest or writing its configuration.

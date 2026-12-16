@@ -19,3 +19,6 @@ check_zfs_bind() {
 {% for guard in proxmox_lxc_effective.zfs_bind_guards %}
 check_zfs_bind {{ guard.path | quote }} {{ guard.dataset | quote }} {{ guard.guid | quote }}
 {% endfor %}
+{% for verifier in proxmox_lxc_mount_verifiers %}
+{{ verifier | quote }} check
+{% endfor %}

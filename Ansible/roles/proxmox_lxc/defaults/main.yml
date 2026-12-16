@@ -117,6 +117,22 @@ proxmox_lxc_description: "Managed by Ansible"
 # Список. Полный набор точек монтирования под управлением API.
 proxmox_lxc_mount_volumes: []
 
+# Boolean. Permit a graceful guest stop for a verified bind transition.
+# Логическое значение. Разрешить штатную остановку гостя для проверенной смены bind.
+proxmox_lxc_bind_transition_apply: false
+
+# List of strings. Exact legacy active config lines to remove.
+# Список строк. Точные устаревшие строки активной конфигурации для удаления.
+proxmox_lxc_bind_transition_remove: []
+
+# List of strings. Exact managed active configuration lines to add.
+# Список строк. Точные управляемые строки активной конфигурации для добавления.
+proxmox_lxc_bind_transition_add: []
+
+# List of strings. Executable verification helpers that accept the check action.
+# Список строк. Исполняемые проверки, поддерживающие действие check.
+proxmox_lxc_mount_verifiers: []
+
 # List. Raw LXC lines with regexp, line and optional state.
 # Список. Дополнительные строки LXC с regexp, line и необязательным state.
 proxmox_lxc_extra_config_lines: []

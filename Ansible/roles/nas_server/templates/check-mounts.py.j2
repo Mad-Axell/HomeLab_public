@@ -1,0 +1,32 @@
+#!/usr/bin/python3
+"""Verify exact mount identities and permissions before Samba exports them."""
+
+import json
+import subprocess
+from pathlib import Path
+
+MOUNTS = {{ nas_server_guard_mounts | to_json }}
+
+
+def check(mount):
+    path = mount["path"]
+    if str(Path(path).resolve(strict=True)) != path:
+        raise RuntimeError(f"Samba mount path {path} is not canonical")
+    result = subprocess.run(
+        ["/usr/bin/findmnt", "--json", "--uniq", "--target", path,
+         "--output", "TARGET,SOURCE,FSTYPE,VFS-OPTIONS"],
+        capture_output=True, check=True, text=True, timeout=5,
+    )
+    entries = json.loads(result.stdout)["filesystems"]
+    if len(entries) != 1:
+        raise RuntimeError(f"Cannot identify one Samba mount at {path}")
+    entry = entries[0]
+    if (entry["target"], entry["source"], entry["fstype"]) != (path, mount["source"], mount["fstype"]):
+        raise RuntimeError(f"Backing identity mismatch for Samba mount {path}")
+    if mount["mode"] not in entry["vfs-options"].split(","):
+        raise RuntimeError(f"Unexpected access mode for Samba mount {path}")
+
+
+if __name__ == "__main__":
+    for required in MOUNTS:
+        check(required)

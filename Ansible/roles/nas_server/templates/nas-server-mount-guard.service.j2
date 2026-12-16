@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Samba export mount identities
+After=smbd.service
+ConditionPathExists=/usr/local/sbin/nas-server-check-mounts
+
+[Service]
+Type=oneshot
+TimeoutStartSec=45
+ExecCondition=/usr/bin/systemctl is-active --quiet smbd.service
+ExecStart=/bin/sh -c '/usr/local/sbin/nas-server-check-mounts || { /usr/bin/systemctl --no-block stop smbd.service; exit 1; }'
