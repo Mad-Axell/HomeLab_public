@@ -1,5 +1,7 @@
 # jellyfin
 
+Точка входа `bootstrap_owner` принимает `jellyfin_owner_username_var` и `jellyfin_owner_password_var` с именами утверждённых переменных логина и пароля. Она настраивает первого администратора при открытом мастере запуска. После завершения мастера учётные данные сохраняются, а заданный администратор проверяется коротким встроенным сеансом. `jellyfin_owner_api_url` по умолчанию равен `http://127.0.0.1:8096`. Клиент задаётся в `jellyfin_owner_client_header`. Check mode читает состояние мастера без записи конфигурации и создания сеанса.
+
 Для зашифрованной медиатеки SMB 3.1.1 только для чтения задайте `jellyfin_media_cifs_source`, `jellyfin_media_cifs_user`, `jellyfin_media_cifs_password_var` и `jellyfin_media_marker_value`. Единственный путь передаётся в `jellyfin_media_dirs`. Файл учётных данных доступен root, его путь задаёт `jellyfin_media_credentials_path` с default `/etc/jellyfin-media-smb.credentials`. Шара должна содержать подтверждённую метку `.homelab-storage-id`. Сервис связан с юнитом монтирования, а таймер останавливает Jellyfin при отказе проверки носителя. Таймер не записывает данные в медиатеку. Check mode строит прогноз монтирования без активации юнитов проверки.
 
 Роль устанавливает медиа-сервер Jellyfin на хост Debian из официального

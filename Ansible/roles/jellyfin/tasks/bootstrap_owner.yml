@@ -1,0 +1,121 @@
+---
+# Validate the local API and the existing owner credentials before the wizard can change them.
+# Проверяем локальный API и существующие учётные данные до выполнения мастера.
+- name: Validate the Jellyfin owner bootstrap inputs
+  ansible.builtin.assert:
+    that:
+      - jellyfin_owner_api_url is match('^http://127[.]0[.]0[.]1:[0-9]+$')
+      - jellyfin_owner_username_var is string
+      - jellyfin_owner_password_var is string
+      - lookup('ansible.builtin.vars', jellyfin_owner_username_var, default='') | length > 0
+      - lookup('ansible.builtin.vars', jellyfin_owner_password_var, default='') | length > 0
+  no_log: true
+
+# Read the native startup flag from the local service.
+# Читаем состояние мастера из локального сервиса.
+- name: Read Jellyfin startup state
+  ansible.builtin.uri:
+    url: "{{ jellyfin_owner_api_url }}/System/Info/Public"
+    use_proxy: false
+    follow_redirects: none
+    status_code: 200
+  check_mode: false
+  register: jellyfin_owner_startup_state
+
+# Configure the supplied administrator only during a fresh wizard.
+# Настраиваем заданного администратора только в новом мастере.
+- name: Complete the fresh Jellyfin startup wizard
+  when:
+    - not ansible_check_mode
+    - not jellyfin_owner_startup_state.json.StartupWizardCompleted | bool
+  block:
+    # Set the first administrator using the approved credential variables.
+    # Задаём первого администратора из допущенных переменных учётных данных.
+    - name: Set the initial Jellyfin administrator
+      ansible.builtin.uri:
+        url: "{{ jellyfin_owner_api_url }}/Startup/User"
+        use_proxy: false
+        follow_redirects: none
+        method: POST
+        body_format: json
+        body:
+          Name: "{{ lookup('ansible.builtin.vars', jellyfin_owner_username_var) }}"
+          Password: "{{ lookup('ansible.builtin.vars', jellyfin_owner_password_var) }}"
+        status_code: 204
+      no_log: true
+      diff: false
+      changed_when: true
+
+    # Close the initial setup once the administrator has been configured.
+    # Закрываем первичную настройку после создания администратора.
+    - name: Close the Jellyfin startup wizard
+      ansible.builtin.uri:
+        url: "{{ jellyfin_owner_api_url }}/Startup/Complete"
+        use_proxy: false
+        follow_redirects: none
+        method: POST
+        status_code: 204
+      changed_when: true
+      register: jellyfin_owner_wizard_result
+
+# Check native identity and invalidate the temporary local session afterwards.
+# Проверяем встроенную роль и завершаем временный локальный сеанс.
+- name: Verify the native Jellyfin administrator session
+  when: not ansible_check_mode
+  block:
+    # Authenticate locally without recording passwords or tokens.
+    # Входим локально без записи паролей и токенов в вывод.
+    - name: Authenticate the Jellyfin administrator locally
+      ansible.builtin.uri:
+        url: "{{ jellyfin_owner_api_url }}/Users/AuthenticateByName"
+        use_proxy: false
+        follow_redirects: none
+        method: POST
+        headers:
+          Authorization: "{{ jellyfin_owner_client_header }}"
+        body_format: json
+        body:
+          Username: "{{ lookup('ansible.builtin.vars', jellyfin_owner_username_var) }}"
+          Pw: "{{ lookup('ansible.builtin.vars', jellyfin_owner_password_var) }}"
+        status_code: 200
+      register: jellyfin_owner_login
+      no_log: true
+      diff: false
+
+    # Require the expected native role and a token for the acceptance session.
+    # Проверяем ожидаемую встроенную роль и токен временного сеанса.
+    - name: Require the native Jellyfin administrator role
+      ansible.builtin.assert:
+        that:
+          - jellyfin_owner_login.json.User.Policy.IsAdministrator | bool
+          - jellyfin_owner_login.json.User.Name == lookup('ansible.builtin.vars', jellyfin_owner_username_var)
+          - jellyfin_owner_login.json.AccessToken is string
+          - jellyfin_owner_login.json.AccessToken | length > 0
+      no_log: true
+  always:
+    # Close the temporary session when authentication provided a token.
+    # Закрываем временный сеанс, если при входе был получен токен.
+    - name: Close the temporary Jellyfin verification session
+      ansible.builtin.uri:
+        url: "{{ jellyfin_owner_api_url }}/Sessions/Logout"
+        use_proxy: false
+        follow_redirects: none
+        method: POST
+        headers:
+          Authorization: '{{ jellyfin_owner_client_header }}, Token="{{ jellyfin_owner_login.json.AccessToken }}"'
+        status_code: 204
+      when: jellyfin_owner_login.json.AccessToken is defined
+      no_log: true
+
+# Report only the change in wizard state without exposing account details.
+# Сообщаем только об изменении состояния мастера без данных учётной записи.
+- name: Display the Jellyfin startup wizard change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD COMPLETE' if ansible_check_mode else 'COMPLETED' }} the initial Jellyfin wizard."
+  when:
+    - jellyfin_debug_mode | bool
+    - >
+      (jellyfin_owner_wizard_result is defined and jellyfin_owner_wizard_result.changed)
+      or (ansible_check_mode and jellyfin_owner_startup_state is defined
+          and not jellyfin_owner_startup_state.json.StartupWizardCompleted | bool)
+  tags: [debug]

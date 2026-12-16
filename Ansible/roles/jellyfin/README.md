@@ -1,5 +1,7 @@
 # jellyfin
 
+`bootstrap_owner` configures the initial native administrator via localhost. Точка входа `bootstrap_owner` настраивает первого администратора через localhost.
+
 Опционально роль подключает зашифрованную CIFS-медиатеку только для чтения и проверяет её при запуске и во время работы. The optional encrypted CIFS library is mounted read-only and checked at startup and during operation.
 
 ## Русский

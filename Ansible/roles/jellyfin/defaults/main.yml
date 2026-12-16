@@ -124,3 +124,19 @@ jellyfin_service_state: "started"
 # Boolean. Enable the service at boot.
 # Логическое значение. Включает сервис при загрузке.
 jellyfin_service_enabled: true
+
+# String. Loopback API address for the initial local administrator setup.
+# Строка. Локальный адрес API для начальной настройки администратора.
+jellyfin_owner_api_url: "http://127.0.0.1:8096"
+
+# String or null. Name of the existing administrator username variable.
+# Строка или null. Имя существующей переменной логина администратора.
+jellyfin_owner_username_var: null
+
+# String or null. Name of the existing administrator password variable.
+# Строка или null. Имя существующей переменной пароля администратора.
+jellyfin_owner_password_var: null
+
+# String. Device identity for the short-lived local acceptance session.
+# Строка. Идентификатор устройства для временного локального сеанса проверки.
+jellyfin_owner_client_header: 'MediaBrowser Client="Ansible", Device="Local acceptance", DeviceId="jellyfin-local-acceptance", Version="1.0"'
