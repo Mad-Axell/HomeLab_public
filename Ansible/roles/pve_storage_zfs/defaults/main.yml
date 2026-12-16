@@ -22,6 +22,10 @@ pve_storage_zfs_packages:
 pve_storage_zfs_zed_enabled: true
 pve_storage_zfs_debug_mode: false
 
+# Mapping or null. Verified dataset name, GUID and mountpoint for the storage marker.
+# Словарь или null. Подтверждённые имя, GUID и точка монтирования для метки хранилища.
+pve_storage_zfs_marker_dataset: null
+
 # String or null. Name used for the read-only view's helper and systemd service.
 # Строка или null. Имя скрипта и службы представления только для чтения.
 pve_storage_zfs_ro_view_name: null

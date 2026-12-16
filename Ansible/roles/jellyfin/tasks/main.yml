@@ -15,6 +15,14 @@
       - jellyfin_media_dirs is sequence
       - jellyfin_media_dirs is not string
       - jellyfin_service_state in ["started", "stopped"]
+      - >-
+        jellyfin_media_cifs_source is none
+        or (jellyfin_media_dirs | length == 1
+            and jellyfin_media_cifs_source is match('^//[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$')
+            and jellyfin_media_cifs_user is string
+            and jellyfin_media_cifs_password_var is string
+            and (lookup('ansible.builtin.vars', jellyfin_media_cifs_password_var, default='') | length > 0)
+            and jellyfin_media_marker_value is match('^[a-zA-Z0-9_/-]+:[0-9]+$'))
     fail_msg: >-
       jellyfin requires a Debian-family host and valid package, group and
       media directory lists.
@@ -80,6 +88,7 @@
     name: "{{ jellyfin_packages + jellyfin_transcoding_packages }}"
     state: present
     update_cache: true
+    policy_rc_d: "{{ 101 if jellyfin_media_cifs_source is not none else omit }}"
   when: >-
     not ansible_check_mode
     or (jellyfin_repository_result is defined
@@ -97,6 +106,13 @@
     mode: "0755"
   loop: "{{ jellyfin_media_dirs }}"
   register: jellyfin_media_dirs_result
+  when: jellyfin_media_cifs_source is none
+
+# Bind and verify the declared read-only media before starting the server.
+# Подключаем и проверяем медиатеку только для чтения до запуска сервера.
+- name: Configure Jellyfin guarded media
+  ansible.builtin.include_tasks: guarded_media.yml
+  when: jellyfin_media_cifs_source is not none
 
 # Ensure the device groups exist; on a container without GPU nodes yet udev
 # may not have created render, and user cannot join a missing group.
@@ -127,11 +143,20 @@
 # by the group change runs through the handler at play end.
 # Удержание сервера Jellyfin в запрошенном устойчивом состоянии; перезапуск,
 # вызванный изменением групп, выполняется через handler в конце play.
+- name: Read Jellyfin service facts in check mode
+  ansible.builtin.service_facts:
+  when: ansible_check_mode
+
+# Apply the service state only after the package provides the unit.
+# Управляем состоянием сервиса, когда пакет уже предоставил юнит.
 - name: Manage the Jellyfin service
   ansible.builtin.systemd:
     name: "{{ jellyfin_service_name }}"
     state: "{{ jellyfin_service_state }}"
     enabled: "{{ jellyfin_service_enabled }}"
+  when: >-
+    not ansible_check_mode
+    or (jellyfin_service_name ~ '.service') in ansible_facts.services
   register: jellyfin_service_result
 
 # Summarize user-visible changes.

@@ -1,5 +1,7 @@
 # pve_storage_zfs
 
+Точка входа `storage_marker` принимает `pve_storage_zfs_marker_dataset` с полями `name`, `guid` и `mountpoint`. До создания файла `.homelab-storage-id` только для чтения она проверяет видимое монтирование ZFS, режим записи и GUID. Посторонняя метка удерживает действие. Check mode проверяет носитель и показывает прогноз записи.
+
 Роль воспроизводит ZFS-хранилище узла по стабильным путям
 `/dev/disk/by-id`. Датасеты управляются модулем `community.general.zfs`,
 состояние пулов проверяется через `community.general.zpool_facts`. Команда

@@ -1,5 +1,7 @@
 # jellyfin
 
+Set `jellyfin_media_cifs_source`, `jellyfin_media_cifs_user`, `jellyfin_media_cifs_password_var` and `jellyfin_media_marker_value` to use an encrypted read-only SMB 3.1.1 library at the single path in `jellyfin_media_dirs`. The credential file is root-only and its path defaults to `/etc/jellyfin-media-smb.credentials` via `jellyfin_media_credentials_path`. The share needs a verified `.homelab-storage-id` marker. The service binds to the generated mount unit and the health timer stops Jellyfin when the mounted backing fails verification. The timer never writes to the media share. Check mode previews the mount and skips activation of the guard units.
+
 This role installs the Jellyfin media server on a Debian host from the
 official `repo.jellyfin.org` APT repository, installs VAAPI hardware
 transcoding packages and grants the service account `/dev/dri` access

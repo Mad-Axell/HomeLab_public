@@ -90,6 +90,26 @@ jellyfin_device_groups:
 # значения приватного репозитория, поэтому список здесь пуст.
 jellyfin_media_dirs: []
 
+# String or null. Read-only CIFS share backing a single library mount.
+# Строка или null. CIFS-шара для одной точки монтирования медиатеки только для чтения.
+jellyfin_media_cifs_source: null
+
+# String or null. SMB account allowed to read the media share.
+# Строка или null. Учётная запись SMB с правом чтения медиатеки.
+jellyfin_media_cifs_user: null
+
+# String or null. Name of the existing secret variable with the CIFS password.
+# Строка или null. Имя существующей переменной с паролем CIFS.
+jellyfin_media_cifs_password_var: null
+
+# String or null. Verified dataset identity from the backing marker.
+# Строка или null. Подтверждённый идентификатор датасета из метки хранилища.
+jellyfin_media_marker_value: null
+
+# String. Root-owned file containing credentials for mount.cifs.
+# Строка. Файл учётных данных mount.cifs, доступный root.
+jellyfin_media_credentials_path: "/etc/jellyfin-media-smb.credentials"
+
 # Service
 # Сервис
 

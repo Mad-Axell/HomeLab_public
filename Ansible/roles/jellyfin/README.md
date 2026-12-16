@@ -1,5 +1,7 @@
 # jellyfin
 
+Опционально роль подключает зашифрованную CIFS-медиатеку только для чтения и проверяет её при запуске и во время работы. The optional encrypted CIFS library is mounted read-only and checked at startup and during operation.
+
 ## Русский
 
 Устанавливает медиа-сервер Jellyfin из официального APT-репозитория `repo.jellyfin.org`, ставит VAAPI-пакеты для аппаратного транскодирования и даёт сервисному пользователю доступ к `/dev/dri` через группы `render`/`video`. Пути медиа передаются входной переменной.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify the Jellyfin library while it is in use
+
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=10s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

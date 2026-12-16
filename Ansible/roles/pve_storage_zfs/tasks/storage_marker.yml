@@ -1,0 +1,82 @@
+---
+# Validate the exact dataset and mountpoint before considering a write.
+# Проверяем точный датасет и точку монтирования перед записью.
+- name: Validate the storage marker backing
+  ansible.builtin.assert:
+    that:
+      - pve_storage_zfs_marker_dataset is mapping
+      - pve_storage_zfs_marker_dataset.name is match('^[a-zA-Z0-9_/-]+$')
+      - pve_storage_zfs_marker_dataset.guid | string is match('^[0-9]+$')
+      - pve_storage_zfs_marker_dataset.mountpoint is match('^/[a-zA-Z0-9_/-]+$')
+
+# Read the live GUID, stored mountpoint and writable state from ZFS.
+# Читаем фактические GUID, точку монтирования и режим записи из ZFS.
+- name: Verify the exact ZFS backing for the marker
+  ansible.builtin.command:
+    argv: [zfs, get, "-Hp", "-o", value, "guid,mountpoint,mounted,readonly", "{{ pve_storage_zfs_marker_dataset.name }}"]
+  changed_when: false
+  check_mode: false
+  register: pve_storage_zfs_marker_backing
+  failed_when: >-
+    pve_storage_zfs_marker_backing.rc != 0
+    or pve_storage_zfs_marker_backing.stdout_lines !=
+      [pve_storage_zfs_marker_dataset.guid | string, pve_storage_zfs_marker_dataset.mountpoint, 'yes', 'off']
+
+# Reject a foreign filesystem or an unmounted directory at the dataset path.
+# Отклоняем другое монтирование или пустой каталог по пути датасета.
+- name: Verify the visible ZFS mount for the marker
+  ansible.builtin.command:
+    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE", "--mountpoint", "{{ pve_storage_zfs_marker_dataset.mountpoint }}"]
+  changed_when: false
+  check_mode: false
+  register: pve_storage_zfs_marker_mount
+  failed_when: >-
+    pve_storage_zfs_marker_mount.rc != 0
+    or pve_storage_zfs_marker_mount.stdout | trim != pve_storage_zfs_marker_dataset.name ~ ' zfs'
+
+# Compute the identity shared with read-only consumers.
+# Формируем идентификатор для читателей датасета.
+- name: Build the verified storage marker identity
+  ansible.builtin.set_fact:
+    pve_storage_zfs_marker_content: "{{ pve_storage_zfs_marker_dataset.name ~ ':' ~ pve_storage_zfs_marker_dataset.guid ~ '\n' }}"
+    pve_storage_zfs_marker_path: "{{ pve_storage_zfs_marker_dataset.mountpoint }}/.homelab-storage-id"
+
+# Inspect the reserved path without following symlinks.
+# Проверяем зарезервированный путь без перехода по ссылкам.
+- name: Inspect the existing storage marker
+  ansible.builtin.stat:
+    path: "{{ pve_storage_zfs_marker_path }}"
+    checksum_algorithm: sha256
+    follow: false
+  register: pve_storage_zfs_marker_existing
+
+# Preserve foreign data at the marker path and report the conflict.
+# Сохраняем посторонние данные по пути метки и сообщаем о конфликте.
+- name: Require an existing storage marker to match
+  ansible.builtin.assert:
+    that:
+      - pve_storage_zfs_marker_existing.stat.isreg
+      - pve_storage_zfs_marker_existing.stat.checksum == pve_storage_zfs_marker_content | hash('sha256')
+  when: pve_storage_zfs_marker_existing.stat.exists
+
+# Publish the expected identity only on the verified dataset.
+# Публикуем идентификатор только на проверенном датасете.
+- name: Publish the verified ZFS storage marker
+  ansible.builtin.copy:
+    dest: "{{ pve_storage_zfs_marker_path }}"
+    content: "{{ pve_storage_zfs_marker_content }}"
+    owner: root
+    group: root
+    mode: "0444"
+  register: pve_storage_zfs_marker_result
+
+# Report only an actual or forecast change to the storage marker.
+# Сообщаем только о фактическом или ожидаемом изменении метки.
+- name: Display the verified ZFS storage marker change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the verified ZFS storage marker."
+  when:
+    - pve_storage_zfs_debug_mode | bool
+    - pve_storage_zfs_marker_result is defined
+    - pve_storage_zfs_marker_result.changed
+  tags: [debug]
