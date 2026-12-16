@@ -13,6 +13,7 @@
       - vaultwarden_admin_token_var is not none
       - vaultwarden_extra_env is mapping
       - vaultwarden_extra_volumes is iterable
+      - vaultwarden_owner_invite_email is none or vaultwarden_owner_invite_email is string
     fail_msg: >-
       vaultwarden requires a Debian-family host and
       vaultwarden_admin_token_var naming a variable in VARS/secrets.yml.
@@ -85,6 +86,15 @@
   register: vaultwarden_deployment_result
   no_log: true
   when: not ansible_check_mode or (vaultwarden_docker_socket.stat.issock | default(false) and not vaultwarden_compose_result.changed)
+
+# Seed the approved account through the application with public signup disabled.
+# Приглашаем согласованного владельца через приложение при выключенной регистрации.
+- name: Configure the initial local Vaultwarden invitation
+  ansible.builtin.include_tasks: owner.yml
+  when:
+    - not ansible_check_mode
+    - vaultwarden_state == "present"
+    - vaultwarden_owner_invite_email is not none
 
 # Report the deployment result without exposing the compose file or its
 # token; only the changed flags are read.

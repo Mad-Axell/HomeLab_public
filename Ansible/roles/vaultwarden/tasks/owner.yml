@@ -1,0 +1,108 @@
+---
+# Wait for the loopback API before using the configured native admin login.
+# Ждём локальный API перед входом с настроенным токеном администратора.
+- name: Wait for the local Vaultwarden API
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ vaultwarden_port }}"
+    timeout: 60
+
+# Use a short-lived native administration session only on loopback.
+# Используем краткоживущую штатную сессию администратора только через loopback.
+- name: Ensure the initial Vaultwarden invitation exists
+  block:
+    # Authenticate with the existing admin secret without logging the token or cookie.
+    # Входим с существующим секретом без вывода токена и cookie.
+    - name: Authenticate to the Vaultwarden administration API
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vaultwarden_port }}/admin"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          token: "{{ lookup('ansible.builtin.vars', vaultwarden_admin_token_var) }}"
+        status_code: [200, 302, 303]
+        follow_redirects: none
+        use_proxy: false
+      register: vaultwarden_owner_admin_session
+      no_log: true
+
+    # Read the native accounts and invitations without logging their contents.
+    # Читаем штатные учётные записи и приглашения без вывода содержимого.
+    - name: Read the Vaultwarden account list for initial invitation
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vaultwarden_port }}/admin/users"
+        headers:
+          Accept: "application/json"
+          Cookie: "{{ vaultwarden_owner_admin_session.cookies_string }}"
+        status_code: 200
+        use_proxy: false
+      register: vaultwarden_owner_accounts
+      no_log: true
+
+    # Seed an invitation only when the owner account or invitation is absent.
+    # Создаём приглашение только если у владельца ещё нет учётки или приглашения.
+    - name: Create the initial local Vaultwarden invitation
+      when: >-
+        vaultwarden_owner_invite_email | lower
+        not in (vaultwarden_owner_accounts.json | map(attribute='email') | map('lower') | list)
+      block:
+        # Check for persistent settings that could enable external mail.
+        # Проверяем наличие постоянной конфигурации, которая может включить почту.
+        - name: Check for Vaultwarden persistent configuration overrides
+          ansible.builtin.stat:
+            path: "{{ vaultwarden_data_dir }}/config.json"
+          register: vaultwarden_owner_config_override
+
+        # Require the local invitation flow to avoid sending mail during bootstrap.
+        # Используем локальное приглашение без отправки писем при первичной настройке.
+        - name: Require local-only Vaultwarden invitation settings
+          ansible.builtin.assert:
+            that:
+              - not vaultwarden_owner_config_override.stat.exists
+              - not (vaultwarden_extra_env.USE_SENDMAIL | default(false) | bool)
+              - not (vaultwarden_extra_env.SMTP_HOST | default(''))
+              - not (vaultwarden_signups_allowed | bool)
+            quiet: true
+          no_log: true
+
+        # Invite exactly the configured owner through the native API.
+        # Приглашаем только заданного владельца через штатный API.
+        - name: Add the configured Vaultwarden owner invitation
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ vaultwarden_port }}/admin/invite"
+            method: POST
+            body_format: json
+            body:
+              email: "{{ vaultwarden_owner_invite_email | lower }}"
+            headers:
+              Cookie: "{{ vaultwarden_owner_admin_session.cookies_string }}"
+            status_code: [200, 201]
+            use_proxy: false
+          register: vaultwarden_owner_invitation
+          no_log: true
+          changed_when: true
+  always:
+    # Clear the local administration session after completing the bootstrap step.
+    # Завершаем локальную сессию администратора после первичной настройки.
+    - name: Sign out of the Vaultwarden administration API
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ vaultwarden_port }}/admin/logout"
+        headers:
+          Cookie: "{{ vaultwarden_owner_admin_session.cookies_string }}"
+        status_code: [302, 303]
+        follow_redirects: none
+        use_proxy: false
+      when: vaultwarden_owner_admin_session.cookies_string | default('') | length > 0
+      no_log: true
+
+# Summarize the bootstrap outcome without printing the invited address.
+# Сообщаем итог первичной настройки без вывода адреса приглашённого.
+- name: Display the Vaultwarden invitation change summary
+  ansible.builtin.debug:
+    msg: "Vaultwarden owner invitation CREATED."
+  when:
+    - vaultwarden_debug_mode | bool
+    - vaultwarden_owner_invitation is defined
+    - vaultwarden_owner_invitation.changed | default(false) | bool
+  tags:
+    - debug

@@ -65,6 +65,7 @@ it has fewer moving parts for the same functionality.
 | `vaultwarden_admin_token_var` | string | yes | `null` | Name of the `VARS/secrets.yml` variable holding the admin panel token. |
 | `vaultwarden_sso_client_secret_var` | string | no | `null` | Name of the `VARS/secrets.yml` variable holding the OIDC SSO client secret; when set, `SSO_CLIENT_SECRET` is written into the environment. |
 | `vaultwarden_domain` | string | no | `null` | Public URL of this instance; null leaves `DOMAIN` unset. |
+| `vaultwarden_owner_invite_email` | string | no | `null` | Initial address for an idempotent native invitation through loopback. |
 | `vaultwarden_signups_allowed` | boolean | no | `false` | Allow open user self-registration. |
 | `vaultwarden_extra_env` | dict | no | `{}` | Additional container environment variables (for example `SMTP_*` or `SSO_*`). |
 | `vaultwarden_extra_volumes` | list | no | `[]` | Additional bind mounts appended to the service `volumes` (for example a host CA file so server-side OIDC calls trust an internal certificate). |
@@ -137,3 +138,5 @@ deployment task's check-mode result as an estimate.
   changes.
 - The `absent` state stops and removes the project containers but keeps
   `compose.yml` and on-disk data.
+
+The optional owner bootstrap uses the native admin login on loopback. It requires a usable raw admin token, closed self-registration, and no mail configuration on the first run. It checks for the account before inviting it. Check mode skips the native invitation.

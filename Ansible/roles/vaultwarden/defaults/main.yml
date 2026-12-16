@@ -89,3 +89,7 @@ vaultwarden_extra_env: {}
 # compose без изменений (например файл хостового CA-бандла, чтобы серверные
 # OIDC-вызовы доверяли внутреннему удостоверяющему центру).
 vaultwarden_extra_volumes: []
+
+# String or null. Initial owner email to invite locally with mail disabled.
+# Строка или null. Почта владельца для локального приглашения без отправки письма.
+vaultwarden_owner_invite_email: null
