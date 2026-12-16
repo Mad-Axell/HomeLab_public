@@ -164,6 +164,17 @@
     # drop-in; the WAL already buffers bursts on disk
     # Ограничение живого рабочего набора и, опционально, доли CPU через systemd
     # drop-in; WAL и так буферизует всплески на диске
+    - name: Create the Alloy service drop-in directory
+      ansible.builtin.file:
+        path: "{{ alloy_dropin_directory }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      register: alloy_dropin_directory_result
+
+    # Apply limits after the drop-in directory is available.
+    # Применяем лимиты после появления каталога drop-in.
     - name: Configure the Alloy service resource limits
       ansible.builtin.template:
         src: "limits.conf.j2"
@@ -171,7 +182,7 @@
         owner: "root"
         group: "root"
         mode: "0644"
-        create: true
+      when: not ansible_check_mode or not alloy_dropin_directory_result.changed
       notify:
         - Reload systemd manager
         - Restart Alloy
