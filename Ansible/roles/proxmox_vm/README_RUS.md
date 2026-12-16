@@ -47,6 +47,8 @@
 | `proxmox_vm_disk_size` | string | нет | `"32G"` | Целевой размер scsi0; только рост. |
 | `proxmox_vm_disk_storage` | string | нет | `"local-lvm"` | Хранилище для импортированного и EFI дисков. |
 | `proxmox_vm_image_url` | string | да | `null` | URL образа `.qcow2`/`.qcow2.xz`. |
+| `proxmox_vm_image_checksum` | string или null | нет | `null` | Опубликованная сумма загрузки в формате `sha256:<hex>`. |
+| `proxmox_vm_disk_image_sha256` | string или null | нет | `null` | Ожидаемый SHA-256 готового QCOW2, в том числе файла из кэша. |
 | `proxmox_vm_image_dir` | string | нет | `"/var/lib/vz/template/iso"` | Каталог загрузки на ноде. |
 | `proxmox_vm_bios` | string | нет | `"ovmf"` | Тип BIOS. |
 | `proxmox_vm_machine` | string | нет | `"q35"` | Тип машины. |
@@ -83,3 +85,5 @@ Handlers нет. Итоговая задача несёт тег `debug`.
 Команды `qm` идут через `ansible.builtin.command` и в check mode пропускаются;
 роль ведёт себя как dry-run и сообщает `WOULD CHANGE` в итоге. Читающие проверки
 (`qm status`, `qm config`, `stat`) выполняются обычно.
+При заданном SHA-256 проверочный режим сверяет существующий файл кэша.
+Реальный прогон проверяет готовый образ до подготовки VM.

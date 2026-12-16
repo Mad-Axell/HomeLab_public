@@ -61,6 +61,14 @@ proxmox_vm_disk_storage: "local-lvm"
 # импорта; файлы .qcow2 используются напрямую, архивы .xz распаковываются
 proxmox_vm_image_url: null
 
+# String or null. Published SHA-256 of the download, formatted sha256:<hex>.
+# Строка или null. Опубликованный SHA-256 скачиваемого файла в формате sha256:<hex>.
+proxmox_vm_image_checksum: null
+
+# String or null. Expected SHA-256 of the QCOW2 disk before import.
+# Строка или null. Ожидаемый SHA-256 диска QCOW2 до импорта.
+proxmox_vm_disk_image_sha256: null
+
 # String. Directory on the node holding the downloaded image
 # Строка. Каталог на ноде для скачанного образа
 proxmox_vm_image_dir: "/var/lib/vz/template/iso"

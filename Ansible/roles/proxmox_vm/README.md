@@ -8,5 +8,8 @@ the basic compute parameters. Used for appliance guests like Home Assistant OS.
 образ qcow2 (или `.qcow2.xz`), импортирует его как диск VM и сверяет базовые
 вычислительные параметры. Применяется для appliance-гостей вроде Home Assistant OS.
 
+Supports pinned SHA-256 for the download and the prepared QCOW2 disk.
+Поддерживает закреплённые SHA-256 для скачиваемого файла и готового QCOW2.
+
 - [English documentation](README_ENG.md)
 - [Русская документация](README_RUS.md)

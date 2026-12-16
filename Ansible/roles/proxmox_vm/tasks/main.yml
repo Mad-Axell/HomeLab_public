@@ -20,6 +20,8 @@
       disk_size: "{{ proxmox_vm_target.proxmox_vm_disk_size | default(proxmox_vm_disk_size) }}"
       disk_storage: "{{ proxmox_vm_target.proxmox_vm_disk_storage | default(proxmox_vm_disk_storage) }}"
       image_url: "{{ proxmox_vm_target.proxmox_vm_image_url | default(proxmox_vm_image_url) }}"
+      image_checksum: "{{ proxmox_vm_target.proxmox_vm_image_checksum | default(proxmox_vm_image_checksum) }}"
+      disk_image_sha256: "{{ proxmox_vm_target.proxmox_vm_disk_image_sha256 | default(proxmox_vm_disk_image_sha256) }}"
       image_dir: "{{ proxmox_vm_target.proxmox_vm_image_dir | default(proxmox_vm_image_dir) }}"
       bios: "{{ proxmox_vm_target.proxmox_vm_bios | default(proxmox_vm_bios) }}"
       machine: "{{ proxmox_vm_target.proxmox_vm_machine | default(proxmox_vm_machine) }}"
@@ -45,6 +47,8 @@
       - proxmox_vm_target_host in hostvars
       - proxmox_vm_settings.image_url is string
       - proxmox_vm_settings.image_url | length > 0
+      - proxmox_vm_settings.image_checksum is none or proxmox_vm_settings.image_checksum is match('^sha256:[a-f0-9]{64}$')
+      - proxmox_vm_settings.disk_image_sha256 is none or proxmox_vm_settings.disk_image_sha256 is match('^[a-f0-9]{64}$')
       - proxmox_vm_target.proxmox.type == 'vm'
       - proxmox_vm_target.proxmox.node == inventory_hostname
       - proxmox_vm_target.proxmox.vmid | int > 0
@@ -86,13 +90,17 @@
 - name: Check whether the disk image exists on the node
   ansible.builtin.stat:
     path: "{{ proxmox_vm_image_file }}"
+    get_checksum: false
   register: proxmox_vm_image_stat
 
+# Verify the published download digest when supplied.
+# Сверяем опубликованную контрольную сумму скачиваемого файла, если она передана.
 - name: Download the VM disk image
   ansible.builtin.get_url:
     url: "{{ proxmox_vm_settings.image_url }}"
     dest: "{{ proxmox_vm_image_archive }}"
     mode: "0644"
+    checksum: "{{ proxmox_vm_settings.image_checksum if proxmox_vm_settings.image_checksum is not none else omit }}"
   register: proxmox_vm_image_result
   when: not proxmox_vm_image_stat.stat.exists
 
@@ -107,6 +115,26 @@
   when:
     - proxmox_vm_image_archive != proxmox_vm_image_file
     - not proxmox_vm_image_stat.stat.exists
+
+# Verify the exact disk about to be imported, including a reused cache file.
+# Проверяем точный образ перед импортом, включая ранее сохранённую копию.
+- name: Read the prepared VM disk checksum
+  ansible.builtin.stat:
+    path: "{{ proxmox_vm_image_file }}"
+    checksum_algorithm: sha256
+  register: proxmox_vm_verified_disk
+  when:
+    - proxmox_vm_settings.disk_image_sha256 is not none
+    - not ansible_check_mode or proxmox_vm_image_stat.stat.exists
+
+# Keep a disk with an incorrect checksum out of VM provisioning.
+# Исключаем загрузку виртуальной машины с неподтверждённым образом.
+- name: Require the verified VM disk image
+  ansible.builtin.assert:
+    that: proxmox_vm_verified_disk.stat.checksum | default('') == proxmox_vm_settings.disk_image_sha256
+    fail_msg: The prepared QCOW2 does not match the approved disk SHA-256.
+    quiet: true
+  when: proxmox_vm_verified_disk is defined and proxmox_vm_verified_disk is not skipped
 
 # `qm status` doubles as the existence probe: a missing VM exits non-zero
 # `qm status` одновременно служит проверкой существования: отсутствующая VM
