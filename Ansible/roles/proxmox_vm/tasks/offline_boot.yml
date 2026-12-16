@@ -1,0 +1,41 @@
+---
+# Validate the exact checksum and sandbox identity before using the disk.
+# Проверяем контрольную сумму и идентичность песочницы до использования диска.
+- name: Validate offline appliance fixture inputs
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_offline_fixture is mapping
+      - proxmox_vm_offline_fixture.vmid is integer
+      - proxmox_vm_offline_fixture.vmid >= 483 and proxmox_vm_offline_fixture.vmid <= 499
+      - proxmox_vm_offline_fixture.name is match('^[a-z0-9][a-z0-9-]+$')
+      - proxmox_vm_offline_fixture.image is string and proxmox_vm_offline_fixture.image.startswith('/')
+      - proxmox_vm_offline_fixture.sha256 is match('^[a-f0-9]{64}$')
+      - proxmox_vm_offline_fixture.os_release is string and proxmox_vm_offline_fixture.os_release | length > 0
+
+# Test the appliance through the virtual console interface with no NIC.
+# Проверяем appliance через канал гипервизора без сетевого интерфейса.
+- name: Boot the offline appliance fixture
+  ansible.builtin.script:
+    cmd: >-
+      offline_boot.py
+      --vmid {{ proxmox_vm_offline_fixture.vmid | string | quote }}
+      --name {{ proxmox_vm_offline_fixture.name | quote }}
+      --image {{ proxmox_vm_offline_fixture.image | quote }}
+      --sha256 {{ proxmox_vm_offline_fixture.sha256 | quote }}
+      --os-release {{ proxmox_vm_offline_fixture.os_release | quote }}
+      {{ '--check' if ansible_check_mode else '' }}
+    executable: /usr/bin/python3
+  check_mode: false
+  register: proxmox_vm_offline_boot_result
+  changed_when: "'CREATED isolated QEMU VM' in proxmox_vm_offline_boot_result.stdout"
+
+# Report the local fixture evidence.
+# Сообщаем результат локальной проверки.
+- name: Display the offline appliance boot result
+  ansible.builtin.debug:
+    msg: "{{ proxmox_vm_offline_boot_result.stdout_lines }}"
+  when:
+    - proxmox_vm_debug_mode
+    - proxmox_vm_offline_boot_result is defined
+    - proxmox_vm_offline_boot_result is succeeded
+  tags: [debug]

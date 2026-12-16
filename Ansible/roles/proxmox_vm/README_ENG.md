@@ -83,6 +83,13 @@ No handlers. The summary task carries the `debug` tag.
 
 ## Check mode
 
+The `offline_boot` entry point uses `proxmox_vm_offline_fixture` (default
+`null`) with `vmid`, `name`, `image`, `sha256` and `os_release` keys.
+It verifies an existing cache file, uses a reserved VM in the existing
+`sandbox` pool without a NIC, and confirms the guest-agent OS release.
+The VM stops after the run and retains its eight-hour lease metadata.
+Check mode validates the input, pool, VM identity and resource admission.
+
 `qm` commands run through `ansible.builtin.command`, which skips them in check
 mode; the role then behaves like a dry-run skeleton and reports `WOULD CHANGE`
 in the summary. Read-only probes (`qm status`, `qm config`, `stat`) run

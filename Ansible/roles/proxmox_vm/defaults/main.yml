@@ -69,6 +69,10 @@ proxmox_vm_image_checksum: null
 # Строка или null. Ожидаемый SHA-256 диска QCOW2 до импорта.
 proxmox_vm_disk_image_sha256: null
 
+# Map or null. Reserved VMID, name, cached disk path, SHA-256 and expected OS release for the offline fixture.
+# Словарь или null. ID, имя, путь к диску, SHA-256 и ожидаемый выпуск ОС для автономной проверки.
+proxmox_vm_offline_fixture: null
+
 # String. Directory on the node holding the downloaded image
 # Строка. Каталог на ноде для скачанного образа
 proxmox_vm_image_dir: "/var/lib/vz/template/iso"

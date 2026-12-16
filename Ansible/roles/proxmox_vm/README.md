@@ -10,6 +10,8 @@ the basic compute parameters. Used for appliance guests like Home Assistant OS.
 
 Supports pinned SHA-256 for the download and the prepared QCOW2 disk.
 Поддерживает закреплённые SHA-256 для скачиваемого файла и готового QCOW2.
+The `offline_boot` entry point verifies a cached appliance through an isolated sandbox VM.
+Точка входа `offline_boot` проверяет подготовленный образ в изолированной VM песочницы.
 
 - [English documentation](README_ENG.md)
 - [Русская документация](README_RUS.md)
