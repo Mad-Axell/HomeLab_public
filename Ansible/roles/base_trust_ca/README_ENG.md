@@ -3,13 +3,13 @@
 Installs a PEM internal CA certificate into
 `/usr/local/share/ca-certificates/<base_trust_ca_name>.crt` and refreshes the
 system trust store via `update-ca-certificates` (the handler fires only on a
-real file change).
+file change or a missing trust-store link).
 
 ## What it does
 
 - Validates input: Debian family, non-empty PEM with `BEGIN CERTIFICATE`.
 - Writes the trust anchor under `/usr/local/share/ca-certificates/`.
-- Runs `update-ca-certificates` through a handler when the file changes.
+- Runs `update-ca-certificates` through a handler when the file changes or the trust-store link is missing.
 
 ## Requirements
 

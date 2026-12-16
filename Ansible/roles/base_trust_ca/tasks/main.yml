@@ -27,6 +27,21 @@
   notify: "Update ca certificates"
   register: base_trust_ca_cert_result
 
+# Schedule a refresh if an earlier run copied the anchor but never updated the store.
+# ????????? ??????????, ???? ?????????? ?????? ?????????? ?????, ?? ?? ??????? ?????????.
+- name: Ensure the installed trust anchor is linked into the Debian store
+  ansible.builtin.stat:
+    path: "/etc/ssl/certs/{{ base_trust_ca_name }}.pem"
+    follow: false
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+  register: base_trust_ca_store_link
+  changed_when: >-
+    base_trust_ca_store_link.stat.lnk_source | default('')
+    != '/usr/local/share/ca-certificates/' ~ base_trust_ca_name ~ '.crt'
+  notify: "Update ca certificates"
+
 # Report trust-store changes without printing certificate contents.
 # Вывод изменений хранилища доверия без печати содержимого сертификата.
 - name: Display the trust CA change summary
@@ -37,6 +52,8 @@
   when:
     - base_trust_ca_debug_mode | bool
     - base_trust_ca_cert_result is defined
-    - base_trust_ca_cert_result.changed | default(false) | bool
+    - >-
+      (base_trust_ca_cert_result.changed | default(false) | bool)
+      or (base_trust_ca_store_link.changed | default(false) | bool)
   tags:
     - debug
