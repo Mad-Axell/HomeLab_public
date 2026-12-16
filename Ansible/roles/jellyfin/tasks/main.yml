@@ -28,10 +28,8 @@
       media directory lists.
     quiet: true
 
-# Ensure TLS verification works for downloading the signing key and that the
-# apt_repository module has python3-apt.
-# Обеспечение проверки TLS при загрузке ключа подписи и наличия python3-apt
-# для модуля apt_repository.
+# Ensure TLS verification for the repository key and native APT support.
+# Обеспечиваем проверку TLS для ключа репозитория и поддержку APT.
 - name: Install Jellyfin repository prerequisites
   ansible.builtin.apt:
     name:
@@ -67,11 +65,13 @@
 # Регистрация официального репозитория Jellyfin для текущего релиза Debian:
 # пакета jellyfin в самом Debian нет.
 - name: Configure Jellyfin APT repository
-  ansible.builtin.apt_repository:
-    repo: >-
+  ansible.builtin.lineinfile:
+    path: "/etc/apt/sources.list.d/{{ jellyfin_repository_filename }}.list"
+    line: >-
       deb [arch={{ jellyfin_apt_architecture }} signed-by={{ jellyfin_repository_keyring }}]
       {{ jellyfin_repository_url }} {{ ansible_facts.distribution_release }} {{ jellyfin_repository_component }}
-    filename: "{{ jellyfin_repository_filename }}"
+    create: true
+    mode: "0644"
     state: present
   register: jellyfin_repository_result
 
