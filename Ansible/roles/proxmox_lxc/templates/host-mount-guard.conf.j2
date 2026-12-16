@@ -1,0 +1,8 @@
+[Unit]
+{% if proxmox_lxc_mount_verifier_units %}
+Requires={{ proxmox_lxc_mount_verifier_units | join(' ') }}
+After={{ proxmox_lxc_mount_verifier_units | join(' ') }}
+{% endif %}
+
+[Service]
+ExecStartPre=/usr/local/sbin/proxmox-lxc-zfs-guard-{{ proxmox_lxc_guard_vmid }}

@@ -1,0 +1,7 @@
+---
+# Apply host guest-unit definition changes before starting the container.
+# Применяем новые определения юнитов хоста до запуска контейнера.
+- name: Reload Proxmox guest unit definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode

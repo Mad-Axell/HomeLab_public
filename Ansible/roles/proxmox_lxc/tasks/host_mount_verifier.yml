@@ -1,0 +1,33 @@
+---
+# Validate host view dependencies used by the guest unit.
+# Проверяем зависимости юнита гостя от представлений хоста.
+- name: Validate Proxmox host mount verifier units
+  ansible.builtin.assert:
+    that: proxmox_lxc_mount_verifier_units | reject('match', '^[a-zA-Z0-9_.@-]+[.]service$') | length == 0
+
+# Install the drop-in path for the exact Proxmox guest.
+# Создаём каталог переопределений юнита нужного гостя Proxmox.
+- name: Create the Proxmox guest unit drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/pve-container@{{ proxmox_lxc_guard_vmid }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Run the source check from the host unit before LXC creates its mount namespace.
+# Проверяем источники из юнита хоста до создания пространства монтирования LXC.
+- name: Configure the Proxmox host mount verifier
+  ansible.builtin.template:
+    src: host-mount-guard.conf.j2
+    dest: "/etc/systemd/system/pve-container@{{ proxmox_lxc_guard_vmid }}.service.d/mount-guard.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode
+  notify: Reload Proxmox guest unit definitions
+
+# Load the guest drop-in before a start or a rollback.
+# Загружаем переопределение до запуска или отката гостя.
+- name: Load the Proxmox host mount verifier
+  ansible.builtin.meta: flush_handlers

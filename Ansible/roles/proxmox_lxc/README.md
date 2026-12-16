@@ -17,3 +17,4 @@ Empty bind directories can be prepared using the running guest's ID map.
 [English guide](README_ENG.md)
 
 A running guest bind transition can use `tasks_from: bind_transition`. Для смены монтирований действующего гостя предусмотрен `tasks_from: bind_transition`.
+Composed mount trees are verified by the Proxmox host service before it starts LXC. Составные деревья проверяются юнитом хоста Proxmox перед запуском LXC.

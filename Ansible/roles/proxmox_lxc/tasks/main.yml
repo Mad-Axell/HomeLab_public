@@ -475,6 +475,15 @@
   when:
     - proxmox_lxc_effective.zfs_bind_guards | length > 0
     - proxmox_lxc_config_stat.stat.exists | default(false)
+    - proxmox_lxc_mount_verifiers | length == 0
+
+# Attach the source verifier to the Proxmox host unit for composed mount graphs.
+# Подключаем проверку составного дерева монтирования к юниту хоста Proxmox.
+- name: Attach the Proxmox host mount verifier
+  ansible.builtin.include_tasks: host_mount_verifier.yml
+  vars:
+    proxmox_lxc_guard_vmid: "{{ proxmox_lxc_target.proxmox.vmid }}"
+  when: proxmox_lxc_mount_verifiers | length > 0
 
 # Require the managed hook before the guest can start.
 # Перед запуском контейнера требуем установленный pre-start hook.

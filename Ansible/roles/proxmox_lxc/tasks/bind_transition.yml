@@ -70,15 +70,32 @@
       register: proxmox_lxc_bind_before
       no_log: true
 
-    # Install the verifier before adding its pre-start hook to the guest configuration.
-    # Устанавливаем проверку до добавления её вызова в конфигурацию гостя.
+    # Preserve a previously installed host verifier during a supported update.
+    # Сохраняем установленную ранее проверку хоста на случай отката.
+    - name: Inspect the original Proxmox guest unit drop-in
+      ansible.builtin.stat:
+        path: "/etc/systemd/system/pve-container@{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}.service.d/mount-guard.conf"
+      register: proxmox_lxc_bind_previous_dropin
+
+    # Read the original definition if a previous deployment installed it.
+    # Читаем исходное определение, если оно установлено предыдущим развёртыванием.
+    - name: Read the original Proxmox guest unit drop-in
+      ansible.builtin.slurp:
+        src: "/etc/systemd/system/pve-container@{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}.service.d/mount-guard.conf"
+      register: proxmox_lxc_bind_previous_dropin_content
+      when: proxmox_lxc_bind_previous_dropin.stat.exists
+      no_log: true
+
+    # Install the source verifier before attaching it to the host unit.
+    # Устанавливаем скрипт проверки до подключения к юниту хоста.
     - name: Install the Proxmox guest mount verifier
       ansible.builtin.template:
         src: zfs-bind-guard.sh.j2
         dest: "/usr/local/sbin/proxmox-lxc-zfs-guard-{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}"
         owner: root
         group: root
-        mode: "0750"
+        mode: "0755"
+        validate: "/bin/sh -n %s"
       vars:
         proxmox_lxc_effective:
           zfs_bind_guards: "{{ proxmox_lxc_zfs_bind_guards }}"
@@ -95,6 +112,13 @@
     # Меняем конфигурацию остановленного гостя и восстанавливаем её при ошибке запуска.
     - name: Start the guest on the verified bind graph
       block:
+        # Attach the verifier in the host mount namespace before starting the guest.
+        # Подключаем проверку в пространстве монтирования хоста до запуска гостя.
+        - name: Attach the staged Proxmox host mount verifier
+          ansible.builtin.include_tasks: host_mount_verifier.yml
+          vars:
+            proxmox_lxc_guard_vmid: "{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}"
+
         # Install the preserved configuration with only the planned lines changed.
         # Записываем сохранённую конфигурацию с изменениями только запланированных строк.
         - name: Write the verified Proxmox bind configuration
@@ -112,6 +136,34 @@
           changed_when: true
 
       rescue:
+        # Remove the new boot requirement before restoring the original graph.
+        # Удаляем новое требование запуска перед восстановлением прежнего дерева.
+        - name: Remove the staged Proxmox host verifier after a failed start
+          ansible.builtin.file:
+            path: "/etc/systemd/system/pve-container@{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}.service.d/mount-guard.conf"
+            state: absent
+          notify: Reload Proxmox guest unit definitions
+          when: not proxmox_lxc_bind_previous_dropin.stat.exists
+
+        # Restore the previous verifier when the guest already had one.
+        # Возвращаем прежнюю проверку, если она уже была настроена у гостя.
+        - name: Restore the original Proxmox guest unit drop-in
+          ansible.builtin.copy:
+            dest: "/etc/systemd/system/pve-container@{{ hostvars[proxmox_lxc_target_host].proxmox.vmid }}.service.d/mount-guard.conf"
+            content: "{{ proxmox_lxc_bind_previous_dropin_content.content | b64decode }}"
+            owner: root
+            group: root
+            mode: "0644"
+          notify: Reload Proxmox guest unit definitions
+          when: proxmox_lxc_bind_previous_dropin.stat.exists
+          no_log: true
+          diff: false
+
+        # Load the original guest service definition before restarting it.
+        # Загружаем прежнее определение юнита гостя перед его запуском.
+        - name: Restore the original Proxmox guest unit definition
+          ansible.builtin.meta: flush_handlers
+
         # Restore the original graph without undoing unrelated live host changes.
         # Восстанавливаем прежнее дерево без отката других изменений хоста.
         - name: Restore the original Proxmox configuration

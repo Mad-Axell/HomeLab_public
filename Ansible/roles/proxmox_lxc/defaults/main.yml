@@ -133,6 +133,10 @@ proxmox_lxc_bind_transition_add: []
 # Список строк. Исполняемые проверки, поддерживающие действие check.
 proxmox_lxc_mount_verifiers: []
 
+# List of strings. Host units that build the verified views before the guest starts.
+# Список строк. Юниты хоста, которые подготавливают проверенные представления до запуска гостя.
+proxmox_lxc_mount_verifier_units: []
+
 # List. Raw LXC lines with regexp, line and optional state.
 # Список. Дополнительные строки LXC с regexp, line и необязательным state.
 proxmox_lxc_extra_config_lines: []
