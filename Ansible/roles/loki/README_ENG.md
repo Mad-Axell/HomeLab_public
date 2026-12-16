@@ -10,7 +10,7 @@ the installation source.
 
 - Checks that the target system belongs to the Debian family.
 - Installs `ca-certificates` and `python3-apt`, needed for HTTPS and
-  `apt_repository`.
+  `lineinfile`.
 - Downloads the ASCII-armored Grafana signing key to
   `/etc/apt/keyrings/grafana.asc` without using `apt-key` and registers
   `deb [arch=amd64 signed-by=...] https://apt.grafana.com stable main` in
@@ -56,7 +56,7 @@ the installation source.
 | `loki_repository_key_url` | string | no | `"https://apt.grafana.com/gpg-full.key"` | URL of the ASCII-armored signing key. |
 | `loki_keyring_directory` | string | no | `"/etc/apt/keyrings"` | Signing key directory. |
 | `loki_keyring_file` | string | no | `"grafana.asc"` | Signing key file name. |
-| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt", "gpg"]` | Packages needed before the repository can be used. |
+| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt"]` | Packages needed before the repository can be used. |
 | `loki_packages` | list | no | `["loki"]` | Packages installed from the Grafana repository. |
 | `loki_auth_enabled` | boolean | no | `false` | Tenant authentication. |
 | `loki_http_listen_address` | string | no | `"0.0.0.0"` | HTTP API address. |

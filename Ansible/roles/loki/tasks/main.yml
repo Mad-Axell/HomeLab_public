@@ -38,13 +38,13 @@
 # Register the Grafana repository that ships the loki package
 # Регистрация репозитория Grafana, который поставляет пакет loki
 - name: Configure the Grafana APT repository
-  ansible.builtin.apt_repository:
-    repo: >-
-      deb [arch={{ loki_repository_arch }}
-      signed-by={{ loki_keyring_directory }}/{{ loki_keyring_file }}]
+  ansible.builtin.lineinfile:
+    path: "/etc/apt/sources.list.d/grafana.list"
+    line: >-
+      deb [arch={{ loki_repository_arch }} signed-by={{ loki_keyring_directory }}/{{ loki_keyring_file }}]
       {{ loki_repository_url }} {{ loki_repository_suite }} {{ loki_repository_component }}
-    filename: "grafana"
-    state: present
+    create: true
+    mode: "0644"
   register: loki_repository_result
 
 # Install the Loki package and its packaged service unit

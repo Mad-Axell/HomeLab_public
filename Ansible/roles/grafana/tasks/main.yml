@@ -82,16 +82,13 @@
     label: "redacted"
   no_log: true
 
-# Ensure TLS verification works for downloading the signing key and that the
-# apt_repository module has python3-apt.
-# Обеспечение проверки TLS при загрузке ключа подписи и наличия python3-apt
-# для модуля apt_repository.
+# Install TLS trust and the Python bindings used by APT.
+# Установка доверенных CA для TLS и Python-библиотеки для APT.
 - name: Install Grafana repository prerequisites
   ansible.builtin.apt:
     name:
       - "ca-certificates"
       - "python3-apt"
-      - "gpg"
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -122,12 +119,13 @@
 # Регистрация официального репозитория Grafana: пакета grafana в самом Debian
 # нет.
 - name: Configure Grafana APT repository
-  ansible.builtin.apt_repository:
-    repo: >-
+  ansible.builtin.lineinfile:
+    path: "/etc/apt/sources.list.d/{{ grafana_repository_filename }}.list"
+    line: >-
       deb [arch={{ grafana_apt_architecture }} signed-by={{ grafana_repository_keyring }}]
       {{ grafana_repository_url }} {{ grafana_repository_suite }} {{ grafana_repository_component }}
-    filename: "{{ grafana_repository_filename }}"
-    state: present
+    create: true
+    mode: "0644"
   register: grafana_repository_result
 
 # Install Grafana; the cache is always refreshed because the repository may

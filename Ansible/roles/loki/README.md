@@ -1,9 +1,9 @@
 # loki
 
-Зависимость gpg поддерживает настройку подписанного APT-репозитория на Debian 13.
+Роль добавляет источник с отдельным ключом подписи, совместимым с Debian 13.
 Пакет запускается после применения конфигурации роли.
 
-The gpg dependency supports signed APT repository configuration on Debian 13.
+The role adds a source with a dedicated signing key compatible with Debian 13.
 The package starts after the role applies its configuration.
 
 ## Русский

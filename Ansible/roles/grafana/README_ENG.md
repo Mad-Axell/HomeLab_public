@@ -11,7 +11,7 @@ PostgreSQL instance and the role creates its database and role there itself
 variable name; SSO via Keycloak is a deliberate later phase and is not part
 of this role.
 
-APT uses gpg on Debian 13. The package is installed with auto-start suppressed until the role applies its configuration.
+APT verifies the Grafana repository using its dedicated signing key. The package is installed with auto-start suppressed until the role applies its configuration.
 
 ## What it does
 

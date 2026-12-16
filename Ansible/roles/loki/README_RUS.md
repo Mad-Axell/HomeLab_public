@@ -10,7 +10,7 @@ systemd-сервис. Пакета `loki` в репозиториях Debian н�
 
 - Проверяет, что целевая система относится к семейству Debian.
 - Устанавливает `ca-certificates` и `python3-apt` — то, что нужно для HTTPS и
-  `apt_repository`.
+  `lineinfile`.
 - Скачивает ASCII-armored ключ подписи Grafana в
   `/etc/apt/keyrings/grafana.asc` без использования `apt-key` и регистрирует
   `deb [arch=amd64 signed-by=...] https://apt.grafana.com stable main` в
@@ -56,7 +56,7 @@ systemd-сервис. Пакета `loki` в репозиториях Debian н�
 | `loki_repository_key_url` | string | no | `"https://apt.grafana.com/gpg-full.key"` | URL ASCII-armored ключа подписи. |
 | `loki_keyring_directory` | string | no | `"/etc/apt/keyrings"` | Каталог ключа подписи. |
 | `loki_keyring_file` | string | no | `"grafana.asc"` | Имя файла ключа подписи. |
-| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt", "gpg"]` | Пакеты, нужные до подключения репозитория. |
+| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt"]` | Пакеты, нужные до подключения репозитория. |
 | `loki_packages` | list | no | `["loki"]` | Пакеты из репозитория Grafana. |
 | `loki_auth_enabled` | boolean | no | `false` | Аутентификация арендаторов. |
 | `loki_http_listen_address` | string | no | `"0.0.0.0"` | Адрес HTTP API. |
