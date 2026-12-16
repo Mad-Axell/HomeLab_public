@@ -1,5 +1,7 @@
 # pve_storage_zfs
 
+The `storage_marker` entry point requires `pve_storage_zfs_marker_dataset` with `name`, `guid` and `mountpoint`. It verifies the actual writable ZFS mount and its GUID before creating a read-only `.homelab-storage-id` file. An existing foreign marker blocks the operation. Check mode reads and validates the backing and previews the file change.
+
 The role reproduces host-specific ZFS storage from stable
 `/dev/disk/by-id` paths. It uses `community.general.zfs` for datasets and
 `community.general.zpool_facts` for health checks. An `ansible.builtin.command`

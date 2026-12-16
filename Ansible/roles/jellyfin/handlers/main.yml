@@ -1,4 +1,11 @@
 ---
+# Load the mount dependency before starting Jellyfin.
+# Загружаем зависимость от монтирования перед запуском Jellyfin.
+- name: Load Jellyfin systemd unit definitions
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode
+
 # Restart the server when the service account's device groups changed, so it
 # picks up the new render access.
 # Перезапуск сервера при изменении групп устройств сервисной учетной записи,

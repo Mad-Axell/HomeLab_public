@@ -1,0 +1,8 @@
+[Unit]
+After={{ jellyfin_media_mount_unit.stdout }}
+BindsTo={{ jellyfin_media_mount_unit.stdout }}
+RequiresMountsFor={{ jellyfin_media_dirs[0] }}
+
+[Service]
+BindReadOnlyPaths={{ jellyfin_media_dirs[0] }}:{{ jellyfin_media_dirs[0] }}:norbind
+ExecStartPre=/usr/bin/timeout 5 /usr/local/bin/jellyfin-media-health

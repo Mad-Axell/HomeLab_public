@@ -1,5 +1,7 @@
 # jellyfin
 
+Для зашифрованной медиатеки SMB 3.1.1 только для чтения задайте `jellyfin_media_cifs_source`, `jellyfin_media_cifs_user`, `jellyfin_media_cifs_password_var` и `jellyfin_media_marker_value`. Единственный путь передаётся в `jellyfin_media_dirs`. Файл учётных данных доступен root, его путь задаёт `jellyfin_media_credentials_path` с default `/etc/jellyfin-media-smb.credentials`. Шара должна содержать подтверждённую метку `.homelab-storage-id`. Сервис связан с юнитом монтирования, а таймер останавливает Jellyfin при отказе проверки носителя. Таймер не записывает данные в медиатеку. Check mode строит прогноз монтирования без активации юнитов проверки.
+
 Роль устанавливает медиа-сервер Jellyfin на хост Debian из официального
 APT-репозитория `repo.jellyfin.org`, ставит пакеты аппаратного
 транскодирования VAAPI и открывает сервисной учетной записи доступ к

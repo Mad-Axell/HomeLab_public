@@ -1,5 +1,7 @@
 # nas_server
 
+`nas_server_samba_reload_config_in_place` allows configuration updates without restarting Samba. `nas_server_samba_reload_config_in_place` позволяет перечитать конфигурацию без перезапуска Samba.
+
 ## Русский
 
 Публикует один каталог NAS по Samba и/или NFS на Debian. Cockpit и управление дисками не входят в роль.

@@ -1,0 +1,44 @@
+#!/usr/bin/python3
+"""Verify the admitted Jellyfin media share through its mount namespace."""
+
+import os
+from pathlib import Path
+import subprocess
+
+
+ROOT = {{ jellyfin_media_dirs[0] | to_json }}
+SOURCE = {{ jellyfin_media_cifs_source | to_json }}
+MARKER = {{ jellyfin_media_marker_value | to_json }}
+
+
+def check_mount():
+    output = subprocess.check_output(
+        ["/usr/bin/findmnt", "--uniq", "-rn", "-o", "ID,SOURCE,FSTYPE,OPTIONS", "--mountpoint", ROOT], text=True,
+    )
+    mount_id, source, filesystem, options = output.split()
+    required = {"ro", "vers=3.1.1", "seal", "nosuid", "nodev", "noexec"}
+    if source != SOURCE or filesystem != "cifs" or not required.issubset(options.split(",")):
+        raise RuntimeError("The Jellyfin media share has an unexpected source, type or mode")
+    return mount_id
+
+
+def verify():
+    expected_mount = check_mount()
+    root = os.open(ROOT, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = Path(f"/proc/self/fdinfo/{root}").read_text().splitlines()
+        if not any(row.split() == ["mnt_id:", expected_mount] for row in info):
+            raise RuntimeError("The Jellyfin media mount changed before reading")
+        fd = os.open(".homelab-storage-id", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=root)
+        with os.fdopen(fd, "rb") as marker:
+            if marker.read(512).decode("utf-8").strip() != MARKER:
+                raise RuntimeError("The Jellyfin media marker does not match the admitted backing")
+        os.fstatvfs(root)
+        if check_mount() != expected_mount:
+            raise RuntimeError("The Jellyfin media mount changed during verification")
+    finally:
+        os.close(root)
+
+
+if __name__ == "__main__":
+    verify()

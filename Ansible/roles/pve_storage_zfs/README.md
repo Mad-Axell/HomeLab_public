@@ -1,5 +1,7 @@
 # pve_storage_zfs
 
+`storage_marker` labels a verified ZFS mount for its consumers. Точка входа `storage_marker` добавляет метку на проверенное монтирование ZFS.
+
 Creates guarded ZFS pools and manages datasets, properties, ownership, ZED,
 and health validation on a Proxmox VE host.
 
