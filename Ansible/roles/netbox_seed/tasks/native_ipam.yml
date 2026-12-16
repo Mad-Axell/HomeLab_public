@@ -13,11 +13,12 @@
       - netbox_seed_native_ipam.vlans is mapping
       - netbox_seed_native_ipam.prefixes is mapping
       - netbox_seed_native_ipam.carrier_prefixes is mapping
+      - netbox_seed_native_inventory is none or netbox_seed_native_inventory is mapping
   no_log: true
 
 # Compare or update only records owned by this projection.
 # Сверяем или обновляем только записи этой проекции.
-- name: Reconcile the canonical NetBox IPAM records
+- name: Reconcile the canonical NetBox records
   ansible.builtin.command:
     argv: >-
       {{
@@ -25,8 +26,9 @@
          netbox_seed_api_url, netbox_seed_native_id_field, netbox_seed_native_vlan_group_name,
          netbox_seed_native_vlan_group_slug]
         + (['--check'] if ansible_check_mode else [])
+        + (['--inventory'] if netbox_seed_native_inventory is not none else [])
       }}
-    stdin: "{{ netbox_seed_native_ipam | to_json }}"
+    stdin: "{{ (netbox_seed_native_inventory if netbox_seed_native_inventory is not none else netbox_seed_native_ipam) | to_json }}"
   environment:
     NETBOX_TOKEN: "{{ lookup('ansible.builtin.vars', netbox_seed_api_token_var) }}"
   register: netbox_seed_native_ipam_result
@@ -42,7 +44,7 @@
 - name: Display NetBox native IPAM changes
   ansible.builtin.debug:
     msg: >-
-      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} NetBox IPAM
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} NetBox records
       {{ netbox_seed_native_ipam_result.stdout }}
   when:
     - netbox_seed_debug_mode | bool

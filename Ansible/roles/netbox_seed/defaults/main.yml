@@ -15,6 +15,10 @@ netbox_seed_native_vlan_group_slug: null
 # Словарь. Канонические записи IPAM, переданные управляющим плейбуком.
 netbox_seed_native_ipam: {}
 
+# Dictionary or null. Generated topology plan for native inventory reconciliation.
+# Словарь или null. Сгенерированный план для нативной синхронизации инвентаря.
+netbox_seed_native_inventory: null
+
 # Boolean. Show a summary of applied changes.
 # Логическое значение. Показывать сводку применённых изменений.
 netbox_seed_debug_mode: false
