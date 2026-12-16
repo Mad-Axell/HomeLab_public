@@ -1,0 +1,102 @@
+---
+# Preserve the exact existing fstab options for the selected share.
+# Сохраняем исходные параметры fstab для выбранной шары.
+- name: Read the previous Yandex fstab entry
+  ansible.builtin.command:
+    argv: [findmnt, "--fstab", "-rn", "-o", "SOURCE,FSTYPE,OPTIONS", "--mountpoint", "{{ yandex_rclone_mount_point }}"]
+  changed_when: false
+  register: yandex_rclone_previous_fstab
+  failed_when: >-
+    yandex_rclone_previous_fstab.rc != 0
+    or yandex_rclone_previous_fstab.stdout_lines | length != 1
+    or yandex_rclone_previous_fstab.stdout.split()[0:2] != [yandex_rclone_mount_source, yandex_rclone_mount_fstype]
+  no_log: true
+
+# Record whether the previous timer should be restored after a failure.
+# Запоминаем, нужно ли вернуть прежний таймер при ошибке.
+- name: Read the previous Yandex scheduling state
+  ansible.builtin.command:
+    argv: [systemctl, show, "--property=ActiveState", "--value", "{{ yandex_rclone_service_name }}.timer"]
+  changed_when: false
+  register: yandex_rclone_previous_timer
+
+# Prevent a new sync while disconnecting the old share.
+# Блокируем новый прогон на время переподключения шары.
+- name: Pause the old Yandex sync timer
+  ansible.builtin.systemd_service:
+    name: "{{ yandex_rclone_service_name }}.timer"
+    state: stopped
+
+# Apply the approved mount change with the old profile retained for recovery.
+# Применяем согласованное переподключение с возможностью восстановления старого профиля.
+- name: Switch the Yandex share to the protected profile
+  block:
+    # Stop any writer before unmounting the existing share.
+    # Останавливаем писателя перед отключением действующего монтирования.
+    - name: Stop the previous Yandex mirror job
+      ansible.builtin.systemd_service:
+        name: "{{ yandex_rclone_service_name }}.service"
+        state: stopped
+
+    # Require a normal unmount so an open writer blocks the transition.
+    # Штатно отключаем шару, чтобы открытые дескрипторы блокировали переход.
+    - name: Unmount the obsolete Yandex CIFS view
+      ansible.posix.mount:
+        path: "{{ yandex_rclone_mount_point }}"
+        state: unmounted
+
+    # Connect to the same share with the enforced SMB profile.
+    # Подключаем ту же шару с обязательными параметрами SMB.
+    - name: Mount the protected Yandex CIFS view
+      ansible.posix.mount:
+        path: "{{ yandex_rclone_mount_point }}"
+        src: "{{ yandex_rclone_mount_source }}"
+        fstype: "{{ yandex_rclone_mount_fstype }}"
+        opts: "{{ yandex_rclone_effective_mount_options }}"
+        state: mounted
+      register: yandex_rclone_protected_mount
+
+    # Read the kernel's effective options to verify that negotiation succeeded.
+    # Читаем фактические параметры ядра для подтверждения согласованного профиля.
+    - name: Verify the new Yandex CIFS mount profile
+      ansible.builtin.command:
+        argv: [findmnt, "--uniq", "-rn", "-o", OPTIONS, "--mountpoint", "{{ yandex_rclone_mount_point }}"]
+      changed_when: false
+      register: yandex_rclone_new_mount
+      failed_when: >-
+        yandex_rclone_new_mount.rc != 0
+        or yandex_rclone_required_live_options | difference(yandex_rclone_new_mount.stdout.split(',')) | length > 0
+  rescue:
+    # Disconnect the new session before negotiating the original dialect again.
+    # Отключаем новую сессию перед повторным согласованием исходного диалекта.
+    - name: Unmount the unverified Yandex CIFS view
+      ansible.posix.mount:
+        path: "{{ yandex_rclone_mount_point }}"
+        state: unmounted
+      when:
+        - yandex_rclone_protected_mount is defined
+        - yandex_rclone_protected_mount.changed | default(false)
+
+    # Restore the original mount with its original fstab options.
+    # Возвращаем прежнее монтирование с исходными параметрами fstab.
+    - name: Restore the original Yandex CIFS profile
+      ansible.posix.mount:
+        path: "{{ yandex_rclone_mount_point }}"
+        src: "{{ yandex_rclone_mount_source }}"
+        fstype: "{{ yandex_rclone_mount_fstype }}"
+        opts: "{{ yandex_rclone_previous_fstab.stdout.split()[2] }}"
+        state: mounted
+
+    # Restore scheduling only if it was active before this play.
+    # Возвращаем расписание, только если оно было активно до запуска.
+    - name: Restore the previous Yandex timer
+      ansible.builtin.systemd_service:
+        name: "{{ yandex_rclone_service_name }}.timer"
+        state: started
+      when: yandex_rclone_previous_timer.stdout | trim == 'active'
+
+    # Surface the cutover failure after restoring the old service.
+    # Сообщаем об ошибке переключения после восстановления прежнего сервиса.
+    - name: Report the unsuccessful Yandex mount transition
+      ansible.builtin.fail:
+        msg: "The protected CIFS mount failed. The original mount and timer state were restored."

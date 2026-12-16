@@ -16,4 +16,6 @@ share as the target directory, installs the upstream rclone package, writes
 the lab OAuth application configuration and enables a `systemd` timer that
 runs a `rclone sync` pass on a schedule. The backing is verified before and during each pass.
 
+Existing CIFS mounts with obsolete options require approval to reconnect. Для переподключения шары с устаревшими параметрами требуется подтверждение.
+
 Full documentation: [README_ENG.md](README_ENG.md)

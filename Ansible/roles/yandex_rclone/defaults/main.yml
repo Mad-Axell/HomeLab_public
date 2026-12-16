@@ -49,7 +49,7 @@ yandex_rclone_mount_fstype: "cifs"
 
 # String. SMB dialect negotiated with the server.
 # Строка. Диалект SMB, согласуемый с сервером.
-yandex_rclone_smb_version: "3.0"
+yandex_rclone_smb_version: "3.1.1"
 
 # String. Path of the root-owned credentials file that mount.cifs reads.
 # Строка. Путь файла учётных данных, доступного только root, который читает mount.cifs.
@@ -83,8 +83,19 @@ yandex_rclone_mount_dir_mode: "02775"
 # время прогона.
 yandex_rclone_mount_static_options:
   - "iocharset=utf8"
+  - "seal"
+  - "cache=strict"
+  - "soft"
+  - "echo_interval=5"
+  - "nosuid"
+  - "nodev"
+  - "noexec"
   - "_netdev"
   - "nofail"
+
+# Boolean. Permit a controlled replacement of a mounted share with obsolete options.
+# Логическое значение. Разрешить штатную замену действующего монтирования с устаревшими параметрами.
+yandex_rclone_live_remount_apply: false
 
 
 # rclone configuration
@@ -161,11 +172,23 @@ yandex_rclone_min_available_bytes: 1073741824
 
 # Integer. Maximum time for one CIFS health check in seconds.
 # Целое число. Предельное время проверки CIFS в секундах.
-yandex_rclone_guard_timeout: 12
+yandex_rclone_guard_timeout: 5
 
 # Integer. Seconds between CIFS checks during a sync pass.
 # Целое число. Интервал проверок CIFS во время синхронизации в секундах.
-yandex_rclone_guard_interval: 30
+yandex_rclone_guard_interval: 10
+
+# Integer. Consecutive unsuccessful checks that stop a running sync.
+# Целое число. Количество последовательных ошибок до остановки синхронизации.
+yandex_rclone_guard_failures: 2
+
+# Integer. Verified probes before a new mirror pass.
+# Целое число. Количество успешных проверок перед новым прогоном зеркала.
+yandex_rclone_guard_startup_probes: 3
+
+# Integer. Maximum time for the writer to stop gracefully.
+# Целое число. Предельное время штатной остановки писателя в секундах.
+yandex_rclone_writer_stop_seconds: 60
 
 # List of strings. Path patterns excluded from syncing.
 # Список строк. Паттерны путей, исключаемые из синхронизации.
