@@ -19,6 +19,7 @@ labels, series and version endpoints to loopback Loki.
 | `loki_reader_admin_group` | `null` | Required audit group |
 | `loki_reader_operations_tenant` | `null` | Tenant for `/operations` |
 | `loki_reader_audit_tenant` | `null` | Tenant for `/audit` |
+| `loki_reader_writer_bindings` | `{}` | Sender alias to certificate CN and exact source IPv4 |
 | `loki_reader_certificate` | `null` | PEM chain |
 | `loki_reader_ca_file` | `/usr/local/share/ca-certificates/internal-ca.crt` | CA file for issuer HTTPS |
 | `loki_reader_debug_mode` | `false` | Summary under tag `debug` |
@@ -40,6 +41,9 @@ roles:
 ```
 
 The role writes `/etc/loki-reader` and `/etc/nginx/conf.d/loki-reader.conf`.
-Handlers restart the verifier and check and reload nginx. On a fresh host,
+Handlers restart the verifier and check and reload nginx. When sender
+bindings are declared, push requires mTLS. The writer tenant is mapped from
+the certificate, source IP and `ops` or `audit` path. Reader tenants can
+be combined using `|`. On a fresh host,
 check mode forecasts dependencies and defers files whose directories are
 not present. TLS file diffs are suppressed.

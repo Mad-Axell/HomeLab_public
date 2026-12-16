@@ -1,5 +1,21 @@
 # alloy
 
+Setting `alloy_audit_loki_url` enables the mTLS profile. It sends
+warnings and errors to operations and selected authentication and
+management journal entries to audit. Credential-like lines are dropped.
+Both writers use a WAL with a 12-hour segment age. Existing callers
+keep the default profile.
+
+| Additional input | Default | Purpose |
+|---|---|---|
+| `alloy_deb_source` | `null` | Verified Debian package on the controller |
+| `alloy_audit_loki_url` | `null` | Audit HTTPS push URL and mTLS profile flag |
+| `alloy_mtls_certificate` | `null` | Sender's certificate chain |
+| `alloy_mtls_ca` | `null` | CA certificate used to verify the gateway |
+| `vault_alloy_mtls_key` | External secret | Sender private key |
+| `alloy_stream_service` | `inventory_hostname` | Service label |
+| `alloy_stream_target` | `inventory_hostname` | Source label |
+
 The role installs Grafana Alloy — the supported successor of Promtail — on
 Debian from the official Grafana APT repository (`apt.grafana.com`) and
 configures it as a log collection agent: the systemd journal and

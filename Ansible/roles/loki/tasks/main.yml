@@ -86,6 +86,19 @@
 # rendered file before it is put in place
 # Замена поставляемой примерной конфигурации; свежеустановленный бинарь
 # проверяет отрендеренный файл до его размещения
+- name: Configure Loki tenant overrides
+  ansible.builtin.copy:
+    content: "{{ {'overrides': loki_tenant_overrides} | to_nice_yaml }}"
+    dest: "{{ loki_config_path | dirname }}/runtime-config.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  when: loki_tenant_overrides | length > 0
+  register: loki_runtime_config_result
+  notify: Restart Loki
+
+# Configure the daemon and validate its static configuration.
+# Настраиваем службу и проверяем статическую конфигурацию.
 - name: Configure Loki
   ansible.builtin.template:
     src: "config.yml.j2"
@@ -138,6 +151,7 @@
       and (loki_package_result.changed | default(false) | bool))
       or (loki_data_dir_result is defined
       and (loki_data_dir_result.changed | default(false) | bool))
+      or (loki_runtime_config_result is defined and loki_runtime_config_result.changed)
       or (loki_config_result is defined
       and (loki_config_result.changed | default(false) | bool))
       or (loki_service_result is defined

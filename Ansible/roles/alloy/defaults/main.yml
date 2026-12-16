@@ -17,6 +17,30 @@ alloy_debug_mode: false
 # внесения изменений
 alloy_loki_url: null
 
+# String or null. Verified .deb on the controller, for hosts without repository access.
+# Строка или null. Проверенный .deb на контроллере для хостов без доступа к репозиторию.
+alloy_deb_source: null
+
+# String or null. Audit push endpoint; setting it enables the mTLS journal profile.
+# Строка или null. URL аудита; включает профиль journald с mTLS.
+alloy_audit_loki_url: null
+
+# String or null. Client certificate chain for the mTLS profile.
+# Строка или null. Цепочка сертификата клиента для профиля mTLS.
+alloy_mtls_certificate: null
+
+# String or null. CA certificate verifying the Loki gateway.
+# Строка или null. Сертификат CA для проверки шлюза Loki.
+alloy_mtls_ca: null
+
+# String. Service alias used on the normalized streams.
+# Строка. Алиас сервиса для нормализованных потоков.
+alloy_stream_service: "{{ inventory_hostname }}"
+
+# String. Source label corresponding to the Grafana target selector.
+# Строка. Метка источника для селектора дашборда Grafana.
+alloy_stream_target: "{{ inventory_hostname }}"
+
 # Grafana APT repository
 # APT-репозиторий Grafana
 

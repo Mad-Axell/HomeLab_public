@@ -58,6 +58,8 @@ the installation source.
 | `loki_keyring_file` | string | no | `"grafana.asc"` | Signing key file name. |
 | `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt"]` | Packages needed before the repository can be used. |
 | `loki_packages` | list | no | `["loki"]` | Packages installed from the Grafana repository. |
+| `loki_multi_tenant_queries` | boolean | no | `false` | Enable queries across authorized tenants. |
+| `loki_tenant_overrides` | mapping | no | `{}` | Per-tenant limits and retention settings. |
 | `loki_auth_enabled` | boolean | no | `false` | Tenant authentication. |
 | `loki_http_listen_address` | string | no | `"0.0.0.0"` | HTTP API address. |
 | `loki_http_listen_port` | integer | no | `3100` | HTTP API port. |

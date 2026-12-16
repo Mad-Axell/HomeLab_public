@@ -12,9 +12,13 @@
       - loki_reader_audience is string and loki_reader_audience | length > 0
       - loki_reader_oauth_client is string and loki_reader_oauth_client | length > 0
       - loki_reader_admin_group is string and loki_reader_admin_group | length > 0
-      - loki_reader_operations_tenant is string and loki_reader_operations_tenant is match('^[a-zA-Z0-9_-]+$')
-      - loki_reader_audit_tenant is string and loki_reader_audit_tenant is match('^[a-zA-Z0-9_-]+$')
-      - loki_reader_operations_tenant != loki_reader_audit_tenant
+      - loki_reader_operations_tenant is string and loki_reader_operations_tenant is match('^[a-zA-Z0-9_-]+([|][a-zA-Z0-9_-]+)*$')
+      - loki_reader_audit_tenant is string and loki_reader_audit_tenant is match('^[a-zA-Z0-9_-]+([|][a-zA-Z0-9_-]+)*$')
+      - (loki_reader_operations_tenant.split('|') | intersect(loki_reader_audit_tenant.split('|'))) | length == 0
+      - loki_reader_writer_bindings is mapping
+      - loki_reader_writer_bindings.keys() | reject('match', '^[a-z0-9-]+$') | length == 0
+      - loki_reader_writer_bindings.values() | map(attribute='name') | reject('match', '^[a-z0-9.-]+$') | length == 0
+      - loki_reader_writer_bindings.values() | map(attribute='address') | reject('match', '^[0-9.]+$') | length == 0
       - loki_reader_certificate is string and loki_reader_certificate | length > 0
       - vault_loki_reader_tls_key | default('') | length > 0
     quiet: true

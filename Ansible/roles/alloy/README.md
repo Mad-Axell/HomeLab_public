@@ -1,5 +1,7 @@
 # alloy
 
+Поддерживает mTLS и два потока journald. Supports mTLS and two journal streams.
+
 ## Русский
 
 Роль устанавливает Grafana Alloy на Debian из официального APT-репозитория

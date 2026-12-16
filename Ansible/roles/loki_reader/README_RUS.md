@@ -18,6 +18,7 @@ tenant. К loopback Loki передаются только запросы, ме�
 | `loki_reader_admin_group` | `null` | Группа для аудита |
 | `loki_reader_operations_tenant` | `null` | Tenant маршрута `/operations` |
 | `loki_reader_audit_tenant` | `null` | Tenant маршрута `/audit` |
+| `loki_reader_writer_bindings` | `{}` | Соответствие алиаса CN сертификата и точному адресу отправителя |
 | `loki_reader_certificate` | `null` | PEM-цепочка |
 | `loki_reader_ca_file` | `/usr/local/share/ca-certificates/internal-ca.crt` | Файл CA для доверия issuer |
 | `loki_reader_debug_mode` | `false` | Сводка с тегом `debug` |
@@ -40,5 +41,8 @@ roles:
 
 Роль записывает `/etc/loki-reader` и `/etc/nginx/conf.d/loki-reader.conf`.
 Handlers перезапускают проверку токена, проверяют и перечитывают nginx.
+Если настроен допуск отправителей, push требует mTLS. Tenant записей
+выбирается по сертификату, IP и маршруту `ops` либо `audit`.
+В tenant читателей можно перечислить несколько имён через `|`.
 На чистом хосте check mode прогнозирует пакеты и откладывает файлы в ещё
 не созданных каталогах. Diff TLS-комплекта скрыт.

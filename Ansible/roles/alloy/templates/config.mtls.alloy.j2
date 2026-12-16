@@ -1,0 +1,100 @@
+// Managed by Ansible.
+loki.relabel "journal_labels" {
+  forward_to = []
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "identifier"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "err|error"
+    target_label  = "level"
+    replacement   = "error"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "crit|alert|emerg"
+    target_label  = "level"
+    replacement   = "critical"
+  }
+}
+
+loki.source.journal "host" {
+  max_age       = "{{ alloy_journal_max_age }}"
+  relabel_rules = loki.relabel.journal_labels.rules
+  labels        = {
+    job      = "systemd-journal",
+    service  = {{ alloy_stream_service | to_json }},
+    target   = {{ alloy_stream_target | to_json }},
+  }
+  forward_to = [loki.process.sensitive.receiver]
+}
+
+loki.process "sensitive" {
+  stage.drop {
+    expression = "(?i)(authorization|cookie|secret|password|passwd|token|private.?key|api.?key)\"?\\s*[:=]|-----BEGIN [^-]+PRIVATE KEY-----|\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"
+    drop_counter_reason = "credential_like"
+  }
+  stage.drop {
+    longer_than = "24KiB"
+    drop_counter_reason = "line_too_large"
+  }
+  forward_to = [loki.relabel.operations.receiver, loki.relabel.audit.receiver]
+}
+
+loki.relabel "operations" {
+  forward_to = [loki.write.operations.receiver]
+  rule {
+    source_labels = ["unit", "identifier"]
+    regex         = "(ssh|sshd|pveproxy|pvedaemon|keycloak|traefik)(\\.service)?;.*|[^;]*;(ssh|sshd|sudo|su|pveproxy|pvedaemon|keycloak|traefik)"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["level"]
+    regex         = "warning|error|critical"
+    action        = "keep"
+  }
+  rule {
+    target_label = "scope"
+    replacement  = "operations"
+  }
+}
+
+loki.relabel "audit" {
+  forward_to = [loki.write.audit.receiver]
+  rule {
+    source_labels = ["unit", "identifier"]
+    regex         = "(ssh|sshd|pveproxy|pvedaemon|keycloak|traefik)(\\.service)?;.*|[^;]*;(ssh|sshd|sudo|su|pveproxy|pvedaemon|keycloak|traefik)"
+    action        = "keep"
+  }
+  rule {
+    target_label = "scope"
+    replacement  = "audit"
+  }
+}
+{% for scope, url in {"operations": alloy_loki_url, "audit": alloy_audit_loki_url}.items() %}
+
+loki.write "{{ scope }}" {
+  endpoint {
+    url = {{ url | to_json }}
+    batch_size = "512KiB"
+    tls_config {
+      ca_file   = "/etc/alloy/loki-ca.pem"
+      cert_file = "/etc/alloy/loki-client.crt"
+      key_file  = "/etc/alloy/loki-client.key"
+    }
+  }
+  wal {
+    enabled = true
+    max_segment_age = "12h"
+  }
+}
+{% endfor %}

@@ -39,6 +39,10 @@ loki_reader_operations_tenant: null
 # Строка или null. Tenant для маршрута аудита.
 loki_reader_audit_tenant: null
 
+# Mapping. Sender alias to certificate CN and pinned source IPv4.
+# Словарь. Соответствие алиаса отправителя CN сертификата и точному IPv4.
+loki_reader_writer_bindings: {}
+
 # String or null. PEM certificate chain presented by nginx.
 # Строка или null. PEM-цепочка сертификатов nginx.
 loki_reader_certificate: null

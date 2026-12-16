@@ -66,6 +66,14 @@ loki_packages:
 # одиночном узле этого homelab
 loki_auth_enabled: false
 
+# Boolean. Allow a reader to query multiple isolated tenants together.
+# Логическое значение. Разрешить читателю запрос по нескольким tenant.
+loki_multi_tenant_queries: false
+
+# Mapping. Overrides keyed by exact tenant name.
+# Словарь. Переопределения по точному имени tenant.
+loki_tenant_overrides: {}
+
 # String. Address the Loki HTTP API listens on
 # Строка. Адрес, на котором слушает HTTP API Loki
 loki_http_listen_address: "0.0.0.0"

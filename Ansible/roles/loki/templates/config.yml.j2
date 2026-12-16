@@ -34,6 +34,16 @@ limits_config:
   retention_period: {{ loki_retention_period }}
   deletion_mode: filter-and-delete
 
+{% if loki_multi_tenant_queries %}
+querier:
+  multi_tenant_queries_enabled: true
+
+{% endif %}
+{% if loki_tenant_overrides | length > 0 %}
+runtime_config:
+  file: {{ loki_config_path | dirname }}/runtime-config.yml
+
+{% endif %}
 compactor:
   working_directory: {{ loki_data_dir }}/compactor
   compaction_interval: 10m

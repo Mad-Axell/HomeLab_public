@@ -58,6 +58,8 @@ systemd-сервис. Пакета `loki` в репозиториях Debian н�
 | `loki_keyring_file` | string | no | `"grafana.asc"` | Имя файла ключа подписи. |
 | `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt"]` | Пакеты, нужные до подключения репозитория. |
 | `loki_packages` | list | no | `["loki"]` | Пакеты из репозитория Grafana. |
+| `loki_multi_tenant_queries` | boolean | no | `false` | Объединение запросов по разрешённым tenant. |
+| `loki_tenant_overrides` | mapping | no | `{}` | Параметры хранения и приёма для каждого tenant. |
 | `loki_auth_enabled` | boolean | no | `false` | Аутентификация арендаторов. |
 | `loki_http_listen_address` | string | no | `"0.0.0.0"` | Адрес HTTP API. |
 | `loki_http_listen_port` | integer | no | `3100` | Порт HTTP API. |
