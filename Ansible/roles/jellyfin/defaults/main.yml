@@ -118,6 +118,10 @@ jellyfin_media_verifier_path: "/usr/local/bin/jellyfin-media-health"
 # Логическое значение. Гипервизор подаёт медиатеку как bind только для чтения.
 jellyfin_media_host_bind: false
 
+# Integer or null. Container whose host service waits for the mounted media.
+# Целое число или null. Контейнер, чей юнит на хосте ждёт монтирования медиатеки.
+jellyfin_media_guest_vmid: null
+
 # String or null. Render device for the native VA-API encoding profile.
 # Строка или null. Render-устройство для встроенного профиля VA-API.
 jellyfin_vaapi_device: null

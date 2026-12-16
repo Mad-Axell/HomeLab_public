@@ -2,6 +2,8 @@
 
 `media_verifier` проверяет носитель на хосте или в госте.
 `media_verifier` checks the backing on the host or in the guest.
+На Proxmox проверка сопровождается зависимостью от монтирования.
+On Proxmox the verifier supports a guest dependency on the mount.
 `convert_lxc` converts an existing LXC with a verified rollback archive.
 `convert_lxc` преобразует существующий LXC с проверенным архивом для отката.
 

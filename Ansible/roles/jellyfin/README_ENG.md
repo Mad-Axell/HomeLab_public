@@ -5,6 +5,9 @@ check at `jellyfin_media_verifier_path` (default
 `/usr/local/bin/jellyfin-media-health`). It accepts the existing single media
 directory, exact CIFS source and expected storage marker. A live run verifies
 the current filesystem, while check mode previews the script.
+On the Proxmox host, set `jellyfin_media_guest_vmid` (default `null`)
+to order that guest after the mount. A systemd daemon reload applies
+the dependency without restarting the guest.
 
 `jellyfin_media_host_bind` (default `false`) uses the verified
 read-only mount supplied by the hypervisor. It retires the guest's old

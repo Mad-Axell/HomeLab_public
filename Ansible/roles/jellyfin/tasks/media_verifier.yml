@@ -1,4 +1,11 @@
 ---
+# Validate the optional host unit target before installing any files.
+# Проверяем целевой юнит хоста перед установкой файлов.
+- name: Validate the Jellyfin host unit target
+  ansible.builtin.assert:
+    that: jellyfin_media_guest_vmid | string is match('^[1-9][0-9]+$')
+  when: jellyfin_media_guest_vmid is not none
+
 # Install the bounded backing verifier on the host or in the guest.
 # Устанавливаем ограниченную проверку носителя на хосте или в контейнере.
 - name: Install the Jellyfin media backing verifier
@@ -18,6 +25,33 @@
   changed_when: false
   when: not ansible_check_mode
 
+# Order the guest manager after the host CIFS mount at boot.
+# Ставим запуск контейнера после монтирования CIFS на хосте.
+- name: Create the Jellyfin Proxmox unit drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/pve-container@{{ jellyfin_media_guest_vmid }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: jellyfin_media_guest_vmid is not none
+  register: jellyfin_media_host_unit_directory
+
+# Add the exact mount dependency without restarting the current guest.
+# Добавляем точную зависимость от монтирования без перезапуска гостя.
+- name: Wire the Jellyfin guest to the host media mount
+  ansible.builtin.template:
+    src: jellyfin-pve-media.conf.j2
+    dest: "/etc/systemd/system/pve-container@{{ jellyfin_media_guest_vmid }}.service.d/media-mount.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - jellyfin_media_guest_vmid is not none
+    - not ansible_check_mode or not jellyfin_media_host_unit_directory.changed
+  register: jellyfin_media_host_unit_result
+  notify: Load Jellyfin systemd unit definitions
+
 # Report changes to the verifier without exposing its execution results.
 # Сообщаем об изменении скрипта проверки без вывода его результатов.
 - name: Display the Jellyfin backing verifier change
@@ -25,6 +59,7 @@
     msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the Jellyfin media backing verifier."
   when:
     - jellyfin_debug_mode
-    - jellyfin_media_verifier_result is defined
-    - jellyfin_media_verifier_result.changed
+    - >-
+      (jellyfin_media_verifier_result is defined and jellyfin_media_verifier_result.changed)
+      or (jellyfin_media_host_unit_result is defined and jellyfin_media_host_unit_result.changed)
   tags: [debug]
