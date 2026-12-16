@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import secrets
+import socket
 import struct
 import tempfile
 from urllib.error import HTTPError, URLError
@@ -110,7 +111,7 @@ def compose_config(images, root, media, pg_secret, app_secret, queue_secret):
 
 
 def prove_application(env, root):
-    interfaces = {path.name for path in Path("/sys/class/net").iterdir()}
+    interfaces = {name for _, name in socket.if_nameindex()}
     assert interfaces == {"lo"}, f"Unexpected interfaces in the application fixture: {interfaces}"
     images = load_images(env)
     pg_secret, app_secret, queue_secret, admin_secret = (secrets.token_hex(24) for _ in range(4))
