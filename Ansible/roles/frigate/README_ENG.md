@@ -61,7 +61,7 @@ This role creates a Frigate Docker Compose project and manages its startup throu
 
 ## Check mode and diff mode
 
-Check mode previews file changes. Mount verification, the write probe and service startup run in normal mode after PVE has delivered the mount to the guest. The application configuration diff is disabled.
+Check mode previews file changes. Fetching a missing image, mount verification, the write probe and service startup run in normal mode after PVE has delivered the mount to the guest. The application configuration diff is disabled.
 
 For a storage-guard rollout in an existing LXC, use
 `--tags frigate --skip-tags frigate_app_config` to preserve the deployed

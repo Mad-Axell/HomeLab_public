@@ -1,5 +1,7 @@
 # loki
 
+The package is installed with auto-start suppressed so configuration is applied before the first listener starts.
+
 ## Русский
 
 Устанавливает Grafana Loki из официального APT-репозитория Grafana на Debian и

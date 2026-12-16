@@ -1,0 +1,20 @@
+---
+# Integer or null. Controller loopback TCP port forwarded to the device HTTP listener.
+# Целое число или null. Порт loopback контроллера, направленный на HTTP устройства.
+dahua_sip_relay_port: null
+
+# Mapping. Firmware SIP fields and desired values.
+# Словарь. Поля SIP прошивки и их целевые значения.
+dahua_sip_values: {}
+
+# String or null. Registrar seen in the verified device snapshot.
+# Строка или null. Регистратор в проверенном снимке устройства.
+dahua_sip_expected_registrar: null
+
+# Boolean. Apply the backed-up change, rather than only previewing it.
+# Логическое значение. Применить изменение с резервной копией вместо предварительной проверки.
+dahua_sip_apply: false
+
+# Boolean. Print a safe summary of the detected change.
+# Логическое значение. Вывести безопасную сводку найденного изменения.
+dahua_sip_debug_mode: false

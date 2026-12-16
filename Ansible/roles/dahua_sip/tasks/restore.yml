@@ -1,0 +1,12 @@
+---
+# Restore only fields saved immediately before the attempted change.
+# Восстанавливаем только поля, прочитанные непосредственно перед изменением.
+- name: Restore and verify saved device SIP settings
+  ansible.builtin.include_tasks: write.yml
+  vars:
+    dahua_sip_write_values: "{{ dahua_sip_prior }}"
+  when:
+    - dahua_sip_change_attempted | default(false)
+    - dahua_sip_prior | default({}) | length > 0
+    - not ansible_check_mode
+  no_log: true

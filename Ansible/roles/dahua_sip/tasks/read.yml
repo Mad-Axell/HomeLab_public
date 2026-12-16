@@ -1,0 +1,32 @@
+---
+# Read the current firmware SIP configuration only through the temporary relay.
+# Читаем настройки SIP прошивки только через временный туннель.
+- name: Read the device SIP settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ dahua_sip_relay_port }}/cgi-bin/configManager.cgi?action=getConfig&name=SIP"
+    url_username: "{{ vault_dahua_sip_username }}"
+    url_password: "{{ vault_dahua_sip_password }}"
+    return_content: true
+    follow_redirects: none
+    use_proxy: false
+    timeout: 6
+    status_code: 200
+  register: dahua_sip_configuration
+  until: dahua_sip_configuration.status | default(0) == 200
+  retries: 5
+  delay: 3
+  check_mode: false
+  no_log: true
+
+# Parse only the firmware SIP table, preserving text after the first equals sign.
+# Разбираем только таблицу SIP прошивки и сохраняем текст после первого знака равенства.
+- name: Parse the device SIP settings
+  ansible.builtin.set_fact:
+    dahua_sip_current: >-
+      {%- set values = namespace(mapping={}) -%}
+      {%- for line in dahua_sip_configuration.content.splitlines() if line.startswith('table.SIP.') and '=' in line -%}
+      {%- set key, value = line.split('=', 1) -%}
+      {%- set values.mapping = values.mapping | combine({key.removeprefix('table.'): value}) -%}
+      {%- endfor -%}
+      {{ values.mapping }}
+  no_log: true

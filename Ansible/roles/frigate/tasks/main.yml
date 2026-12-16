@@ -16,6 +16,16 @@
     fail_msg: "frigate requires the recording mount identity and vault_frigate_config."
   no_log: true
 
+# Fetch the image before the service starts and its API readiness clock begins.
+# Загружаем образ до запуска службы и начала проверки готовности API.
+- name: Fetch the configured Frigate image if missing
+  community.docker.docker_image_pull:
+    name: "{{ frigate_image }}"
+    pull: not_present
+    timeout: 900
+  register: frigate_image_result
+  when: not ansible_check_mode
+
 # Reject a missing or unexpected LXC mount before preparing the writer.
 # Отклонение отсутствующего или неверного mount в LXC до настройки процесса записи.
 - name: Verify the recording mount in the Frigate LXC
@@ -114,6 +124,7 @@
     - frigate_debug_mode | bool
     - >-
       (frigate_directory_result is defined and frigate_directory_result is changed)
+      or (frigate_image_result is defined and frigate_image_result is changed)
       or (frigate_guard_result is defined and frigate_guard_result is changed)
       or (frigate_compose_result is defined and frigate_compose_result is changed)
       or (frigate_configuration_result is defined and frigate_configuration_result is changed)

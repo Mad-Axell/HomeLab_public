@@ -1,0 +1,71 @@
+---
+# Validate the scoped relay and exact fields before making device requests.
+# Проверяем выделенный туннель и точные поля до обращения к устройству.
+- name: Validate the backed-up Dahua SIP change
+  ansible.builtin.assert:
+    that:
+      - dahua_sip_relay_port is integer and dahua_sip_relay_port > 1024 and dahua_sip_relay_port < 65536
+      - dahua_sip_values is mapping and dahua_sip_values | length > 0
+      - dahua_sip_values.keys() | reject('match', '^SIP[.][A-Za-z0-9]+$') | list | length == 0
+      - dahua_sip_values.values() | reject('string') | list | length == 0
+      - dahua_sip_expected_registrar is string and dahua_sip_expected_registrar | length > 0
+      - vault_dahua_sip_username | default('') | length > 0
+      - vault_dahua_sip_password | default('') | length > 0
+    quiet: true
+  no_log: true
+
+# Read live values before computing the bounded change.
+# Читаем действующие значения до вычисления точечного изменения.
+- name: Obtain the live SIP table
+  ansible.builtin.include_tasks: read.yml
+
+# Do not apply a change to an unexpected or incomplete SIP configuration.
+# Отклоняем изменение при неожиданной или неполной таблице SIP.
+- name: Verify the expected registrar and recoverable fields
+  ansible.builtin.assert:
+    that:
+      - dahua_sip_values.keys() | difference(dahua_sip_current.keys()) | length == 0
+      - >-
+        dahua_sip_current['SIP.SIPServer'] == dahua_sip_expected_registrar
+        or dahua_sip_current['SIP.SIPServer'] == dahua_sip_values.get('SIP.SIPServer')
+    quiet: true
+  no_log: true
+
+# Retain the selected live fields for immediate recovery.
+# Сохраняем выбранные действующие поля для немедленного восстановления.
+- name: Save the SIP fields used for rollback
+  ansible.builtin.set_fact:
+    dahua_sip_prior: "{{ dict(dahua_sip_values.keys() | zip(dahua_sip_values.keys() | map('extract', dahua_sip_current))) }}"
+    dahua_sip_change_attempted: false
+  no_log: true
+
+# Change the backed-up fields inside the caller's recovery block.
+# Меняем поля с резервной копией внутри блока восстановления вызывающего сценария.
+- name: Apply the scoped SIP change
+  when:
+    - not ansible_check_mode
+    - dahua_sip_apply
+    - dahua_sip_prior != dahua_sip_values
+  block:
+    # Record that the device may have accepted the write.
+    # Отмечаем, что устройство могло принять запись.
+    - name: Mark that the SIP write is starting
+      ansible.builtin.set_fact:
+        dahua_sip_change_attempted: true
+
+    # Apply and check the new registrar and identity.
+    # Применяем и проверяем новый регистратор и идентификатор.
+    - name: Write and verify the configured registrar
+      ansible.builtin.include_tasks: write.yml
+      vars:
+        dahua_sip_write_values: "{{ dahua_sip_values }}"
+
+# Report the result without repeating firmware or credential values.
+# Показываем результат без вывода полей прошивки и учётных данных.
+- name: Report the device SIP change
+  ansible.builtin.debug:
+    msg: "{{ 'CHANGED' if dahua_sip_change_attempted else 'WOULD CHANGE' }} device SIP settings."
+  when:
+    - dahua_sip_debug_mode
+    - dahua_sip_prior is defined and dahua_sip_prior != dahua_sip_values
+  tags: [debug]

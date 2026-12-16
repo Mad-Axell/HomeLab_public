@@ -89,15 +89,10 @@ The role uses no secrets and does not read `VARS/secrets.yml`.
 
 ## Check mode and diff mode
 
-The role supports `--check --diff` partially, and this is an APT limitation
-rather than a defect:
-
-- in check mode the repository is not actually added, so on a clean host the
-  task installing `loki_packages` reports a missing candidate package; a
-  meaningful `--check` requires a host where an earlier real run already
-  registered the repository;
-- the template `validate` command does not run in check mode;
-- every other task behaves correctly in check/diff mode.
+In check mode the role previews repository changes and skips package
+installation while the repository is absent. Template and service checks
+require an installed Loki binary. Normal installation suppresses package
+auto-start until the managed configuration is in place.
 
 ## Dependencies
 

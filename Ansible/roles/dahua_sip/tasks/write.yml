@@ -1,0 +1,33 @@
+---
+# Update only the selected keys using the firmware configuration API.
+# Меняем только выбранные ключи через API конфигурации прошивки.
+- name: Submit the selected device SIP settings
+  ansible.builtin.uri:
+    url: >-
+      http://127.0.0.1:{{ dahua_sip_relay_port }}/cgi-bin/configManager.cgi?action=setConfig&{{ dahua_sip_write_values | urlencode }}
+    url_username: "{{ vault_dahua_sip_username }}"
+    url_password: "{{ vault_dahua_sip_password }}"
+    return_content: true
+    follow_redirects: none
+    use_proxy: false
+    headers:
+      Cache-Control: "no-store"
+    timeout: 8
+  register: dahua_sip_write_response
+  failed_when: dahua_sip_write_response.status | default(0) != 200 or dahua_sip_write_response.content | trim != 'OK'
+  changed_when: dahua_sip_write_response.status | default(0) == 200 and dahua_sip_write_response.content | trim == 'OK'
+  no_log: true
+
+# Read back the SIP table using the same read-only API.
+# Перечитываем таблицу SIP через тот же API чтения.
+- name: Read back the device SIP settings
+  ansible.builtin.include_tasks: read.yml
+
+# Compare the selected fields with the API response.
+# Сравниваем выбранные поля с ответом API.
+- name: Verify the selected device SIP settings
+  ansible.builtin.assert:
+    that: dahua_sip_current[item.key] | default(none) == item.value
+    quiet: true
+  loop: "{{ dahua_sip_write_values | dict2items }}"
+  no_log: true

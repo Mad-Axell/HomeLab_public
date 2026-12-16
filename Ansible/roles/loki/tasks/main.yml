@@ -54,7 +54,18 @@
     name: "{{ loki_packages }}"
     state: present
     update_cache: true
+    policy_rc_d: 101
   register: loki_package_result
+  when: not ansible_check_mode or not loki_repository_result.changed
+
+# Detect the package binary before previewing its state and configuration.
+# Проверяем наличие бинарника перед прогнозом настройки и состояния пакета.
+- name: Check for the installed Loki validator
+  ansible.builtin.stat:
+    path: "/usr/bin/loki"
+    get_checksum: false
+    get_mime: false
+  register: loki_package_binary
 
 # The packaged config keeps its state under /tmp/loki; the managed
 # configuration points at a persistent directory owned by the packaged loki
@@ -69,6 +80,7 @@
     owner: "loki"
     mode: "0750"
   register: loki_data_dir_result
+  when: loki_package_binary.stat.exists
 
 # Replace the shipped example config; the freshly installed binary checks the
 # rendered file before it is put in place
@@ -84,6 +96,7 @@
     validate: "/usr/bin/loki -config.file %s -verify-config"
   notify: Restart Loki
   register: loki_config_result
+  when: loki_package_binary.stat.exists
 
 # Keep the Loki service in its steady state
 # Поддержание устойчивого состояния сервиса Loki
@@ -93,6 +106,7 @@
     state: "{{ loki_service_state }}"
     enabled: "{{ loki_service_enabled }}"
   register: loki_service_result
+  when: loki_package_binary.stat.exists
 
 # Apply the pending restart so Loki immediately runs on the managed
 # configuration
