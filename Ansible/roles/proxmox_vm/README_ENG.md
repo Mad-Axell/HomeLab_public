@@ -110,3 +110,5 @@ for the initial port transaction. Core verifies, restarts and promotes the
 configuration using its native API. The temporary client revokes its access
 and refresh tokens before exiting. Check mode reads and validates the VM
 firewall without changing the guest.
+
+Set `proxmox_vm_haos_cleanup_sessions: true` to revoke earlier bootstrap-only loopback sessions after an interruption.

@@ -107,6 +107,17 @@ def wanted_port_is_free(port):
         return test_socket.connect_ex(("127.0.0.1", port)) != 0
 
 
+async def retire_previous_setup_sessions(session, base, token, wanted_port):
+    client_ids = {"http://127.0.0.1:80/", f"http://127.0.0.1:{wanted_port}/"}
+    sessions = await websocket_call(session, base, token, {"type": "auth/refresh_tokens"})
+    old = [item for item in sessions if not item["is_current"] and item["client_id"] in client_ids]
+    for item in old:
+        await websocket_call(session, base, token,
+                             {"type": "auth/delete_refresh_token", "refresh_token_id": item["id"]})
+    if old:
+        print("SESSIONS_RETIRED", flush=True)
+
+
 async def configure(current_port, wanted_port, credentials):
     current = f"http://127.0.0.1:{current_port}"
     wanted = f"http://127.0.0.1:{wanted_port}"
@@ -115,6 +126,10 @@ async def configure(current_port, wanted_port, credentials):
         tokens = await login(session, current, credentials)
         token = tokens["access_token"]
         try:
+            print("STAGE_SESSIONS", flush=True)
+            await retire_previous_setup_sessions(session, current, token, wanted_port)
+            if current == wanted and sys.argv[3] == "stable":
+                return
             print("STAGE_ONBOARDING", flush=True)
             await finish_initial_setup(session, current, token, wanted_port)
             print("STAGE_SETTINGS", flush=True)

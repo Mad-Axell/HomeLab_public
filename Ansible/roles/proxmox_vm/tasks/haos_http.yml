@@ -102,20 +102,24 @@
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/haos_http.py') }}"
       - "{{ proxmox_vm_haos_http_native.port }}"
       - "{{ proxmox_vm_haos_http_port }}"
+      - "{{ 'stable' if proxmox_vm_haos_port_already_confirmed else 'configure' }}"
     stdin: >-
       {{ {'username': proxmox_vm_haos_http_admin_user,
           'password': vault_proxmox_vm_haos_http_password} | to_json }}
   vars:
     proxmox_vm_haos_http_native: "{{ ((proxmox_vm_haos_http_info.stdout | from_json)['out-data'] | from_json).data }}"
+    proxmox_vm_haos_port_already_confirmed: >-
+      {{ (proxmox_vm_haos_previous_stable.stdout | from_json)['out-data'] | int == proxmox_vm_haos_http_port | int }}
   register: proxmox_vm_haos_http_configured
   no_log: true
   diff: false
   changed_when: >-
     proxmox_vm_haos_http_configured.rc == 0
-    and 'CONFIG_UPDATED' in (proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default('')
+    and ((proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default(''))
+    is search('(?m)^(CONFIG_UPDATED|SESSIONS_RETIRED)$')
   when:
     - not ansible_check_mode
-    - (proxmox_vm_haos_previous_stable.stdout | from_json)['out-data'] | int != proxmox_vm_haos_http_port | int
+    - not proxmox_vm_haos_port_already_confirmed or proxmox_vm_haos_cleanup_sessions
 
 # Report the last allowlisted stage if native enrollment did not complete.
 # При сбое выводим только имя последнего этапа из разрешённого списка.
@@ -125,7 +129,7 @@
     fail_msg: >-
       Native Core enrollment failed at {{
         ((proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default(''))
-        | regex_findall('(?m)^STAGE_(AUTH|ONBOARDING|SETTINGS|BIND|RESTART|CONFIRM)$')
+        | regex_findall('(?m)^STAGE_(AUTH|SESSIONS|ONBOARDING|SETTINGS|BIND|RESTART|CONFIRM)$')
         | last | default('START')
       }}.
     quiet: true
