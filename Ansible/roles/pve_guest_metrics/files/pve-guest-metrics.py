@@ -3,8 +3,10 @@
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
+import syslog
 import tempfile
 import time
 
@@ -24,7 +26,7 @@ def guests_from_proxmox(node, kind):
     return {entry["vmid"]: entry for entry in json.loads(result.stdout)}
 
 
-def collect(config):
+def collect(config, observed):
     target = label(config["target"])
     node = socket.gethostname().split(".", 1)[0]
     approved = config["guests"]
@@ -47,6 +49,8 @@ def collect(config):
             continue
         state = current.get("qmpstatus") or current.get("status")
         yield f"homelab_pve_guest_status{{{labels}}} {states.get(state, -1)}"
+        if kind == "lxc":
+            observed[str(vmid)] = {"state": state, "uptime": current.get("uptime", 0)}
         if kind == "lxc" and current.get("status") == "running":
             for metric, field in (
                 ("homelab_lxc_memory_used_bytes", "mem"),
@@ -64,9 +68,58 @@ def collect(config):
     yield f'homelab_pve_guest_last_success_timestamp_seconds{{scope="production",target={target}}} {int(time.time())}'
 
 
+def log_event(guest, name, **details):
+    syslog.syslog(syslog.LOG_INFO, json.dumps({
+        "event": name,
+        "service": guest["alias"],
+        "target": guest["lxc_target"],
+        "vmid": guest["vmid"],
+    } | details, sort_keys=True))
+
+
+def emit_lifecycle(config, observed):
+    path = Path("/var/lib/pve-guest-metrics/lifecycle.json")
+    now_us = time.time_ns() // 1000
+    history = json.loads(path.read_text()) if path.exists() else {"states": {}, "cursor": now_us}
+    guests = {str(g["vmid"]): g for g in config["guests"] if g["kind"] == "lxc"}
+    syslog.openlog("homelab-lxc-lifecycle")
+    for vmid, current in observed.items():
+        previous = history["states"].get(vmid)
+        if previous is None:
+            continue
+        if current["state"] != previous["state"]:
+            log_event(guests[vmid], "state_changed", previous=previous["state"], current=current["state"])
+        elif current["state"] == "running" and current["uptime"] + 20 < previous["uptime"]:
+            log_event(guests[vmid], "restarted")
+    cursor = history["cursor"]
+    result = subprocess.run(
+        ["/usr/bin/journalctl", "--dmesg", "--boot", "--output=json", "--no-pager",
+         "--grep", "oom-kill:|Memory cgroup out of memory",
+         "--since", "@" + str(max(0, cursor // 1_000_000 - 1))],
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=8,
+    )
+    for line in result.stdout.splitlines():
+        try:
+            event = json.loads(line)
+            timestamp = int(event["__REALTIME_TIMESTAMP"])
+            match = re.search(r"/lxc(?:/|[.]payload[.])(\d+)(?:[/. ,]|$)", event.get("MESSAGE", ""))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if cursor < timestamp <= now_us and match and match[1] in guests:
+            log_event(guests[match[1]], "oom", timestamp_us=timestamp)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"states": observed, "cursor": now_us}), encoding="utf-8")
+    os.replace(temporary, path)
+
+
 def main():
     config = json.loads(Path("/etc/pve-guest-metrics.json").read_text(encoding="utf-8"))
-    readings = list(collect(config))
+    observed = {}
+    readings = list(collect(config, observed))
     directory = Path(config["textfile_dir"])
     with tempfile.NamedTemporaryFile(
         mode="w", encoding="utf-8", dir=directory, prefix=".pve-guest-", delete=False
@@ -79,6 +132,7 @@ def main():
             os.replace(temporary, directory / "pve-guests.prom")
         finally:
             temporary.unlink(missing_ok=True)
+    emit_lifecycle(config, observed)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+---
+# Load service and timer changes.
+# Перечитываем настройки службы и таймера.
+- name: Reload AdGuard DNS log units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode

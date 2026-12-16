@@ -1,5 +1,7 @@
 # loki_reader
 
+Поддерживает отдельный tenant DNS. Supports a dedicated DNS tenant.
+
 HTTPS-шлюз чтения Loki с проверкой токена Keycloak и разделением tenant.
 [Полная документация](README_RUS.md).
 

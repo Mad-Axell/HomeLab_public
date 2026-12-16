@@ -1,5 +1,7 @@
 # loki_reader
 
+Set `loki_reader_dns_writer` to an approved writer alias to enable `/dns/loki/api/v1/push`. Only that certificate and source address can write `dns-<alias>`. Include that tenant in `loki_reader_audit_tenant`. The default `null` disables the route.
+
 On a dedicated Debian Loki host, installs nginx and the PyJWT loopback
 verifier. The verifier checks RS256 signature against the issuer's HTTPS
 signing keys, audience, OAuth client, time and token type. The audit route

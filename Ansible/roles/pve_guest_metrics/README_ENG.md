@@ -5,6 +5,7 @@ One systemd timer runs every minute. It publishes only configured VMIDs via an
 atomic replacement in the existing node_exporter textfile directory. It records
 the last successful collection timestamp. If collection fails the preceding
 file remains in place and consumers must reject stale readings.
+The collector records guest state changes, uptime resets and kernel OOM events attributed to registered LXC guests under the journal identifier `homelab-lxc-lifecycle`. The previous state and kernel cursor are kept in `/var/lib/pve-guest-metrics`.
 
 ## Requirements
 

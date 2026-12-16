@@ -26,6 +26,13 @@
             and alloy_mtls_ca is string and alloy_mtls_ca | length > 0
             and vault_alloy_mtls_key | default('') | length > 0)
       - alloy_audit_loki_url is not none or not alloy_existing_client_certificate.stat.exists
+      - alloy_guest_lifecycle_enabled is boolean
+      - not alloy_guest_lifecycle_enabled or alloy_audit_loki_url is not none
+      - >-
+        (alloy_dns_log_file is none and alloy_dns_loki_url is none)
+        or (alloy_audit_loki_url is not none and alloy_dns_log_file is string
+            and alloy_dns_log_file is match('^/') and alloy_dns_loki_url is string
+            and alloy_dns_loki_url is match('^https://'))
     fail_msg: >-
       Alloy requires Debian and a Loki URL. A host with an installed Loki client certificate
       requires the complete mTLS profile, including both HTTPS URLs.

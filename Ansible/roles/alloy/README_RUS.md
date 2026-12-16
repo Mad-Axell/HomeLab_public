@@ -15,6 +15,9 @@ WAL с хранением сегментов до 12 часов. Старая к
 | `alloy_mtls_certificate` | `null` | Цепочка сертификата отправителя |
 | `alloy_mtls_ca` | `null` | Корневой сертификат проверки шлюза |
 | `vault_alloy_mtls_key` | Внешний секрет | Закрытый ключ отправителя |
+| `alloy_dns_log_file` | `null` | Закрытый файл отобранных DNS-записей для Alloy |
+| `alloy_dns_loki_url` | `null` | Отдельный HTTPS-маршрут записи в DNS tenant |
+| `alloy_guest_lifecycle_enabled` | `false` | Отправка событий гостей с метками LXC |
 | `alloy_stream_service` | `inventory_hostname` | Метка сервиса |
 | `alloy_stream_target` | `inventory_hostname` | Метка источника |
 

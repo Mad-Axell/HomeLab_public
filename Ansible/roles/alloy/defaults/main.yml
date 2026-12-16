@@ -25,6 +25,18 @@ alloy_deb_source: null
 # Строка или null. URL аудита; включает профиль journald с mTLS.
 alloy_audit_loki_url: null
 
+# String or null. Restricted, prefiltered DNS query log file.
+# Строка или null. Закрытый файл отобранных записей DNS-запросов.
+alloy_dns_log_file: null
+
+# String or null. HTTPS write URL for the DNS security tenant.
+# Строка или null. HTTPS URL записи в отдельный tenant DNS.
+alloy_dns_loki_url: null
+
+# Boolean. Forward tagged Proxmox guest lifecycle events.
+# Логическое. Отправлять размеченные события жизненного цикла гостей Proxmox.
+alloy_guest_lifecycle_enabled: false
+
 # String or null. Client certificate chain for the mTLS profile.
 # Строка или null. Цепочка сертификата клиента для профиля mTLS.
 alloy_mtls_certificate: null

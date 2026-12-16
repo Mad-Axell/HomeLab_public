@@ -1,7 +1,7 @@
 # pve_guest_metrics
 
-Локальные метрики зарегистрированных гостей Proxmox для node_exporter.
+Локальные метрики и события жизненного цикла гостей Proxmox.
 [Подробнее](README_RUS.md)
 
-Local metrics for registered Proxmox guests for node_exporter.
+Local metrics and lifecycle events for registered Proxmox guests.
 [Details](README_ENG.md)

@@ -110,7 +110,7 @@ def check_mount(base, config, mount):
     return metric("homelab_lxc_mount_status", labels, int(found)), found
 
 
-def recording_metrics(config, base, timestamp, healthy_mounts):
+def recording_metrics(config, base, healthy_mounts):
     settings = config["recordings"]
     root = Path(settings["root"])
     lines, checks = [], []
@@ -129,11 +129,12 @@ def recording_metrics(config, base, timestamp, healthy_mounts):
                     newest = max(times)
                     break
         labels = base | {"subject": camera}
-        ok = newest is not None and 0 <= timestamp - newest <= settings["maximum_age"]
+        age = time.time() - newest if newest is not None else None
+        ok = age is not None and -5 <= age <= settings["maximum_age"]
         lines.append(metric("homelab_service_check_status", labels | {"signal": "camera_recording"}, int(ok)))
         if newest is not None:
             lines.append(metric(
-                "homelab_service_observation", labels | {"signal": "archive_age"}, max(0, timestamp - newest)
+                "homelab_service_observation", labels | {"signal": "archive_age"}, max(0, age)
             ))
         checks.append(ok)
     return lines, checks
@@ -165,7 +166,7 @@ def main():
     mount_checks = [check_mount(base, config, mount) for mount in config.get("mounts", [])]
     lines.extend(line for line, _ in mount_checks)
     if config.get("recordings"):
-        readings, results = recording_metrics(config, base, recorded, all(ok for _, ok in mount_checks))
+        readings, results = recording_metrics(config, base, all(ok for _, ok in mount_checks))
         lines.extend(readings)
         checks.extend(results)
     if checks:

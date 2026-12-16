@@ -1,0 +1,92 @@
+---
+# Validate required paths and group names.
+# Проверяем обязательные пути и имя группы.
+- name: Validate AdGuard DNS log settings
+  ansible.builtin.assert:
+    that:
+      - adguard_dns_log_source is string and adguard_dns_log_source is match('^/')
+      - adguard_dns_log_reader_group is match('^[a-z_][a-z0-9_-]*$')
+    quiet: true
+
+# Give the collector read access only to the filtered output directory.
+# Разрешаем сборщику читать только каталог отобранных записей.
+- name: Create the restricted DNS log directories
+  ansible.builtin.file:
+    path: "{{ adguard_dns_log_directory.path }}"
+    state: directory
+    owner: root
+    group: "{{ adguard_dns_log_directory.group }}"
+    mode: "{{ adguard_dns_log_directory.mode }}"
+  loop:
+    - {path: "/var/log/homelab-dns", group: "{{ adguard_dns_log_reader_group }}", mode: "2750"}
+    - {path: "/var/lib/homelab-dns", group: root, mode: "0700"}
+  loop_control:
+    loop_var: adguard_dns_log_directory
+  register: adguard_dns_log_directories
+
+# Install the root-only source configuration.
+# Устанавливаем настройки исходного журнала только для root.
+- name: Configure the native AdGuard query log source
+  ansible.builtin.copy:
+    content: "{{ {'source': adguard_dns_log_source} | to_json }}\n"
+    dest: "/etc/adguard-dns-log.json"
+    owner: root
+    group: root
+    mode: "0600"
+  register: adguard_dns_log_config
+
+# Install the restricted log exporter.
+# Устанавливаем сборщик отобранных записей.
+- name: Install the AdGuard DNS log reader
+  ansible.builtin.copy:
+    src: "adguard-dns-log.py"
+    dest: "/usr/local/bin/adguard-dns-log"
+    owner: root
+    group: root
+    mode: "0755"
+  register: adguard_dns_log_script
+
+# Install the exporter service and timer.
+# Устанавливаем службу и таймер сборщика.
+- name: Install AdGuard DNS log units
+  ansible.builtin.copy:
+    src: "{{ adguard_dns_log_unit }}"
+    dest: "/etc/systemd/system/{{ adguard_dns_log_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ adguard_dns_log_units }}"
+  loop_control:
+    loop_var: adguard_dns_log_unit
+  register: adguard_dns_log_unit_result
+  notify: Reload AdGuard DNS log units
+
+# Load the units before enabling the timer.
+# Загружаем юниты до включения таймера.
+- name: Apply AdGuard DNS log unit definitions
+  ansible.builtin.meta: flush_handlers
+
+# Ensure collection continues after reboot.
+# Обеспечиваем продолжение сбора после перезагрузки.
+- name: Enable the AdGuard DNS log timer
+  ansible.builtin.systemd_service:
+    name: "adguard-dns-log.timer"
+    enabled: true
+    state: started
+  when: not ansible_check_mode or not adguard_dns_log_unit_result.changed
+  register: adguard_dns_log_timer
+
+# Report configuration changes with no query details.
+# Сообщаем об изменениях без деталей DNS-запросов.
+- name: Report AdGuard DNS log changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} AdGuard DNS history collector."
+  when:
+    - adguard_dns_log_debug_mode | bool
+    - >-
+      (adguard_dns_log_directories is defined and adguard_dns_log_directories is changed)
+      or (adguard_dns_log_script is defined and adguard_dns_log_script is changed)
+      or (adguard_dns_log_config is defined and adguard_dns_log_config is changed)
+      or (adguard_dns_log_unit_result is defined and adguard_dns_log_unit_result is changed)
+      or (adguard_dns_log_timer is defined and adguard_dns_log_timer is changed)
+  tags: [debug]

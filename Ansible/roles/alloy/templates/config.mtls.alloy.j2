@@ -47,7 +47,7 @@ loki.process "sensitive" {
     longer_than = "24KiB"
     drop_counter_reason = "line_too_large"
   }
-  forward_to = [loki.relabel.operations.receiver, loki.relabel.audit.receiver]
+  forward_to = [loki.relabel.operations.receiver, loki.relabel.audit.receiver{% if alloy_guest_lifecycle_enabled %}, loki.relabel.guest_lifecycle.receiver{% endif %}]
 }
 
 loki.relabel "operations" {
@@ -80,7 +80,53 @@ loki.relabel "audit" {
     replacement  = "audit"
   }
 }
-{% for scope, url in {"operations": alloy_loki_url, "audit": alloy_audit_loki_url}.items() %}
+{% if alloy_guest_lifecycle_enabled %}
+loki.relabel "guest_lifecycle" {
+  forward_to = [loki.process.guest_lifecycle.receiver]
+  rule {
+    source_labels = ["identifier"]
+    regex         = "homelab-lxc-lifecycle"
+    action        = "keep"
+  }
+  rule {
+    target_label = "scope"
+    replacement  = "operations"
+  }
+  rule {
+    target_label = "stream"
+    replacement  = "lifecycle"
+  }
+}
+
+loki.process "guest_lifecycle" {
+  forward_to = [loki.write.operations.receiver]
+  stage.json {
+    expressions = { target = "target", service = "service" }
+  }
+  stage.labels {
+    values = { target = "", service = "" }
+  }
+}
+
+{% endif %}
+{% if alloy_dns_log_file is not none %}
+loki.source.file "dns_query" {
+  targets = [{
+    __path__ = {{ alloy_dns_log_file | to_json }},
+    service  = {{ alloy_stream_service | to_json }},
+    target   = {{ alloy_stream_target | to_json }},
+    stream   = "dns_query",
+    scope    = "security",
+  }]
+  forward_to = [loki.write.dns.receiver]
+}
+
+{% endif %}
+{% set writer_urls = {"operations": alloy_loki_url, "audit": alloy_audit_loki_url} %}
+{% if alloy_dns_loki_url is not none %}
+{% set writer_urls = dict(writer_urls, dns=alloy_dns_loki_url) %}
+{% endif %}
+{% for scope, url in writer_urls.items() %}
 
 loki.write "{{ scope }}" {
   endpoint {

@@ -43,6 +43,10 @@ loki_reader_audit_tenant: null
 # Словарь. Соответствие алиаса отправителя CN сертификата и точному IPv4.
 loki_reader_writer_bindings: {}
 
+# String or null. Alias allowed to write to its dedicated DNS security tenant.
+# Строка или null. Алиас, допущенный к записи в отдельный tenant DNS.
+loki_reader_dns_writer: null
+
 # String or null. PEM certificate chain presented by nginx.
 # Строка или null. PEM-цепочка сертификатов nginx.
 loki_reader_certificate: null

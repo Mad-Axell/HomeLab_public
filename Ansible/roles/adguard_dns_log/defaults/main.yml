@@ -1,0 +1,18 @@
+---
+# String or null. Native AdGuard JSON query log.
+# Строка или null. Штатный JSON-журнал AdGuard.
+adguard_dns_log_source: null
+
+# String. Group allowed to read the filtered output.
+# Строка. Группа, которой разрешено читать отобранные записи.
+adguard_dns_log_reader_group: "alloy"
+
+# List of strings. Unit files installed by this role.
+# Список строк. Юниты, устанавливаемые ролью.
+adguard_dns_log_units:
+  - "adguard-dns-log.service"
+  - "adguard-dns-log.timer"
+
+# Boolean. Whether to display the change summary under the debug tag.
+# Логическое. Выводить ли результат изменения по тегу debug.
+adguard_dns_log_debug_mode: false

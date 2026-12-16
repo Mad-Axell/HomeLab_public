@@ -4,5 +4,7 @@ After=pve-cluster.service
 
 [Service]
 Type=oneshot
+StateDirectory=pve-guest-metrics
+StateDirectoryMode=0700
 ExecStart=/usr/local/bin/pve-guest-metrics
 TimeoutStartSec=45

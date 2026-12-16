@@ -1,0 +1,8 @@
+[Unit]
+Description=Publish selected fields of the AdGuard DNS query log
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/adguard-dns-log
+UMask=0027
+TimeoutStartSec=20

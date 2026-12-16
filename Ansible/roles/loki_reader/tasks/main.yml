@@ -16,6 +16,10 @@
       - loki_reader_audit_tenant is string and loki_reader_audit_tenant is match('^[a-zA-Z0-9_-]+([|][a-zA-Z0-9_-]+)*$')
       - (loki_reader_operations_tenant.split('|') | intersect(loki_reader_audit_tenant.split('|'))) | length == 0
       - loki_reader_writer_bindings is mapping
+      - >-
+        loki_reader_dns_writer is none or
+        (loki_reader_dns_writer in loki_reader_writer_bindings and
+         'dns-' ~ loki_reader_dns_writer in loki_reader_audit_tenant.split('|'))
       - loki_reader_writer_bindings.keys() | reject('match', '^[a-z0-9-]+$') | length == 0
       - loki_reader_writer_bindings.values() | map(attribute='name') | reject('match', '^[a-z0-9.-]+$') | length == 0
       - loki_reader_writer_bindings.values() | map(attribute='address') | reject('match', '^[0-9.]+$') | length == 0

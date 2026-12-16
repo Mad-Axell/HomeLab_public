@@ -13,6 +13,9 @@ mTLS settings when a Loki client certificate already exists.
 | `alloy_mtls_certificate` | `null` | Sender's certificate chain |
 | `alloy_mtls_ca` | `null` | CA certificate used to verify the gateway |
 | `vault_alloy_mtls_key` | External secret | Sender private key |
+| `alloy_dns_log_file` | `null` | Restricted, prefiltered DNS log read by Alloy |
+| `alloy_dns_loki_url` | `null` | Separate HTTPS write route for the DNS security tenant |
+| `alloy_guest_lifecycle_enabled` | `false` | Forward structured guest lifecycle events using their guest labels |
 | `alloy_stream_service` | `inventory_hostname` | Service label |
 | `alloy_stream_target` | `inventory_hostname` | Source label |
 
