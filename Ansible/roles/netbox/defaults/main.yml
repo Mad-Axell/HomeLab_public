@@ -88,6 +88,7 @@ netbox_packages:
   # "Module result deserialization failed: No start of json char found" - модуль не
   # запускается, и на его место в stdout попадает ошибка оболочки.
   - "sudo"
+  - "acl"
 
 # List of strings. Extra pip requirement specifiers added to the requirements.txt
 # install, used to pin transitive dependencies the release leaves unbounded.

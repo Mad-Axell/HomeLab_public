@@ -282,6 +282,7 @@
     cmd: "{{ netbox_install_root }}/venv/bin/python {{ netbox_install_root }}/netbox/manage.py migrate --no-input"
   become: true
   become_user: "{{ netbox_system_user }}"
+  when: not ansible_check_mode
   register: netbox_migrate_result
   changed_when: "'No migrations to apply' not in netbox_migrate_result.stdout"
 
@@ -298,6 +299,7 @@
     creates: "{{ netbox_install_root }}/netbox/project-static/docs/index.html"
   become: true
   become_user: "{{ netbox_system_user }}"
+  when: not ansible_check_mode
   register: netbox_docs_result
 
 - name: Collect the NetBox static files
@@ -307,6 +309,7 @@
   become_user: "{{ netbox_system_user }}"
   register: netbox_static_result
   changed_when: "'0 static files copied' not in netbox_static_result.stdout"
+  when: not ansible_check_mode
 
 # Created only when absent. Re-running must not reset the password of an account whose
 # owner has since changed it from the web interface.

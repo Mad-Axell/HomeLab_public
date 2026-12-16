@@ -82,3 +82,5 @@ Check mode plans system changes. It skips source extraction, Python dependency
 installation, migrations and account creation. Templates with paths inside a
 missing release or Nginx installation are rendered when installed. Settings
 that contain credentials suppress diff output.
+
+The package list includes ACL tools for tasks executed as the NetBox system account.
