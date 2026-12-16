@@ -61,6 +61,7 @@ it has fewer moving parts for the same functionality.
 | `vaultwarden_image` | string | no | `"vaultwarden/server:latest"` | Vaultwarden container image. |
 | `vaultwarden_container_name` | string | no | `"vaultwarden"` | Vaultwarden container name. |
 | `vaultwarden_port` | integer | no | `8222` | Host port publishing the web interface (container listens on port 80). |
+| `vaultwarden_host_network` | boolean | no | `false` | Use the host network with Vaultwarden listening directly on `vaultwarden_port`. |
 | `vaultwarden_admin_token_var` | string | yes | `null` | Name of the `VARS/secrets.yml` variable holding the admin panel token. |
 | `vaultwarden_sso_client_secret_var` | string | no | `null` | Name of the `VARS/secrets.yml` variable holding the OIDC SSO client secret; when set, `SSO_CLIENT_SECRET` is written into the environment. |
 | `vaultwarden_domain` | string | no | `null` | Public URL of this instance; null leaves `DOMAIN` unset. |
@@ -94,6 +95,9 @@ it has fewer moving parts for the same functionality.
 ```
 
 ## Check mode and diff mode
+
+On a fresh host, check mode skips Compose operations that need a
+running Docker daemon or the rendered Compose file.
 
 The role supports:
 

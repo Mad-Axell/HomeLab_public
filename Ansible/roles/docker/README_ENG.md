@@ -50,6 +50,9 @@ This role configures the official Docker APT repository and installs Docker Engi
 
 ## Check mode and diff mode
 
+On a clean host, check mode previews repository preparation and skips
+operations that require the installed daemon.
+
 Repository, package, service, and user tasks support `--check --diff` within Ansible and APT capabilities.
 
 ## Dependencies

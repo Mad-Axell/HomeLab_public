@@ -3,14 +3,22 @@ services:
     image: {{ vaultwarden_image }}
     container_name: {{ vaultwarden_container_name }}
     restart: unless-stopped
+{% if vaultwarden_host_network | bool %}
+    network_mode: host
+{% endif %}
     environment:
       ADMIN_TOKEN: {{ lookup('ansible.builtin.vars', vaultwarden_admin_token_var) | to_json }}
-      SIGNUPS_ALLOWED: {{ vaultwarden_signups_allowed | bool | to_json }}
+      SIGNUPS_ALLOWED: {{ ('true' if vaultwarden_signups_allowed | bool else 'false') | to_json }}
+{% if vaultwarden_host_network | bool %}
+      ROCKET_PORT: {{ vaultwarden_port | string | to_json }}
+{% endif %}
 {% if vaultwarden_domain is not none and vaultwarden_domain != '' %}
       DOMAIN: {{ vaultwarden_domain | to_json }}
 {% endif %}
 {% for env_name, env_value in vaultwarden_extra_env.items() %}
+{% if not (vaultwarden_host_network | bool and env_name == 'ROCKET_PORT') %}
       {{ env_name }}: {{ env_value | string | to_json }}
+{% endif %}
 {% endfor %}
 {% if vaultwarden_sso_client_secret_var is not none %}
       SSO_CLIENT_SECRET: {{ lookup('ansible.builtin.vars', vaultwarden_sso_client_secret_var) | to_json }}
@@ -21,5 +29,7 @@ services:
 {% for extra_volume in vaultwarden_extra_volumes %}
       - {{ extra_volume | string | to_json }}
 {% endfor %}
+{% if not vaultwarden_host_network | bool %}
     ports:
       - "{{ vaultwarden_port }}:80"
+{% endif %}

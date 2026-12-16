@@ -62,6 +62,7 @@ Docker Compose v2 на целевом хосте с уже установлен�
 | `vaultwarden_image` | string | no | `"vaultwarden/server:latest"` | Образ контейнера Vaultwarden. |
 | `vaultwarden_container_name` | string | no | `"vaultwarden"` | Имя контейнера Vaultwarden. |
 | `vaultwarden_port` | integer | no | `8222` | Порт хоста, публикующий веб-интерфейс (внутри контейнера порт 80). |
+| `vaultwarden_host_network` | boolean | no | `false` | Сеть хоста, в которой Vaultwarden слушает порт `vaultwarden_port` напрямую. |
 | `vaultwarden_admin_token_var` | string | yes | `null` | Имя переменной из `VARS/secrets.yml` с токеном админ-панели. |
 | `vaultwarden_sso_client_secret_var` | string | no | `null` | Имя переменной из `VARS/secrets.yml` с секретом OIDC SSO-клиента; при установке в окружение пишется `SSO_CLIENT_SECRET`. |
 | `vaultwarden_domain` | string | no | `null` | Публичный URL инстанса; при null переменная `DOMAIN` не задаётся. |
@@ -95,6 +96,9 @@ Docker Compose v2 на целевом хосте с уже установлен�
 ```
 
 ## Check mode и diff mode
+
+На чистом хосте check mode пропускает операции Compose, которым нужны
+работающий Docker и сформированный файл проекта.
 
 Роль поддерживает запуск:
 

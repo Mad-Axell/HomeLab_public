@@ -7,3 +7,4 @@
   ansible.builtin.systemd:
     name: "{{ docker_service_name }}"
     state: restarted
+  when: not ansible_check_mode and docker_service_state == "started"

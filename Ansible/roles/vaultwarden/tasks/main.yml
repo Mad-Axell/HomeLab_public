@@ -61,6 +61,14 @@
   no_log: true
   diff: false
   register: vaultwarden_compose_result
+  when: not (ansible_check_mode and vaultwarden_directory_result.changed)
+
+# Detect whether check mode can inspect a previously installed Docker engine.
+# Определяем, доступен ли уже установленный Docker Engine для check mode.
+- name: Check for the installed Docker daemon
+  ansible.builtin.stat:
+    path: "/var/run/docker.sock"
+  register: vaultwarden_docker_socket
 
 # Start or update Vaultwarden through the Docker Compose v2 module; a
 # changed compose.yml recreates the container automatically, so no restart
@@ -75,6 +83,8 @@
       - "compose.yml"
     state: "{{ vaultwarden_state }}"
   register: vaultwarden_deployment_result
+  no_log: true
+  when: not ansible_check_mode or (vaultwarden_docker_socket.stat.issock | default(false) and not vaultwarden_compose_result.changed)
 
 # Report the deployment result without exposing the compose file or its
 # token; only the changed flags are read.

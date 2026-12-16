@@ -2,12 +2,14 @@
 
 ## Русский
 
-Устанавливает Docker Engine из официального репозитория Debian, управляет сервисом и по выбору добавляет существующих пользователей в группу `docker`.
+Устанавливает Docker Engine с Compose и Buildx из официального репозитория,
+управляет службой и членством выбранных учётных записей в группе `docker`.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
 ## English
 
-Installs Docker Engine from the official Debian repository, manages the service, and optionally adds existing users to the `docker` group.
+Installs Docker Engine with Compose and Buildx from the official repository
+and manages the service and selected `docker` group memberships.
 
 Full documentation: [README_ENG.md](README_ENG.md)

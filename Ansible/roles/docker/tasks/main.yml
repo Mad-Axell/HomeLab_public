@@ -38,6 +38,7 @@
     dest: "/etc/apt/keyrings/docker.asc"
     mode: "0644"
   register: docker_key_result
+  when: not (ansible_check_mode and docker_keyring_directory_result.changed)
 
 # Register the official Docker repository for the current Debian release.
 # Регистрация официального репозитория Docker для текущего релиза Debian.
@@ -49,6 +50,14 @@
     filename: "docker"
     state: present
   register: docker_repository_result
+  when: not (ansible_check_mode and docker_keyring_directory_result.changed)
+
+# Read the installed service file before predicting package-dependent changes.
+# Проверяем установленный юнит перед прогнозом изменений, зависящих от пакетов.
+- name: Check for the installed Docker unit
+  ansible.builtin.stat:
+    path: "/usr/lib/systemd/system/{{ docker_service_name }}.service"
+  register: docker_unit_stat
 
 # Install Docker Engine and its declared plugins.
 # Установка Docker Engine и объявленных плагинов.
@@ -58,6 +67,7 @@
     state: present
     update_cache: true
   register: docker_package_result
+  when: not ansible_check_mode or docker_unit_stat.stat.exists
 
 # Ensure Docker has the requested service state.
 # Обеспечение запрошенного состояния сервиса Docker.
@@ -67,6 +77,7 @@
     state: "{{ docker_service_state }}"
     enabled: "{{ docker_service_enabled }}"
   register: docker_service_result
+  when: not ansible_check_mode or docker_unit_stat.stat.exists
 
 # Daemon options belong in daemon.json so the packaged unit stays untouched.
 # The handler restart is flushed below, before any later role starts creating
@@ -84,7 +95,9 @@
     mode: "0644"
   notify: Restart Docker daemon
   register: docker_daemon_result
-  when: docker_daemon_options | length > 0
+  when:
+    - docker_daemon_options | length > 0
+    - not ansible_check_mode or docker_unit_stat.stat.exists
 
 # Add declared existing users to the Docker group.
 # Добавление объявленных существующих пользователей в группу Docker.
@@ -95,6 +108,7 @@
     append: true
   loop: "{{ docker_users }}"
   register: docker_user_result
+  when: not ansible_check_mode or docker_unit_stat.stat.exists
 
 # Apply the daemon restart now: roles later in this play already build their
 # containers, and the log driver is fixed at container creation time.
@@ -102,6 +116,7 @@
 # свои контейнеры, а драйвер логирования фиксируется при создании контейнера.
 - name: Apply pending Docker daemon restarts
   ansible.builtin.meta: flush_handlers
+  when: not ansible_check_mode
 
 # Report Docker installation changes without printing module results.
 # Вывод изменений установки Docker без печати результатов модулей.

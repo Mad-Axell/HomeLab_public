@@ -34,6 +34,10 @@ vaultwarden_container_name: "vaultwarden"
 # контейнер слушает порт 80.
 vaultwarden_port: 8222
 
+# Boolean. Use the guest network and listen on the requested port directly.
+# Логическое значение. Использовать сеть гостя и слушать заданный порт напрямую.
+vaultwarden_host_network: false
+
 # String or null. Name of the variable holding the admin panel token, taken
 # from VARS/secrets.yml; required. The token is referenced by name so its
 # value stays out of host_vars and is written only into compose.yml.
