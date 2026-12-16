@@ -157,7 +157,7 @@ CPU. В HomeLab роль применяется к LXC `stt` (`172.25.40.204`) �
 задайте `vmid`, `pool`, `owner`, `ttl` (1–24 часа), `storage`, `template`
 (идентификатор тома), `bundle` (абсолютный путь на контроллере) и `sha256` архива.
 В архиве нужны `manifest.json` с SHA-256, модель CTranslate2 в `model/`,
-зафиксированные Python wheels, включая pip и faster-whisper 1.2.1, в `wheels/`
+зафиксированные Python wheels, включая pip и faster-whisper 1.2.1 и PyAV 16.1.0, в `wheels/`
 и синтетический русский `fixture.wav`. Контрольная фраза задана в пробе.
 `whisper_webui_debug_mode: true` показывает результат без транскрипта.
 

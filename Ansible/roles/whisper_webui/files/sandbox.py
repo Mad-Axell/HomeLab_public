@@ -12,15 +12,15 @@ from urllib.parse import unquote
 
 
 GUEST = """\
-import hashlib, json, os, re, subprocess, sys, tarfile
+import hashlib, json, os, re, subprocess, sys, tarfile, time
 from pathlib import Path
 
-root = Path('/opt/stt-fixture')
-digest = sys.argv[1]
-stamp = root / digest
+base = Path('/opt/stt-fixture')
+root = base / sys.argv[1]
+stamp = root / 'installed'
 os.environ.update(HF_HUB_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1', OMP_NUM_THREADS='2')
 if not stamp.exists():
-    with tarfile.open(root / 'bundle.tar.gz') as archive:
+    with tarfile.open(base / 'bundle.tar.gz') as archive:
         archive.extractall(root, filter='data')
     manifest = json.loads((root / 'manifest.json').read_text())
     for name, expected in manifest.items():
@@ -31,7 +31,7 @@ if not stamp.exists():
     pip_env = dict(os.environ, PYTHONPATH=str(wheel))
     subprocess.run([sys.executable, '-m', 'pip', '--isolated', 'install', '--no-index',
                     '--disable-pip-version-check', '--find-links', str(root / 'wheels'),
-                    '--target', str(root / 'python'), 'faster-whisper==1.2.1'],
+                    '--target', str(root / 'python'), 'faster-whisper==1.2.1', 'av==16.1.0'],
                    env=pip_env, stdout=subprocess.DEVNULL, check=True, timeout=180)
     stamp.touch()
     print('INSTALLED pinned STT assets', flush=True)
@@ -49,13 +49,13 @@ else:
 
 model = WhisperModel(str(model_path), device='cpu', compute_type='int8', cpu_threads=2,
                      local_files_only=True)
-start = __import__('time').monotonic()
+start = time.monotonic()
 segments, info = model.transcribe(str(root / 'fixture.wav'), language='ru', beam_size=2)
 words = set(re.findall(r'[^\\W\\d_]+', ' '.join(s.text.lower() for s in segments)))
 expected = {'проверка', 'речи', 'тест', 'лаборатории'}
 if len(expected & words) < 3:
     raise RuntimeError('Russian synthetic phrase did not meet the recognition threshold')
-elapsed = __import__('time').monotonic() - start
+elapsed = time.monotonic() - start
 print(f'PASS Russian synthetic speech, {info.duration:.1f} s audio in {elapsed:.1f} s', flush=True)
 """
 
@@ -124,7 +124,7 @@ def main():
             raise RuntimeError("The offline guest did not provide its Debian Python runtime")
         root = "/opt/stt-fixture"
         run("pct", "exec", vmid, "--", "mkdir", "-p", root)
-        if run("pct", "exec", vmid, "--", "test", "-f", f"{root}/{digest}", check=False).returncode:
+        if run("pct", "exec", vmid, "--", "test", "-f", f"{root}/{digest}/installed", check=False).returncode:
             run("pct", "push", vmid, str(archive), f"{root}/bundle.tar.gz", timeout=160)
         probe = run("pct", "exec", vmid, "--", "/usr/bin/python3", "-c", GUEST, digest, timeout=280, check=False)
         print(probe.stdout, end="", flush=True)
