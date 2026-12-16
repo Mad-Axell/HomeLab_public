@@ -1,0 +1,90 @@
+#!/usr/bin/python3
+"""Verify the expected CIFS backing and supervise a single mirror pass."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path({{ yandex_rclone_mount_point | to_json }})
+SOURCE = {{ yandex_rclone_mount_source | to_json }}
+FILESYSTEM = {{ yandex_rclone_mount_fstype | to_json }}
+MARKER = {{ yandex_rclone_mount_marker_name | to_json }}
+MARKER_VALUE = {{ yandex_rclone_mount_marker_value | to_json }}
+MINIMUM_AVAILABLE = {{ yandex_rclone_min_available_bytes | int }}
+PROBE_TIMEOUT = {{ yandex_rclone_guard_timeout | int }}
+PROBE_INTERVAL = {{ yandex_rclone_guard_interval | int }}
+
+
+def verify_backing():
+    result = subprocess.run(
+        ["/usr/bin/findmnt", "--uniq", "-rn", "-o", "SOURCE,FSTYPE,VFS-OPTIONS", "--mountpoint", ROOT],
+        capture_output=True, text=True, check=True,
+    )
+    source, filesystem, options = result.stdout.split()
+    if source != SOURCE or filesystem != FILESYSTEM or "rw" not in options.split(","):
+        raise RuntimeError("The live backup share has an unexpected source, type or mode")
+
+
+def probe():
+    verify_backing()
+    marker = ROOT / MARKER
+    with marker.open("rb") as handle:
+        if handle.read(512).decode("utf-8").strip() != MARKER_VALUE:
+            raise RuntimeError("The backup share marker does not match the admitted backing")
+
+    space = os.statvfs(ROOT)
+    if space.f_bavail * space.f_frsize < MINIMUM_AVAILABLE:
+        raise RuntimeError("The backup share fell below its free-space reserve")
+
+    with tempfile.NamedTemporaryFile(prefix=".homelab-health-", dir=ROOT) as canary:
+        canary.write(b"yandex-mirror-storage-check\n")
+        canary.flush()
+        os.fsync(canary.fileno())
+    verify_backing()
+
+
+def run_probe(fence):
+    child = subprocess.Popen([sys.executable, __file__, "--probe"])
+    try:
+        if child.wait(timeout=PROBE_TIMEOUT) != 0:
+            raise RuntimeError("The backup share health check failed")
+    except subprocess.TimeoutExpired:
+        fence.touch()
+        child.kill()
+        raise RuntimeError("The backup share probe timed out and fenced further sync passes") from None
+
+
+def supervise(command):
+    fence = Path(os.environ["STATE_DIRECTORY"]) / "storage-fenced"
+    if fence.exists():
+        raise RuntimeError("The mirror is fenced after a stuck storage operation")
+    run_probe(fence)
+    writer = subprocess.Popen(command)
+    while True:
+        try:
+            return writer.wait(timeout=PROBE_INTERVAL)
+        except subprocess.TimeoutExpired:
+            try:
+                run_probe(fence)
+            except RuntimeError:
+                writer.terminate()
+                try:
+                    writer.wait(timeout=PROBE_TIMEOUT)
+                except subprocess.TimeoutExpired:
+                    fence.touch()
+                    writer.kill()
+                raise
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--probe"]:
+            probe()
+        else:
+            sys.exit(supervise(sys.argv[1:]))
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+        print(f"Yandex mirror storage: {error}", file=sys.stderr)
+        sys.exit(1)

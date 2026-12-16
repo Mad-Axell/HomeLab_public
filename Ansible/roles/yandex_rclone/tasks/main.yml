@@ -8,6 +8,13 @@
       - yandex_rclone_mount_source is not none
       - (yandex_rclone_mount_source | trim | length) > 0
       - (yandex_rclone_mount_point | trim | length) > 0
+      - yandex_rclone_mount_marker_name is match('^[a-zA-Z0-9._-]+$')
+      - yandex_rclone_mount_marker_value is string
+      - yandex_rclone_mount_marker_value | length > 0
+      - yandex_rclone_min_available_bytes | int > 0
+      - yandex_rclone_guard_timeout | int > 0
+      - yandex_rclone_guard_interval | int > 0
+      - (yandex_rclone_mount_point ~ '/') in yandex_rclone_backup_dir
       - (yandex_rclone_service_user | trim | length) > 0
       - (yandex_rclone_service_group | trim | length) > 0
       - (yandex_rclone_samba_username | trim | length) > 0
@@ -96,15 +103,29 @@
     group: "{{ yandex_rclone_service_group }}"
     mode: "0755"
 
-# Create the share mount point before mounting so the mount module has a target.
-# Создание точки монтирования шары до монтирования, чтобы у mount-модуля была цель.
+# Check the mount point without following an unexpected backing.
+# Проверяем точку монтирования перед обращением к носителю.
+- name: Read the current Yandex share mount
+  ansible.builtin.command:
+    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE", "--mountpoint", "{{ yandex_rclone_mount_point }}"]
+  changed_when: false
+  check_mode: false
+  register: yandex_rclone_current_mount
+  failed_when: >-
+    yandex_rclone_current_mount.rc not in [0, 1]
+    or (yandex_rclone_current_mount.rc == 0
+      and yandex_rclone_current_mount.stdout | trim != yandex_rclone_mount_source ~ ' ' ~ yandex_rclone_mount_fstype)
+
+# Create a protected fallback directory only when there is no share mounted.
+# Создаём закрытый нижний каталог, только если шара не смонтирована.
 - name: Create the share mount point
   ansible.builtin.file:
     path: "{{ yandex_rclone_mount_point }}"
     state: directory
     owner: root
     group: root
-    mode: "0755"
+    mode: "0750"
+  when: yandex_rclone_current_mount.rc == 1
 
 # Create the credentials file parent directory in case it differs from the
 # config directory, e.g. when the path is pinned to a pre-existing location.
@@ -171,6 +192,26 @@
   diff: false
   register: yandex_rclone_config_result
 
+# Determine the mount unit using systemd's path escaping.
+# Получаем имя юнита монтирования с экранированием systemd.
+- name: Resolve the Yandex mount unit
+  ansible.builtin.command:
+    argv: [systemd-escape, "--path", "--suffix=mount", "{{ yandex_rclone_mount_point }}"]
+  check_mode: false
+  changed_when: false
+  register: yandex_rclone_mount_unit_result
+
+# Install the startup and runtime backing verifier.
+# Устанавливаем проверку носителя перед запуском и во время синхронизации.
+- name: Install the Yandex storage guard
+  ansible.builtin.template:
+    src: yandex-storage-guard.py.j2
+    dest: "/usr/local/bin/{{ yandex_rclone_service_name }}-storage-guard"
+    owner: root
+    group: root
+    mode: "0755"
+  register: yandex_rclone_guard_result
+
 # Install the oneshot unit that performs one mirror pass; RequiresMountsFor
 # inside it orders the run behind the CIFS mount.
 # Установка oneshot-юнита, выполняющего один прогон зеркала; RequiresMountsFor
@@ -196,6 +237,11 @@
     mode: "0644"
   notify: Reload systemd
   register: yandex_rclone_timer_unit_result
+
+# Load the guarded service before the scheduler can use it.
+# Загружаем сервис с проверкой до активации планировщика.
+- name: Load the Yandex mirror systemd units
+  ansible.builtin.meta: flush_handlers
 
 # Manage the steady state of the recurring timer.
 # Управление устойчивым состоянием периодического таймера.
@@ -276,6 +322,7 @@
     - >-
       (yandex_rclone_service_unit_result is defined
       and (yandex_rclone_service_unit_result.changed | default(false) | bool))
+      or (yandex_rclone_guard_result is defined and yandex_rclone_guard_result.changed)
       or (yandex_rclone_timer_unit_result is defined
       and (yandex_rclone_timer_unit_result.changed | default(false) | bool))
       or (yandex_rclone_timer_state_result is defined

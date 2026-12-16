@@ -143,6 +143,30 @@ yandex_rclone_client_id: null
 # вместо безвозвратной потери; имена повторяют исходный путь.
 yandex_rclone_backup_dir: "{{ yandex_rclone_mount_point }}/.rclone-backup"
 
+# String or null. Identity of the backup share's verified backing.
+# Строка или null. Идентификатор проверенного носителя шары зеркала.
+yandex_rclone_mount_marker_value: null
+
+# String. Reserved filename containing the source marker.
+# Строка. Зарезервированное имя файла с идентификатором носителя.
+yandex_rclone_mount_marker_name: ".homelab-storage-id"
+
+# String or null. Server-side backing path for the storage_marker entry point.
+# Строка или null. Путь носителя на сервере для точки входа storage_marker.
+yandex_rclone_backing_mountpoint: null
+
+# Integer. Minimum available bytes required before the mirror may write.
+# Целое число. Минимальный объём доступных байт для работы зеркала.
+yandex_rclone_min_available_bytes: 1073741824
+
+# Integer. Maximum time for one CIFS health check in seconds.
+# Целое число. Предельное время проверки CIFS в секундах.
+yandex_rclone_guard_timeout: 12
+
+# Integer. Seconds between CIFS checks during a sync pass.
+# Целое число. Интервал проверок CIFS во время синхронизации в секундах.
+yandex_rclone_guard_interval: 30
+
 # List of strings. Path patterns excluded from syncing.
 # Список строк. Паттерны путей, исключаемые из синхронизации.
 yandex_rclone_excludes:
