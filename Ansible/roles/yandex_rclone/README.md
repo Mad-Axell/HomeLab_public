@@ -17,5 +17,6 @@ the lab OAuth application configuration and enables a `systemd` timer that
 runs a `rclone sync` pass on a schedule. The backing is verified before and during each pass.
 
 Existing CIFS mounts with obsolete options require approval to reconnect. Для переподключения шары с устаревшими параметрами требуется подтверждение.
+The mirror can limit requests to the cloud provider. Для зеркала можно ограничить частоту запросов к облаку.
 
 Full documentation: [README_ENG.md](README_ENG.md)

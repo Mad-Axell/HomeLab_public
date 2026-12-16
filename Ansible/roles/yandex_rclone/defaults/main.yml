@@ -204,6 +204,10 @@ yandex_rclone_transfers: 4
 # Целое число. Параллельные checker-потоки листинга каталогов.
 yandex_rclone_checkers: 8
 
+# Integer. Requests per second for a mirror pass. Zero leaves the rclone rate unrestricted.
+# Целое число. Запросы в секунду для прогона зеркала. Ноль оставляет скорость rclone без ограничения.
+yandex_rclone_tpslimit: 0
+
 # String. Per-transfer buffer size; kept small because writes into the CIFS
 # mount charge dirty pages to the container memory cgroup.
 # Строка. Размер буфера на передачу; держится малым, потому что запись в
