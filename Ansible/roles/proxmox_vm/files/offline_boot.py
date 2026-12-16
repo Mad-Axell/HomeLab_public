@@ -105,7 +105,12 @@ def main():
     current = configuration(args.vmid)
     if current:
         confirm_guest(args.vmid, current, args.name)
-    require(not any(member.get("status") == "running" for member in pool()), "Another sandbox guest is running")
+    for member in pool():
+        if str(member.get("vmid")) == args.vmid or member.get("type") not in {"qemu", "lxc"}:
+            continue
+        manager = "qm" if member["type"] == "qemu" else "pct"
+        status = command(manager, "status", str(member["vmid"])).stdout.strip()
+        require(status == "status: stopped", "Another sandbox guest is running")
     available = int(next(line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
                          if line.startswith("MemAvailable:")))
     require(available > 12 * 1024 * 1024, "Insufficient capacity for the offline appliance")
