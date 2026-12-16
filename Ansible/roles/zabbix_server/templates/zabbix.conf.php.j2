@@ -17,11 +17,11 @@ $DB['USER']     = '{{ zabbix_server_database_user }}';
 $DB['PASSWORD'] = '{{ lookup('ansible.builtin.vars', zabbix_server_database_password_var) }}';
 $DB['SCHEMA']   = '';
 
-$DB['ENCRYPTION']       = false;
+$DB['ENCRYPTION']       = {{ (zabbix_server_database_ca_file | length > 0) | lower }};
 $DB['KEY_FILE']         = '';
 $DB['CERT_FILE']        = '';
-$DB['CA_FILE']          = '';
-$DB['VERIFY_HOST']      = false;
+$DB['CA_FILE']          = '{{ zabbix_server_database_ca_file }}';
+$DB['VERIFY_HOST']      = {{ (zabbix_server_database_ca_file | length > 0) | lower }};
 $DB['CIPHER_LIST']      = '';
 
 $DB['DOUBLE_IEEE754']   = true;

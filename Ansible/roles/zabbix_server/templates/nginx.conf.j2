@@ -1,7 +1,11 @@
 {{ ansible_managed | comment }}
 server {
+{% if zabbix_server_frontend_address %}
+    listen {{ zabbix_server_frontend_address }}:{{ zabbix_server_frontend_port }};
+{% else %}
     listen {{ zabbix_server_frontend_port }};
     listen [::]:{{ zabbix_server_frontend_port }};
+{% endif %}
 
     server_name {{ zabbix_server_frontend_names | join(' ') }};
 

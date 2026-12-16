@@ -7,12 +7,19 @@
 # повторяются: дублировать значение, чтобы задать то же самое, значит завести второе
 # место, где его придётся менять.
 ListenPort={{ zabbix_server_listen_port }}
+{% if zabbix_server_listen_address %}
+ListenIP={{ zabbix_server_listen_address }}
+{% endif %}
 
 DBHost={{ zabbix_server_database_host }}
 DBPort={{ zabbix_server_database_port }}
 DBName={{ zabbix_server_database_name }}
 DBUser={{ zabbix_server_database_user }}
 DBPassword={{ lookup('ansible.builtin.vars', zabbix_server_database_password_var) }}
+{% if zabbix_server_database_ca_file %}
+DBTLSConnect=verify_full
+DBTLSCAFile={{ zabbix_server_database_ca_file }}
+{% endif %}
 
 # Too few pollers do not fail, they delay. An exhausted queue holds back every check on
 # every host and surfaces as hosts going unavailable in waves, which reads as a network

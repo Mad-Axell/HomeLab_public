@@ -1,5 +1,14 @@
 # zabbix_server
 
+## TLS and first start
+
+- `zabbix_server_database_ca_file` (string, empty by default) sets the CA
+  bundle for verified PostgreSQL TLS in the server, frontend and schema tools.
+- `zabbix_server_listen_address` and `zabbix_server_frontend_address`
+  (strings, empty by default) can restrict server and frontend listeners.
+- A fresh-host check previews packages. An existing host previews
+  configuration without API changes. Schema import runs in one transaction.
+
 ## The schema is loaded exactly once
 
 Re-running the import against a populated database does not fail cleanly. It applies

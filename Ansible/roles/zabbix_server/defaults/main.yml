@@ -111,6 +111,14 @@ zabbix_server_schema_files:
 
 zabbix_server_listen_port: 10051
 
+# String. Address used for the server listener. Empty uses the daemon default.
+# Строка. Адрес TCP-прослушивания сервера. Пустое значение использует настройку пакета.
+zabbix_server_listen_address: ""
+
+# String. CA bundle path for verified PostgreSQL TLS. Empty retains the existing TLS behavior.
+# Строка. Путь к CA для проверки PostgreSQL по TLS. Пустое значение сохраняет поведение по умолчанию.
+zabbix_server_database_ca_file: ""
+
 # String. Drop-in this role owns. The shipped zabbix_server.conf already ends with an active
 # Include of this directory, so the distribution file is never rewritten and keeps whatever
 # the next package version changes in it. Being included last, these values win.
@@ -146,6 +154,10 @@ zabbix_server_extra_settings: {}
 # Веб-интерфейс
 
 zabbix_server_frontend_port: 80
+
+# String. IPv4 bind address for the frontend. Empty uses wildcard listeners.
+# Строка. IPv4-адрес веб-интерфейса. Пустое значение включает привязку на всех интерфейсах.
+zabbix_server_frontend_address: ""
 
 # Strings. Where the Debian packaging puts the interface. Upstream uses /usr/share/zabbix/ui
 # and the two are easy to confuse; the wrong root gives nginx a directory with no index.php
