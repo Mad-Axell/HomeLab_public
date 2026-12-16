@@ -95,6 +95,8 @@ resolve for addresses not yet created.
 
 ## Native IPAM for NetBox 4.6.10
 
+The `native_connections` entry point runs on the controller after `native_ipam` with the inventory input. Set `netbox_seed_native_connections` to the generated version 1 connection plan. This entry point uses the same API URL, token variable, ownership field and debug mode as `native_ipam`. It reconciles device and VM interfaces, IP and MAC addresses, passive port mappings, planned cables and services. It skips records with unresolved dependencies. An existing record without the expected ownership marker blocks a conflicting creation. Check mode uses API reads and aggregate counts. Verification of server-side write validation requires an apply.
+
 Use `tasks_from: native_ipam`. Supply `netbox_seed_native_ipam` with the generated
 `vlans`, `prefixes` and `carrier_prefixes` dictionaries. Set the required
 `netbox_seed_native_id_field`, `netbox_seed_native_vlan_group_name` and

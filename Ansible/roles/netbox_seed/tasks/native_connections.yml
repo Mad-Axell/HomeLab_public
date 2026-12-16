@@ -1,0 +1,50 @@
+---
+# Validate the local native reconciler inputs before using the live API.
+# Проверяем входы локального адаптера перед обращением к API.
+- name: Validate the NetBox connection plan
+  ansible.builtin.assert:
+    that:
+      - netbox_seed_api_url is string
+      - netbox_seed_api_token_var is string
+      - lookup('ansible.builtin.vars', netbox_seed_api_token_var, default='') | length > 0
+      - netbox_seed_native_id_field is match('^[a-z][a-z0-9_]+$')
+      - netbox_seed_native_connections.schema_version == 1
+      - netbox_seed_native_connections.profile == "netbox-4.6.10"
+  no_log: true
+
+# Reconcile the scoped canonical records from the controller.
+# Применяем ограниченный набор канонических записей с контроллера.
+- name: Reconcile NetBox connections
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [ansible_playbook_python, role_path ~ '/files/netbox_native_connections.py',
+         netbox_seed_api_url, netbox_seed_native_id_field]
+        + (['--check'] if ansible_check_mode else [])
+      }}
+    stdin: "{{ netbox_seed_native_connections | to_json }}"
+  environment:
+    NETBOX_TOKEN: "{{ lookup('ansible.builtin.vars', netbox_seed_api_token_var) }}"
+    PYTHONDONTWRITEBYTECODE: "1"
+  register: netbox_seed_native_connections_result
+  check_mode: false
+  changed_when: >-
+    netbox_seed_native_connections_result.rc == 0
+    and ((netbox_seed_native_connections_result.stdout | from_json).created > 0
+      or (netbox_seed_native_connections_result.stdout | from_json).updated > 0)
+  no_log: true
+  diff: false
+
+# Report only aggregate counts for pending or applied changes.
+# Показываем только суммарное число запланированных или применённых изменений.
+- name: Display NetBox connection changes
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} NetBox connection records
+      {{ netbox_seed_native_connections_result.stdout }}
+  when:
+    - netbox_seed_debug_mode | bool
+    - netbox_seed_native_connections_result is defined
+    - netbox_seed_native_connections_result.changed
+  tags:
+    - debug
