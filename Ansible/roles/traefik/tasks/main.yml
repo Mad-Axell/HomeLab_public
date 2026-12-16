@@ -6,6 +6,9 @@
     that:
       - ansible_facts.os_family == 'Debian'
       - >-
+        traefik_metrics_port is none
+        or (traefik_metrics_port is integer and 1024 <= traefik_metrics_port <= 65535)
+      - >-
         not (traefik_tls_enabled | bool)
         or (traefik_tls_cert is string
             and (traefik_tls_cert | trim | length) > 0)

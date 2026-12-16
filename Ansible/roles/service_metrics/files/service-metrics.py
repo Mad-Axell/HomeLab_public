@@ -62,6 +62,15 @@ def evaluate_probe(probe, base):
         results.append(passed)
     if not passed:
         return readings, results
+    families = set(probe.get("prometheus_families", []))
+    if families:
+        samples = families | {name + suffix for name in families for suffix in ("_bucket", "_sum", "_count")}
+        for line in stdout.splitlines():
+            if line.startswith(("# HELP ", "# TYPE ")):
+                if line.split(maxsplit=3)[2] in families:
+                    readings.append(line)
+            elif line and re.split(r"[{ \t]", line, maxsplit=1)[0] in samples:
+                readings.append(line)
     for pattern in probe.get("observations", []):
         result = re.search(pattern["pattern"], stdout, re.MULTILINE)
         if result is None:
@@ -91,7 +100,7 @@ def evaluate_probe(probe, base):
 
 def check_mount(base, config, mount):
     found, result = run([
-        "/usr/bin/findmnt", "--target", mount["path"], "--first-only",
+        "/usr/bin/findmnt", "--mountpoint", mount["path"], "--uniq",
         "--noheadings", "--raw", "--output", "TARGET,SOURCE,FSTYPE,OPTIONS",
     ])
     fields = result.strip().split(maxsplit=3)

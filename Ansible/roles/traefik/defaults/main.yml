@@ -125,6 +125,10 @@ traefik_dashboard_enabled: false
 # Логическое значение. Включить внутренний ping-сервис для явно заданных маршрутов.
 traefik_ping_enabled: false
 
+# Integer or null. Optional loopback-only Prometheus entrypoint port.
+# Целое или null. Необязательный порт метрик Prometheus только на loopback.
+traefik_metrics_port: null
+
 # String. Traefik log level: DEBUG, INFO, WARN or ERROR
 # Строка. Уровень логирования Traefik: DEBUG, INFO, WARN или ERROR
 traefik_log_level: "INFO"

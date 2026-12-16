@@ -22,10 +22,14 @@ A profile names the `service` and supplies `probes` or `mounts`. A probe has
 `signal`, `argv`, optional `subject`, `environment` and a list of regexes
 `expect` that must all match stdout. Set `check: false` for measurements.
 `observations` use a first capture group and an optional `factor`.
+`prometheus_families` copies only the named families from trusted local
+Prometheus text returned by the command, including counter and histogram
+metadata. Use unique metric names within the exporter.
 `json_signals` use an optional `collection` key path and `field` within each
 named object. A value is an observation unless an `above` threshold is set.
-A mount entry specifies `path`, source regex, `fstype` and `mode`. Mounts
-require the profile's `lxc_target`. An optional recording profile defines
+A mount entry specifies `path`, source regex, `fstype` and `mode`. The check
+uses the visible mount when several binds share that path. Mounts require
+the profile's `lxc_target`. An optional recording profile defines
 `root`, `cameras` and `maximum_age` for per-camera Frigate files.
 
 ```yaml

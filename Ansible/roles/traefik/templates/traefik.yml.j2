@@ -27,6 +27,14 @@ entryPoints:
 {% else %}
         {}
 {% endif %}
+{% if traefik_metrics_port is not none %}
+  metrics:
+    address: "127.0.0.1:{{ traefik_metrics_port }}"
+metrics:
+  prometheus:
+    entryPoint: "metrics"
+    addRoutersLabels: true
+{% endif %}
 {% if traefik_dashboard_enabled | bool %}
 api:
   dashboard: true

@@ -58,6 +58,7 @@ Limitation: TLS works only with an already issued certificate. The role implemen
 | `traefik_dynamic_config_files` | list of dict | no | `[]` | File provider configurations: `name` (file name; only its basename is used), `content` (YAML rendered as Jinja), optional `sensitive` (hides the item's output and diff). |
 | `traefik_dashboard_enabled` | boolean | no | `false` | Dashboard and API on `:8080` via `api.insecure`. |
 | `traefik_ping_enabled` | boolean | no | `false` | Enables `ping@internal` for explicitly configured routers. |
+| `traefik_metrics_port` | integer or null | no | `null` | Port 1024–65535 for Prometheus router metrics bound to `127.0.0.1`. Changes cause a restart. |
 | `traefik_log_level` | string | no | `"INFO"` | Log level. |
 | `traefik_tls_enabled` | boolean | no | `false` | Enable HTTPS with the external certificate and key. |
 | `traefik_tls_cert` | string | yes, when `traefik_tls_enabled` | `null` | PEM certificate chain content; checked by `assert` before any change. |

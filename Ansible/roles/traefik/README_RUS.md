@@ -58,6 +58,7 @@
 | `traefik_dynamic_config_files` | list of dict | no | `[]` | Динамические конфигурации file provider: `name` (имя файла, используется basename), `content` (YAML, рендерится как Jinja), опционально `sensitive` (скрывает вывод и diff элемента). |
 | `traefik_dashboard_enabled` | boolean | no | `false` | Дашборд и API на `:8080` через `api.insecure`. |
 | `traefik_ping_enabled` | boolean | no | `false` | Включает `ping@internal` для явно настроенных маршрутов. |
+| `traefik_metrics_port` | integer or null | no | `null` | Порт 1024–65535 для Prometheus с метриками маршрутов, только на `127.0.0.1`. Изменение требует перезапуска. |
 | `traefik_log_level` | string | no | `"INFO"` | Уровень логирования. |
 | `traefik_tls_enabled` | boolean | no | `false` | Включить HTTPS с внешним сертификатом и ключом. |
 | `traefik_tls_cert` | string | yes, при `traefik_tls_enabled` | `null` | Содержимое PEM-цепочки сертификата; проверяется `assert` до изменений. |
