@@ -28,7 +28,13 @@ with transaction.atomic():
         user.set_unusable_password()
         user.save(update_fields=["password"])
         changed = True
-    if not user.is_active or user.is_superuser or user.is_staff or user.has_usable_password() or user.groups.exists():
+    if (
+        not user.is_active
+        or user.is_superuser
+        or user.has_usable_password()
+        or user.groups.exists()
+        or user.user_permissions.exists()
+    ):
         raise ValueError("The token subject is not a dedicated automation account")
 
     name = f"Ansible API reader: {username}"
