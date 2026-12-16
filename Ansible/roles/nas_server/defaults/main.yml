@@ -82,6 +82,10 @@ nas_server_shares: []
 # Словарь или null. Ограничение для прямой шары и каталога в объединённой шаре.
 nas_server_share_fence: null
 
+# List of dictionaries. Exact mountpoints, sources, filesystems and access modes for Samba.
+# Список словарей. Точные точки монтирования, источники, ФС и режимы доступа для Samba.
+nas_server_guard_mounts: []
+
 # List of dicts. Samba accounts to create. Required key: name, plus the password given
 # either as password_var - the NAME of a variable holding it, resolved at run time - or as
 # password with the value inline. Prefer password_var: it keeps the secret out of host_vars

@@ -1,0 +1,89 @@
+---
+# Validate every required descriptor before running the native mount checks.
+# Проверяем описание каждого обязательного монтирования перед проверкой системы.
+- name: Validate the Samba backing declarations
+  ansible.builtin.assert:
+    that:
+      - item.path is match('^/[a-zA-Z0-9_/-]+$')
+      - item.source is string
+      - item.fstype is string
+      - item.mode in ['rw', 'ro']
+  loop: "{{ nas_server_guard_mounts }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# Verify the real backing in check mode and before deployment.
+# Проверяем фактические носители в check mode и перед развёртыванием.
+- name: Verify the exact Samba storage namespace
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.template', 'check-mounts.py.j2') }}"
+  check_mode: false
+  changed_when: false
+
+# Install the native verifier used before startup and during service operation.
+# Устанавливаем проверку, используемую перед запуском и во время работы Samba.
+- name: Install the Samba mount verifier
+  ansible.builtin.template:
+    src: "check-mounts.py.j2"
+    dest: "/usr/local/sbin/nas-server-check-mounts"
+    owner: root
+    group: root
+    mode: "0750"
+
+# Create the standard systemd drop-in directory for smbd.
+# Создаём стандартный каталог переопределений systemd для smbd.
+- name: Create the Samba storage drop-in directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/smbd.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Register the startup check and the independent runtime monitor.
+# Подключаем проверку запуска и независимый контроль во время работы.
+- name: Install the Samba mount guard units
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: "smbd-mount-guard.conf.j2", dest: "/etc/systemd/system/smbd.service.d/mount-guard.conf" }
+    - { src: "nas-server-mount-guard.service.j2", dest: "/etc/systemd/system/nas-server-mount-guard.service" }
+    - { src: "nas-server-mount-guard.timer.j2", dest: "/etc/systemd/system/nas-server-mount-guard.timer" }
+  loop_control:
+    label: "{{ item.dest }}"
+  when: not ansible_check_mode
+  notify: Reload NAS storage unit definitions
+
+# Load the new unit definitions before enabling the timer.
+# Загружаем новые определения systemd перед включением таймера.
+- name: Load Samba storage unit changes
+  ansible.builtin.meta: flush_handlers
+
+# Enable the guard on subsequent boots and start monitoring now.
+# Включаем проверку после перезагрузок и запускаем её сейчас.
+- name: Enable the Samba runtime mount guard
+  ansible.builtin.systemd_service:
+    name: "nas-server-mount-guard.timer"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+  register: nas_server_mount_guard_timer
+
+# Report a newly enabled mount guard.
+# Сообщаем о включении защиты Samba.
+- name: Display Samba mount guard changes
+  ansible.builtin.debug:
+    msg: "CHANGED Samba mount guard timer."
+  when:
+    - nas_server_debug_mode | bool
+    - nas_server_mount_guard_timer is defined
+    - nas_server_mount_guard_timer.changed
+  tags:
+    - debug

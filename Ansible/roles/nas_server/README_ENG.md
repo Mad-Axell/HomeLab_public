@@ -60,3 +60,12 @@ sessions for those two shares. The managed `nas_server_shares` entries support
 optional `available`, `veto_files`, and `follow_symlinks` settings so a later normal
 run can retain the containment. Check mode previews whether the configuration
 would change. The diff is suppressed because the file contains access policy.
+
+## Verified Samba mounts
+
+With a nonempty `nas_server_guard_mounts`, Samba requires each exact `path`,
+`source`, `fstype` and `mode` (`ro` or `rw`) before configuration
+and before startup. The list defaults to empty. The role leaves existing
+permissions on guarded mountpoints to their storage owner. During operation
+a systemd timer checks the mounts and stops the SMB service on failure.
+Check mode runs the read-only verification and skips starting the timer.
