@@ -337,6 +337,13 @@
   notify: Restart Grafana server
   register: grafana_plugins_install_result
 
+# Discover installed units before previewing their configuration.
+# Проверяем наличие юнитов перед прогнозом их настройки.
+- name: Discover installed services during Grafana check mode
+  ansible.builtin.service_facts:
+  register: grafana_installed_services
+  when: ansible_check_mode
+
 # Keep the Grafana server in the requested stable state; restarts caused by
 # configuration or plugin changes run through the handler at play end.
 # Удержание сервера Grafana в запрошенном устойчивом состоянии; перезапуски,
@@ -348,6 +355,9 @@
     state: "{{ grafana_service_state }}"
     enabled: "{{ grafana_service_enabled }}"
   register: grafana_service_result
+  when: >-
+    not ansible_check_mode
+    or (grafana_service_name ~ '.service') in grafana_installed_services.ansible_facts.services
 
 # Summarize user-visible changes; the configuration result is censored by
 # no_log and is never printed, only its changed flag is read.

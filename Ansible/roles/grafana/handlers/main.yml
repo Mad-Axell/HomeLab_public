@@ -7,3 +7,7 @@
   ansible.builtin.systemd:
     name: "{{ grafana_service_name }}"
     state: restarted
+  when: >-
+    not ansible_check_mode
+    or grafana_installed_services is not defined
+    or (grafana_service_name ~ '.service') in grafana_installed_services.ansible_facts.services

@@ -246,7 +246,7 @@ The role supports `--check --diff` with the following limitations:
   the package check runs normally.
 - `grafana-cli plugins ls` also runs in check mode (`check_mode: false`,
   read-only), but only when the binary already exists. Check mode skips
-  plugin installation, including on a fresh host without the CLI.
+  plugin installation. On a fresh host, check mode also skips the service unit.
 - `--tags debug` and `--skip-tags debug` are safe: the summary checks
   `result is defined` for every register.
 
