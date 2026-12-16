@@ -8,9 +8,10 @@ Uses the Dahua configuration CGI over an authorized controller loopback relay. I
 | `dahua_sip_values` | `{}` | Required map of `SIP.<field>` strings |
 | `dahua_sip_expected_registrar` | `null` | Required previously verified registrar |
 | `dahua_sip_apply` | `false` | Enables the write after a backup |
+| `dahua_sip_reboot_after_write` | `false` | Reboots compatible firmware after a change or an automatic restore |
 | `dahua_sip_debug_mode` | `false` | Enables a safe report with tag `debug` |
 
-The caller supplies `vault_dahua_sip_username` and `vault_dahua_sip_password`. It can provide the SIP registration secret as one of the desired settings. Configuration responses and request results are hidden. The role changes device configuration, creates no local files and has no handlers or dependencies. Check mode reads and checks the SIP table and makes no write.
+The caller supplies `vault_dahua_sip_username` and `vault_dahua_sip_password`. It can provide the SIP registration secret as one of the desired settings. Configuration responses and request results are hidden. The role changes device configuration. The optional firmware restart runs through a handler after a verified API write. Check mode reads and checks the SIP table and makes no write.
 
 ```yaml
 - role: dahua_sip

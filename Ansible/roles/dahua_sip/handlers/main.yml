@@ -1,0 +1,22 @@
+---
+# Restart only a panel whose SIP configuration was written and requires a restart.
+# Перезапускаем панель только после записи SIP, когда перезапуск необходим.
+- name: Restart the Dahua SIP panel
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ dahua_sip_relay_port }}/cgi-bin/magicBox.cgi?action=reboot"
+    url_username: "{{ vault_dahua_sip_username }}"
+    url_password: "{{ vault_dahua_sip_password }}"
+    return_content: true
+    follow_redirects: none
+    use_proxy: false
+    timeout: 8
+    status_code: 200
+  register: dahua_sip_restart_result
+  failed_when: >-
+    dahua_sip_restart_result.status | default(0) != 200
+    or dahua_sip_restart_result.content | default('') | trim != 'OK'
+  changed_when: dahua_sip_restart_result.status | default(0) == 200
+  when:
+    - dahua_sip_reboot_after_write
+    - not ansible_check_mode
+  no_log: true

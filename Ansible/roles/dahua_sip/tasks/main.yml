@@ -9,6 +9,7 @@
       - dahua_sip_values.keys() | reject('match', '^SIP[.][A-Za-z0-9]+$') | list | length == 0
       - dahua_sip_values.values() | reject('string') | list | length == 0
       - dahua_sip_expected_registrar is string and dahua_sip_expected_registrar | length > 0
+      - dahua_sip_reboot_after_write is boolean
       - vault_dahua_sip_username | default('') | length > 0
       - vault_dahua_sip_password | default('') | length > 0
     quiet: true

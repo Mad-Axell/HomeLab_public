@@ -13,7 +13,7 @@
     status_code: 200
   register: dahua_sip_configuration
   until: dahua_sip_configuration.status | default(0) == 200
-  retries: 5
+  retries: "{{ 30 if dahua_sip_reboot_after_write | bool else 5 }}"
   delay: 3
   check_mode: false
   no_log: true

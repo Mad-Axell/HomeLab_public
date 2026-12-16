@@ -16,7 +16,21 @@
   register: dahua_sip_write_response
   failed_when: dahua_sip_write_response.status | default(0) != 200 or dahua_sip_write_response.content | trim != 'OK'
   changed_when: dahua_sip_write_response.status | default(0) == 200 and dahua_sip_write_response.content | trim == 'OK'
+  notify: Restart the Dahua SIP panel
   no_log: true
+
+# Apply the firmware restart so verification observes the active configuration.
+# Перезапускаем панель, чтобы проверка увидела действующую конфигурацию.
+- name: Apply the requested panel restart
+  ansible.builtin.meta: flush_handlers
+  when: dahua_sip_reboot_after_write
+
+# Let the firmware begin its restart before polling authenticated readiness.
+# Даём панели начать перезапуск, затем опрашиваем её API с аутентификацией.
+- name: Wait for the panel to start restarting
+  ansible.builtin.wait_for:
+    timeout: 8
+  when: dahua_sip_reboot_after_write
 
 # Read back the SIP table using the same read-only API.
 # Перечитываем таблицу SIP через тот же API чтения.
