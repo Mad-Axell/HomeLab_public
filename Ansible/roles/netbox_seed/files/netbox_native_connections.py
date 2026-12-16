@@ -82,7 +82,7 @@ def interfaces(api, plan, hosts, vlan_ids, held):
         vlans = row.get("vlan_policy")
         if vlans is not None:
             payload["enabled"] = vlans["enabled"]
-            payload["mode"] = vlans["mode"] or ""
+            payload["mode"] = vlans["mode"]
             payload["untagged_vlan"] = vlan_ids.get(vlans["untagged"])
             payload["tagged_vlans"] = sorted(vlan_ids[vid] for vid in vlans["tagged"])
         marker = f"interface:{identity}"
