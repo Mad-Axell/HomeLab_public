@@ -7,4 +7,6 @@
   ansible.builtin.systemd:
     name: "{{ node_exporter_service_name }}"
     state: restarted
-  when: node_exporter_service_state == 'started'
+  when:
+    - node_exporter_service_state == 'started'
+    - not ansible_check_mode or not (node_exporter_package_result.changed | default(false))

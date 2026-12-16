@@ -49,6 +49,7 @@
     state: "{{ node_exporter_service_state }}"
     enabled: "{{ node_exporter_service_enabled }}"
   register: node_exporter_service_result
+  when: not ansible_check_mode or not node_exporter_package_result.changed
 
 # Display a summary of the change.
 # Отображение сводки об изменении.

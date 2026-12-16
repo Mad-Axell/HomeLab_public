@@ -70,6 +70,8 @@ With a non-default port and extra collectors:
 
 ## Check mode and diff mode
 
+On a fresh host the service check and restart are deferred until the package provides the unit.
+
 The role fully supports running:
 
 ```bash
