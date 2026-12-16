@@ -144,10 +144,6 @@ n8n_owner_last_name: null
 # Строка или null. Уникальная постоянная 22-символьная соль bcrypt для пароля владельца.
 n8n_owner_password_salt: null
 
-# Boolean. Enforce native MFA through the n8n env-managed security policy.
-# Логическое значение. Требовать встроенный MFA через политику n8n в окружении.
-n8n_enforce_instance_mfa: false
-
 # Integer. Number of trusted reverse proxy hops in front of n8n.
 # Целое число. Количество доверенных обратных прокси перед n8n.
 n8n_proxy_hops: 0

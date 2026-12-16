@@ -6,7 +6,7 @@
 
 Поддерживает TLS PostgreSQL с проверкой имени и режим сети хоста.
 
-Поддерживает обязательный MFA и настройки редактора за доверенным прокси.
+Поддерживает настройку редактора за доверенным прокси.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
@@ -16,6 +16,6 @@ Deploys n8n (workflow automation) as a Docker Compose v2 project on a host with 
 
 Supports PostgreSQL TLS with hostname verification and host networking.
 
-Supports enforced MFA and editor settings behind a trusted reverse proxy.
+Supports editor settings behind a trusted reverse proxy.
 
 Full documentation: [README_ENG.md](README_ENG.md)

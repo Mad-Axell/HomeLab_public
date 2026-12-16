@@ -97,7 +97,6 @@ SQLite, по умолчанию сама создаёт базу и роль (`n
 | `n8n_owner_first_name` | string | no | `null` | Имя владельца. |
 | `n8n_owner_last_name` | string | no | `null` | Фамилия владельца. |
 | `n8n_owner_password_salt` | string | no | `null` | Уникальная постоянная 22-символьная соль bcrypt. |
-| `n8n_enforce_instance_mfa` | boolean | no | `false` | Требовать встроенный MFA через политику n8n. |
 | `n8n_proxy_hops` | integer | no | `0` | Количество доверенных прокси, при нуле не передаётся. |
 | `n8n_editor_url` | string | no | `null` | Внешний базовый URL редактора и ссылок аутентификации. |
 | `n8n_hostname` | string or null | no | `null` | Публичное имя, пишется как `N8N_HOST`; `null` или пустая строка опускает переменную. |

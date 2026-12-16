@@ -96,7 +96,6 @@ the default embedded SQLite, creates its database and role itself by default
 | `n8n_owner_first_name` | string | no | `null` | Owner first name. |
 | `n8n_owner_last_name` | string | no | `null` | Owner last name. |
 | `n8n_owner_password_salt` | string | no | `null` | Stable unique 22-character bcrypt salt. |
-| `n8n_enforce_instance_mfa` | boolean | no | `false` | Require native MFA through the n8n security policy. |
 | `n8n_proxy_hops` | integer | no | `0` | Number of trusted proxy hops, omitted when zero. |
 | `n8n_editor_url` | string | no | `null` | External base URL for editor and authentication links. |
 | `n8n_hostname` | string or null | no | `null` | Public hostname rendered as `N8N_HOST`; `null` or empty omits the variable. |
