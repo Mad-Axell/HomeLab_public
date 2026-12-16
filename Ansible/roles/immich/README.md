@@ -13,6 +13,8 @@ The guarded profile uses one Compose controller and verifies CIFS inside the con
 The ML model revision can be pinned to match the staged cache.
 Защищённый профиль может установить проверенный архив моделей в отдельный кэш.
 The guarded profile can install a verified model archive into a dedicated cache.
+Точка входа `bootstrap_admin` проверяет встроенного администратора через loopback.
+The `bootstrap_admin` entry point verifies the native administrator over loopback.
 
 ## Русский
 

@@ -48,6 +48,14 @@ downloads. A live guarded deployment pulls missing pinned images before
 starting the controller. Check mode previews cache installation and skips
 archive transfer and image downloads.
 
+The optional `bootstrap_admin` entry point runs on the loopback listener
+after a guarded application starts. The caller supplies
+`vault_immich_admin_email` and `vault_immich_admin_password`.
+The first registration uses `immich_admin_display_name`, default
+`"Lab administrator"`. Later runs verify the native administrator role,
+log out and require rejection of the revoked token. Skip this entry
+point in check mode so the API session is never changed by a preview.
+
 The optional guarded profile uses digest-pinned images and existing
 mounts for `/data` and the machine-learning cache. The controller starts
 Compose and checks storage on startup and at runtime. The server entry

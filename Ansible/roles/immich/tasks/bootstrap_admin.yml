@@ -1,0 +1,118 @@
+---
+# Validate the local-only bootstrap inputs before contacting the application.
+# Проверяем входы локальной настройки перед обращением к приложению.
+- name: Validate Immich administrator bootstrap inputs
+  ansible.builtin.assert:
+    that:
+      - immich_storage_guard
+      - immich_web_bind_address == '127.0.0.1'
+      - vault_immich_admin_email is defined
+      - vault_immich_admin_email is match('^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z0-9-]+$')
+      - vault_immich_admin_password is defined
+      - vault_immich_admin_password is string and vault_immich_admin_password | length >= 8
+    quiet: true
+  no_log: true
+
+# Read the native initialization state via the loopback listener.
+# Читаем состояние настройки приложения через loopback.
+- name: Read the Immich onboarding state
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ immich_web_port }}/api/server/config"
+    follow_redirects: none
+    status_code: 200
+  register: immich_admin_bootstrap_state
+
+# Allow account creation only in a fresh installation with setup enabled.
+# Разрешаем создание учётной записи только при первичной настройке.
+- name: Require authorized Immich first-administrator setup
+  ansible.builtin.assert:
+    that:
+      - immich_admin_bootstrap_state.json.isInitialized is boolean
+      - immich_admin_bootstrap_state.json.isInitialized or immich_allow_setup
+    quiet: true
+
+# Register the first owner through the application's documented native API.
+# Регистрируем первого владельца через штатный API приложения.
+- name: Create the Immich administrator
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/admin-sign-up"
+    method: POST
+    follow_redirects: none
+    body_format: json
+    body:
+      email: "{{ vault_immich_admin_email }}"
+      password: "{{ vault_immich_admin_password }}"
+      name: "{{ immich_admin_display_name }}"
+    status_code: 201
+  no_log: true
+  diff: false
+  changed_when: true
+  register: immich_admin_created
+  when: not immich_admin_bootstrap_state.json.isInitialized
+
+# Confirm access and revoke the verification session even if a later check fails.
+# Проверяем доступ и отзываем сессию проверки даже при ошибке следующей задачи.
+- name: Verify the native Immich administrator session
+  block:
+    # Use the configured laboratory account through the loopback login endpoint.
+    # Входим с настроенной лабораторной учётной записью через локальный API.
+    - name: Authenticate the Immich administrator
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/login"
+        method: POST
+        follow_redirects: none
+        body_format: json
+        body:
+          email: "{{ vault_immich_admin_email }}"
+          password: "{{ vault_immich_admin_password }}"
+        status_code: 201
+      no_log: true
+      diff: false
+      register: immich_admin_session
+
+    # Require the administrator role returned by the native login endpoint.
+    # Проверяем административную роль в результате штатного входа.
+    - name: Require the Immich administrator role
+      ansible.builtin.assert:
+        that:
+          - immich_admin_session.json.isAdmin is true
+          - immich_admin_session.json.userEmail == vault_immich_admin_email
+        quiet: true
+      no_log: true
+  always:
+    # Revoke the temporary verification token.
+    # Отзываем временный токен проверки.
+    - name: End the Immich verification session
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/logout"
+        method: POST
+        follow_redirects: none
+        headers:
+          Authorization: "Bearer {{ immich_admin_session.json.accessToken }}"
+        status_code: 200
+      no_log: true
+      diff: false
+      when: immich_admin_session.json.accessToken is defined
+
+    # Require the application to reject the revoked session.
+    # Проверяем, что приложение отклоняет отозванную сессию.
+    - name: Check that the Immich session was revoked
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ immich_web_port }}/api/users/me"
+        follow_redirects: none
+        headers:
+          Authorization: "Bearer {{ immich_admin_session.json.accessToken }}"
+        status_code: 401
+      no_log: true
+      diff: false
+      when: immich_admin_session.json.accessToken is defined
+
+# Acknowledge a newly registered owner without printing account data.
+# Сообщаем о регистрации владельца без печати реквизитов учётной записи.
+- name: Display first Immich administrator creation
+  ansible.builtin.debug:
+    msg: "CREATED the first Immich administrator."
+  when:
+    - immich_debug_mode
+    - immich_admin_created is defined and immich_admin_created.changed
+  tags: [debug]
