@@ -110,6 +110,10 @@ jellyfin_media_marker_value: null
 # Строка. Файл учётных данных mount.cifs, доступный root.
 jellyfin_media_credentials_path: "/etc/jellyfin-media-smb.credentials"
 
+# String. Destination of the executable media backing verifier.
+# Строка. Путь исполняемого скрипта проверки носителя медиатеки.
+jellyfin_media_verifier_path: "/usr/local/bin/jellyfin-media-health"
+
 # Service
 # Сервис
 

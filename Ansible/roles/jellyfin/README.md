@@ -1,5 +1,8 @@
 # jellyfin
 
+`media_verifier` проверяет носитель на хосте или в госте.
+`media_verifier` checks the backing on the host or in the guest.
+
 `bootstrap_owner` configures the initial native administrator via localhost and verifies logout. Точка входа `bootstrap_owner` настраивает первого администратора через localhost и проверяет завершение сеанса.
 
 Опционально роль подключает зашифрованную CIFS-медиатеку только для чтения и проверяет её при запуске и во время работы. The optional encrypted CIFS library is mounted read-only and checked at startup and during operation.

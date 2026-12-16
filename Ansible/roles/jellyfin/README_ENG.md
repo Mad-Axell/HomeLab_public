@@ -1,5 +1,11 @@
 # jellyfin
 
+The `media_verifier` entry point installs the reusable read-only filesystem
+check at `jellyfin_media_verifier_path` (default
+`/usr/local/bin/jellyfin-media-health`). It accepts the existing single media
+directory, exact CIFS source and expected storage marker. A live run verifies
+the current filesystem, while check mode previews the script.
+
 The `bootstrap_owner` entry point accepts `jellyfin_owner_username_var` and `jellyfin_owner_password_var` for approved existing credentials. It modifies the first administrator while the startup wizard is open. It preserves the credentials of a server whose wizard is complete and verifies the supplied administrator with a short-lived native login. `jellyfin_owner_api_url` defaults to `http://127.0.0.1:8096`. The client identity is set by `jellyfin_owner_client_header`. Check mode reads the wizard status without writing settings or opening a session.
 The acceptance task logs out and verifies that the closed session can no longer read the native profile.
 

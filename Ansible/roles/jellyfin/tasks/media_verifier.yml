@@ -1,0 +1,30 @@
+---
+# Install the bounded backing verifier on the host or in the guest.
+# Устанавливаем ограниченную проверку носителя на хосте или в контейнере.
+- name: Install the Jellyfin media backing verifier
+  ansible.builtin.template:
+    src: media-health.py.j2
+    dest: "{{ jellyfin_media_verifier_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  register: jellyfin_media_verifier_result
+
+# Read the marker of the live mount as part of the rollout.
+# Сверяем метку действующего монтирования при развёртывании.
+- name: Verify the Jellyfin media mount
+  ansible.builtin.command:
+    argv: ["/usr/bin/timeout", "--kill-after=1", "5", "{{ jellyfin_media_verifier_path }}"]
+  changed_when: false
+  when: not ansible_check_mode
+
+# Report changes to the verifier without exposing its execution results.
+# Сообщаем об изменении скрипта проверки без вывода его результатов.
+- name: Display the Jellyfin backing verifier change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the Jellyfin media backing verifier."
+  when:
+    - jellyfin_debug_mode
+    - jellyfin_media_verifier_result is defined
+    - jellyfin_media_verifier_result.changed
+  tags: [debug]
