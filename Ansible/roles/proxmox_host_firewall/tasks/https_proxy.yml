@@ -40,9 +40,13 @@
 - name: Resolve the targeted Proxmox HTTPS rule candidate
   ansible.builtin.set_fact:
     proxmox_host_firewall_proxy_candidate: >-
-      {{ proxmox_host_firewall_proxy_live_host
-         if (proxmox_host_firewall_https_proxy_rule ~ '\n') in proxmox_host_firewall_proxy_live_host
-         else proxmox_host_firewall_proxy_live_host | replace('IN DROP\n', proxmox_host_firewall_https_proxy_rule ~ '\nIN DROP\n') }}
+      {%- set lines = proxmox_host_firewall_proxy_live_host.splitlines() -%}
+      {%- set deny = lines.index('IN DROP') -%}
+      {%- if proxmox_host_firewall_https_proxy_rule in lines -%}
+      {{ proxmox_host_firewall_proxy_live_host }}
+      {%- else -%}
+      {{ (lines[:deny] + [proxmox_host_firewall_https_proxy_rule] + lines[deny:]) | join('\n') ~ '\n' }}
+      {%- endif -%}
   vars:
     proxmox_host_firewall_proxy_live_host: "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode }}"
 
