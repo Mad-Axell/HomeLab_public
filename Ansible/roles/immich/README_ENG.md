@@ -18,6 +18,14 @@ The live fixture verifies the writable bind, refuses an absent host
 directory and verifies that the writer remains stopped after a Docker
 daemon restart.
 
+The fixture runs the Compose storage controller against a synthetic
+marker. The controller serializes one project's lifecycle and requires
+three matching checks before starting it. After two failed checks or a
+change in mount identity, it stops project writers and checks that they
+have exited. It recreates the project after the backing has recovered.
+An unproven stop leaves a durable hold file. This fixture uses real
+Docker, with a synthetic backing probe and writer.
+
 This role deploys Immich (photo library with machine-learning face and object
 recognition) as a Docker Compose v2 project on a target host with Docker
 already installed — in this project the `immich` host (172.25.40.92, LXC 422).

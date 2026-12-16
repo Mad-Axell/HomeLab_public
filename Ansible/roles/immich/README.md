@@ -2,6 +2,8 @@
 
 Точка входа `native_fixture` проверяет вложенный Docker на отдельном LXC с синтетическим носителем.
 The `native_fixture` entry point checks nested Docker in a separate LXC with synthetic storage.
+На стенде проверяется остановка и повторное создание Compose-процесса при изменении метки носителя.
+The fixture exercises stopping and recreating the Compose writer when its backing marker changes.
 
 ## Русский
 

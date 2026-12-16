@@ -85,6 +85,7 @@ def test_guest(args, staging):
         for name in PACKAGES:
             command("pct", "push", args.vmid, str(staging / name), f"{GUEST_PATH}/packages/{name}", timeout=90)
         command("pct", "push", args.vmid, str(staging / "native_fixture_guest.py"), f"{GUEST_PATH}/test.py")
+        command("pct", "push", args.vmid, str(staging / "storage_controller.py"), f"{GUEST_PATH}/storage_controller.py")
         check = command("pct", "exec", args.vmid, "--", "/usr/bin/python3", "-u",
                         f"{GUEST_PATH}/test.py", check=False, timeout=360)
         print(check.stdout, end="", flush=True)

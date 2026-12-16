@@ -38,15 +38,16 @@
   when: not ansible_check_mode
   register: immich_fixture_package_result
 
-# Transfer the test entry point from the checked-out role.
-# Передаём точку входа проверки из проверяемой версии роли.
+# Transfer the test entry point and Compose controller from the checked-out role.
+# Передаём точку входа проверки и контроллер Compose из проверяемой версии роли.
 - name: Stage the nested Docker test
   ansible.builtin.copy:
-    src: native_fixture_guest.py
-    dest: "{{ immich_native_fixture.staging }}/native_fixture_guest.py"
+    src: "{{ item }}"
+    dest: "{{ immich_native_fixture.staging }}/{{ item }}"
     owner: root
     group: root
     mode: "0600"
+  loop: [native_fixture_guest.py, storage_controller.py]
   when: not ansible_check_mode
   register: immich_fixture_script_result
 

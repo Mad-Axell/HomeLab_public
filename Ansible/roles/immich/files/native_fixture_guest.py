@@ -126,6 +126,66 @@ def prove_compose(env, directory):
     return base
 
 
+def wait_for(predicate, seconds, message):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(1)
+    raise RuntimeError(message)
+
+
+def prove_storage_controller(env, directory, compose):
+    source = Path("/mnt/immich")
+    marker = source / ".homelab-storage-id"
+    initial = marker.read_text(encoding="ascii")
+    state = directory / "state"
+    state.mkdir()
+    probe = """
+import pathlib, subprocess, sys
+path=pathlib.Path(sys.argv[1])
+if (path / ".homelab-storage-id").read_text(encoding="ascii").strip() != "sandbox-immich:fixture":
+    sys.exit(1)
+mount=subprocess.check_output(["findmnt","-rn","-o","ID","--mountpoint",str(path)],text=True).strip()
+print(f"Verified CIFS mount {mount}")
+"""
+    profile = directory / "controller.json"
+    profile.write_text(json.dumps({
+        "project": "immich-native-fixture",
+        "directory": str(directory),
+        "state_directory": str(state),
+        "services": ["writer"],
+        "probe": ["/usr/bin/python3", "-c", probe, str(source)],
+    }), encoding="utf-8")
+    log = directory / "controller.log"
+    with log.open("wb") as stream:
+        guard = subprocess.Popen(
+            ["/usr/bin/python3", "-u", str(ROOT / "storage_controller.py"), str(profile)],
+            stdout=stream, stderr=subprocess.STDOUT, env=env,
+        )
+
+    def writer():
+        return command(*compose, "ps", "-q", "--status", "running", env=env).stdout.strip()
+
+    try:
+        first = wait_for(writer, 50, "The storage controller did not start a verified writer")
+        marker.write_text("synthetic-wrong-backing\n", encoding="ascii")
+        wait_for(lambda: not writer(), 38, "The writer was not fenced after backing verification failed")
+        print("PASS the controller stopped the writer after loss of storage identity", flush=True)
+        marker.write_text(initial, encoding="ascii")
+        wait_for(lambda: writer() not in ("", first), 52, "The writer was not recreated after storage recovery")
+        print("PASS the controller recreated the writer after storage recovered", flush=True)
+    except Exception as error:
+        raise RuntimeError(f"{error}\n{log.read_text(encoding='utf-8', errors='replace')}") from error
+    finally:
+        marker.write_text(initial, encoding="ascii")
+        stop_daemon(guard)
+        if writer():
+            raise RuntimeError("The controller left a writer running after shutdown")
+        (source / "compose-write").unlink(missing_ok=True)
+
+
 def main():
     package_dir = ROOT / "packages"
     subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=package_dir, timeout=30, check=True)
@@ -159,6 +219,7 @@ def main():
             running = command(*base, "ps", "-q", "--status", "running", env=env).stdout.strip()
             assert not running, "The fixture writer restarted without its controller"
             print("PASS the writer remained stopped after a Docker daemon restart", flush=True)
+            prove_storage_controller(env, directory, base)
         finally:
             stop_daemon(daemon)
 
