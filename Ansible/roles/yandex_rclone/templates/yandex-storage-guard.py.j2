@@ -1,8 +1,10 @@
 #!/usr/bin/python3
 """Verify the expected CIFS backing and supervise a single mirror pass."""
 
+import json
 import os
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -20,6 +22,11 @@ PROBE_INTERVAL = {{ yandex_rclone_guard_interval | int }}
 PROBE_FAILURES = {{ yandex_rclone_guard_failures | int }}
 STARTUP_PROBES = {{ yandex_rclone_guard_startup_probes | int }}
 WRITER_STOP_SECONDS = {{ yandex_rclone_writer_stop_seconds | int }}
+PATH_ALIASES = {{ yandex_rclone_path_aliases | to_json }}
+BACKUP_ROOT = Path({{ yandex_rclone_backup_dir | to_json }})
+REMOTE = {{ (yandex_rclone_remote_name ~ ':') | to_json }}
+RCLONE_CONFIG = {{ ('--config=' ~ yandex_rclone_config_path) | to_json }}
+RCLONE_LOG = {{ ('--log-file=' ~ yandex_rclone_log_file) | to_json }}
 
 
 def verify_backing():
@@ -97,14 +104,7 @@ def run_probe(fence):
         raise RuntimeError("The backup share probe timed out and fenced further sync passes") from None
 
 
-def supervise(command):
-    fence = Path(os.environ["STATE_DIRECTORY"]) / "storage-fenced"
-    if fence.exists():
-        raise RuntimeError("The mirror is fenced after a stuck storage operation")
-    for attempt in range(STARTUP_PROBES):
-        if attempt:
-            time.sleep(PROBE_INTERVAL)
-        run_probe(fence)
+def run_writer(command, fence):
     writer = subprocess.Popen(command)
     failures = 0
     while True:
@@ -125,6 +125,52 @@ def supervise(command):
                     fence.touch()
                     writer.kill()
                 raise
+
+
+def validate_aliases():
+    for source, alias in PATH_ALIASES.items():
+        for value in (source, alias):
+            path = Path(value)
+            if not path.parts or path.is_absolute() or ".." in path.parts or str(path) != value or "\\" in value:
+                raise ValueError("A Yandex alias must use a normalized relative file path")
+        if Path(source).parent != Path(alias).parent or len(Path(alias).name.encode("utf-8")) > 240:
+            raise ValueError("A Yandex alias must keep the original directory and use a short filename")
+    if len(set(PATH_ALIASES.values())) != len(PATH_ALIASES) or set(PATH_ALIASES) & set(PATH_ALIASES.values()):
+        raise ValueError("Yandex aliases must be distinct and cannot alias another source")
+
+
+def copy_aliases(binary, fence):
+    validate_aliases()
+    exclusions = []
+    for source, alias in PATH_ALIASES.items():
+        collision = subprocess.run(
+            [binary, "lsjson", "--stat", RCLONE_CONFIG, REMOTE + alias],
+            capture_output=True, timeout=30,
+        )
+        if collision.returncode not in (3, 4) and (collision.returncode != 0 or json.loads(collision.stdout) is not None):
+            raise RuntimeError("The short Yandex alias is already in use in the cloud or could not be checked")
+        result = run_writer(
+            [binary, "copyto", REMOTE + source, str(ROOT / alias), RCLONE_CONFIG, RCLONE_LOG,
+             "--backup-dir=" + str(BACKUP_ROOT / Path(alias).parent)],
+            fence,
+        )
+        if result:
+            raise RuntimeError("A configured Yandex filename alias could not be copied")
+        for path in (source, alias):
+            exclusions.append("--exclude=/" + re.sub(r"([*?{}\[\]])", r"\\\1", path))
+    return exclusions
+
+
+def supervise(command):
+    fence = Path(os.environ["STATE_DIRECTORY"]) / "storage-fenced"
+    if fence.exists():
+        raise RuntimeError("The mirror is fenced after a stuck storage operation")
+    for attempt in range(STARTUP_PROBES):
+        if attempt:
+            time.sleep(PROBE_INTERVAL)
+        run_probe(fence)
+    exclusions = copy_aliases(command[0], fence)
+    return run_writer(command + exclusions, fence)
 
 
 if __name__ == "__main__":

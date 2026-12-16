@@ -212,6 +212,10 @@ yandex_rclone_tpslimit: 0
 # Строка. Суффикс временных файлов зеркала длиной до 16 безопасных символов имени.
 yandex_rclone_partial_suffix: ".partial"
 
+# Mapping. Explicit cloud-to-local relative filename aliases.
+# Словарь. Явные соответствия относительных путей в облаке и локальной копии.
+yandex_rclone_path_aliases: {}
+
 # String. Per-transfer buffer size; kept small because writes into the CIFS
 # mount charge dirty pages to the container memory cgroup.
 # Строка. Размер буфера на передачу; держится малым, потому что запись в
