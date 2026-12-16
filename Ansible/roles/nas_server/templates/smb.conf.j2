@@ -43,6 +43,15 @@
 
 [{{ share.name }}]
   path = {{ share.path }}
+{% if share.available is defined %}
+  available = {{ 'yes' if share.available | bool else 'no' }}
+{% endif %}
+{% if share.veto_files is defined %}
+  veto files = {{ share.veto_files }}
+{% endif %}
+{% if share.follow_symlinks is defined %}
+  follow symlinks = {{ 'yes' if share.follow_symlinks | bool else 'no' }}
+{% endif %}
 {% if share.comment is defined %}
   comment = {{ share.comment }}
 {% endif %}

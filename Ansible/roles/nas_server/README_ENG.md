@@ -47,3 +47,16 @@ and the next user cannot overwrite them.
 NFS additionally requires `nas_server_nfs_clients`.
 
 See `defaults/main.yml` for the full list.
+
+## Temporary share containment
+
+Use `tasks_from: fence_shares` with `nas_server_share_fence` containing
+`direct_share`, `aggregate_share`, and `directory`. The current SMB configuration
+must contain both distinct shares. The role marks the direct share unavailable,
+adds the directory to the aggregate share’s veto list, and disables symlink
+following on that aggregate share. An existing veto list is retained.
+It validates the configuration before writing it, then reloads Samba and closes
+sessions for those two shares. The managed `nas_server_shares` entries support
+optional `available`, `veto_files`, and `follow_symlinks` settings so a later normal
+run can retain the containment. Check mode previews whether the configuration
+would change. The diff is suppressed because the file contains access policy.

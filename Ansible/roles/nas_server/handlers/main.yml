@@ -17,3 +17,30 @@
   ansible.builtin.command:
     cmd: "exportfs -ra"
   changed_when: false
+
+# Activate the validated configuration without restarting the SMB service.
+# Активируем проверенную конфигурацию без перезапуска SMB.
+- name: Reload fenced Samba shares
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/smbcontrol"
+      - "smbd"
+      - "reload-config"
+  changed_when: true
+  when: not ansible_check_mode
+  notify: Close fenced Samba sessions
+
+# Close connections opened with the previous permissions for the two affected shares.
+# Закрываем подключения к двум ресурсам, открытые со старыми разрешениями.
+- name: Close fenced Samba sessions
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/smbcontrol"
+      - "smbd"
+      - "close-share"
+      - "{{ item }}"
+  loop:
+    - "{{ nas_server_share_fence.direct_share }}"
+    - "{{ nas_server_share_fence.aggregate_share }}"
+  changed_when: true
+  when: not ansible_check_mode

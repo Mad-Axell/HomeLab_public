@@ -1,0 +1,54 @@
+---
+# Require exact names for the existing shares and the blocked directory.
+# Требуем точные имена существующих ресурсов и закрываемого каталога.
+- name: Validate the Samba share containment parameters
+  ansible.builtin.assert:
+    that:
+      - nas_server_share_fence is mapping
+      - nas_server_share_fence.direct_share is match('^[a-zA-Z0-9_-]+$')
+      - nas_server_share_fence.aggregate_share is match('^[a-zA-Z0-9_-]+$')
+      - nas_server_share_fence.direct_share | lower != nas_server_share_fence.aggregate_share | lower
+      - nas_server_share_fence.directory is match('^[a-zA-Z0-9_-]+$')
+
+# Prepare a change to the named Samba shares without changing the existing file.
+# Готовим изменения указанных ресурсов Samba без записи исходного файла.
+- name: Prepare the limited Samba share change
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', 'fence_samba_shares.py') }}"
+      - "{{ nas_server_samba_config_path }}"
+      - "{{ nas_server_share_fence.direct_share }}"
+      - "{{ nas_server_share_fence.aggregate_share }}"
+      - "{{ nas_server_share_fence.directory }}"
+    strip_empty_ends: false
+  register: nas_server_fence_candidate
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# Apply only a configuration that the installed Samba server accepts.
+# Применяем только конфигурацию, принятую установленным сервером Samba.
+- name: Fence the designated Samba shares
+  ansible.builtin.copy:
+    content: "{{ nas_server_fence_candidate.stdout }}"
+    dest: "{{ nas_server_samba_config_path }}"
+    mode: "0644"
+    validate: "/usr/bin/testparm -s %s"
+  register: nas_server_fence_result
+  no_log: true
+  diff: false
+  notify: Reload fenced Samba shares
+
+# Report whether the share settings changed without including configuration details.
+# Сообщаем об изменении ресурсов без вывода конфигурации.
+- name: Display Samba share containment changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the designated Samba shares."
+  when:
+    - nas_server_debug_mode | bool
+    - nas_server_fence_result is defined
+    - nas_server_fence_result.changed
+  tags:
+    - debug
