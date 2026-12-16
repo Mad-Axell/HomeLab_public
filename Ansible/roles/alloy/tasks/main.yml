@@ -1,4 +1,15 @@
 ---
+# Check whether a client identity is already deployed before applying the default profile.
+# Проверяем наличие действующей клиентской идентичности перед применением базового профиля.
+- name: Check for an existing Alloy client certificate
+  ansible.builtin.stat:
+    path: "/etc/alloy/loki-client.crt"
+    get_checksum: false
+    get_attributes: false
+    get_mime: false
+  register: alloy_existing_client_certificate
+  when: alloy_audit_loki_url is none
+
 # Validate the platform and the required Loki endpoint before changing anything
 # Проверка платформы и обязательного endpoint Loki до внесения изменений
 - name: Assert required Alloy variables are defined
@@ -14,7 +25,10 @@
             and alloy_mtls_certificate is string and alloy_mtls_certificate | length > 0
             and alloy_mtls_ca is string and alloy_mtls_ca | length > 0
             and vault_alloy_mtls_key | default('') | length > 0)
-    fail_msg: "alloy requires Debian and a non-empty alloy_loki_url."
+      - alloy_audit_loki_url is not none or not alloy_existing_client_certificate.stat.exists
+    fail_msg: >-
+      Alloy requires Debian and a Loki URL. A host with an installed Loki client certificate
+      requires the complete mTLS profile, including both HTTPS URLs.
     quiet: true
 
 # Install the tools needed to fetch and use the signed repository

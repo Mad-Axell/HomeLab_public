@@ -3,8 +3,8 @@
 Setting `alloy_audit_loki_url` enables the mTLS profile. It sends
 warnings and errors to operations and selected authentication and
 management journal entries to audit. Credential-like lines are dropped.
-Both writers use a WAL with a 12-hour segment age. Existing callers
-keep the default profile.
+Both writers use a WAL with a 12-hour segment age. The role requires
+mTLS settings when a Loki client certificate already exists.
 
 | Additional input | Default | Purpose |
 |---|---|---|

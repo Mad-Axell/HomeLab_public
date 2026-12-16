@@ -1,6 +1,7 @@
 # alloy
 
 Поддерживает mTLS и два потока journald. Supports mTLS and two journal streams.
+Установленный сертификат сохраняет обязательность mTLS. An installed client certificate requires the mTLS profile.
 
 ## Русский
 
