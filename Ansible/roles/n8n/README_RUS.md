@@ -40,10 +40,8 @@ SQLite, по умолчанию сама создаёт базу и роль (`n
   `community.docker.docker_compose_v2`. При изменении `compose.yml` или
   `.env` модуль пересоздаёт контейнер автоматически, поэтому отдельный
   handler перезапуска не нужен.
-- Не создаёт учётную запись владельца, не импортирует workflows и не
-  публикует сервис через обратный прокси: владелец создаётся мастером
-  первого запуска n8n, а Traefik публикует сервис своим file provider — всё
-  вне задач роли.
+- При включённой настройке создаёт владельца через окружение. Импорт
+  workflows и публикация через Traefik выполняются отдельными плейбуками.
 
 ## Требования
 
@@ -94,6 +92,11 @@ SQLite, по умолчанию сама создаёт базу и роль (`n
 | `n8n_db_admin_password_var` | string or null | in manage mode | `null` | Имя переменной с привилегированным паролем из `VARS/secrets.yml`; обязательно при `n8n_manage_database: true`. |
 | `n8n_database_packages` | list | no | `["python3-psycopg2"]` | Внутренний: пакеты, нужные модулям `community.postgresql`. |
 | `n8n_encryption_key_var` | string or null | yes | `null` | Имя переменной с `N8N_ENCRYPTION_KEY` в `VARS/secrets.yml`; проверяется assert. |
+| `n8n_manage_instance_owner` | boolean | no | `false` | Включить штатную настройку владельца через окружение. |
+| `n8n_owner_email` | string | no | `null` | Почта владельца для входа. |
+| `n8n_owner_first_name` | string | no | `null` | Имя владельца. |
+| `n8n_owner_last_name` | string | no | `null` | Фамилия владельца. |
+| `n8n_owner_password_salt` | string | no | `null` | Уникальная постоянная 22-символьная соль bcrypt. |
 | `n8n_hostname` | string or null | no | `null` | Публичное имя, пишется как `N8N_HOST`; `null` или пустая строка опускает переменную. |
 | `n8n_protocol` | string | no | `"http"` | Протокол слушателя; `http`, потому что TLS завершает Traefik. |
 | `n8n_webhook_url` | string or null | no | `null` | Внешний URL, пишется как `WEBHOOK_URL`; `null` или пустая строка опускает переменную. |
@@ -171,9 +174,8 @@ secrets.yml и никогда не попадает в host_vars. Playbook по�
 
 ## Примечания
 
-- Учётная запись владельца создаётся мастером настройки n8n при первом
-  входе; старый env-based basic auth удалён апстримом, поэтому роль его не
-  моделирует.
+- Если настройка через окружение выключена, владельца создаёт мастер
+  первого входа n8n.
 - За Traefik сервис публикуется как `n8n.dragons-nest.home.arpa`;
   публикация — задача роли `traefik`. Задайте `n8n_hostname` и
   `n8n_webhook_url` внешним именем, чтобы webhook-узлы объявляли достижимые
@@ -184,3 +186,7 @@ secrets.yml и никогда не попадает в host_vars. Playbook по�
   сообщает изменений.
 
 Если сокет Docker ещё отсутствует или файлы проекта изменятся, check mode пропускает запуск Compose. Драйвер PostgreSQL устанавливается только при управлении базой из роли.
+
+Необязательная настройка владельца через окружение использует bcrypt и включает регистрацию встроенного MFA. На контроллере нужны Passlib и bcrypt, для каждого экземпляра нужна уникальная постоянная соль.
+
+Секрет `vault_n8n_owner_password` передаётся вызывающим плейбуком.

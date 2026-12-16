@@ -40,10 +40,7 @@ the default embedded SQLite, creates its database and role itself by default
   `community.docker.docker_compose_v2`. When `compose.yml` or `.env` changes,
   the module recreates the container automatically, so no separate restart
   handler is used.
-- Does not create the owner account, import workflows or set up reverse
-  proxying: the owner account is created in the n8n onboarding wizard, and
-  Traefik publishes the service through its own file provider — all out of
-  the role scope.
+- Optionally provisions the env-managed owner. Workflow imports and proxy publication use their own orchestration.
 
 ## Requirements
 
@@ -94,6 +91,11 @@ the default embedded SQLite, creates its database and role itself by default
 | `n8n_db_admin_password_var` | string or null | in manage mode | `null` | Name of the variable holding the privileged password in `VARS/secrets.yml`; required when `n8n_manage_database` is `true`. |
 | `n8n_database_packages` | list | no | `["python3-psycopg2"]` | Internal: packages the `community.postgresql` modules need. |
 | `n8n_encryption_key_var` | string or null | yes | `null` | Name of the variable holding `N8N_ENCRYPTION_KEY` in `VARS/secrets.yml`; asserted. |
+| `n8n_manage_instance_owner` | boolean | no | `false` | Use the supported n8n env-managed owner mode. |
+| `n8n_owner_email` | string | no | `null` | Owner sign-in email. |
+| `n8n_owner_first_name` | string | no | `null` | Owner first name. |
+| `n8n_owner_last_name` | string | no | `null` | Owner last name. |
+| `n8n_owner_password_salt` | string | no | `null` | Stable unique 22-character bcrypt salt. |
 | `n8n_hostname` | string or null | no | `null` | Public hostname rendered as `N8N_HOST`; `null` or empty omits the variable. |
 | `n8n_protocol` | string | no | `"http"` | Listener protocol; `http` because Traefik terminates TLS. |
 | `n8n_webhook_url` | string or null | no | `null` | External URL rendered as `WEBHOOK_URL`; `null` or empty omits the variable. |
@@ -170,9 +172,8 @@ The role supports `--check --diff`. Limitations:
 
 ## Notes
 
-- The owner account is created in the n8n setup wizard on first login; the
-  old env-based basic auth was removed upstream, so the role does not model
-  it.
+- If env-managed setup is disabled, the n8n setup wizard creates the owner
+  account on first login.
 - Behind Traefik the service is published as
   `n8n.dragons-nest.home.arpa`; publishing is the `traefik` role's job. Set
   `n8n_hostname` and `n8n_webhook_url` to the external name so webhook nodes
@@ -183,3 +184,7 @@ The role supports `--check --diff`. Limitations:
   changes.
 
 When the Docker socket is absent or the project files would change, check mode skips Compose execution. The database driver is installed only when the role manages the database.
+
+The optional env-managed owner uses bcrypt and enables native MFA enrollment. It requires a unique, stable salt per instance and Passlib and bcrypt on the controller.
+
+Owner provisioning reads the secret `vault_n8n_owner_password` from the calling play.

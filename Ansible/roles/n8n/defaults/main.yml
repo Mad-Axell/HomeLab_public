@@ -124,6 +124,26 @@ n8n_database_packages:
 # делает все сохранённые учётные данные нечитаемыми.
 n8n_encryption_key_var: null
 
+# Boolean. Provision the n8n instance owner from the private playbook inputs.
+# Логическое значение. Настраивать владельца n8n из входов приватного плейбука.
+n8n_manage_instance_owner: false
+
+# String or null. Sign-in email for the env-managed instance owner.
+# Строка или null. Почта для входа владельца, заданного через окружение.
+n8n_owner_email: null
+
+# String or null. First name of the env-managed instance owner.
+# Строка или null. Имя владельца, заданного через окружение.
+n8n_owner_first_name: null
+
+# String or null. Last name of the env-managed instance owner.
+# Строка или null. Фамилия владельца, заданного через окружение.
+n8n_owner_last_name: null
+
+# String or null. Stable, unique 22-character bcrypt salt for the owner password.
+# Строка или null. Уникальная постоянная 22-символьная соль bcrypt для пароля владельца.
+n8n_owner_password_salt: null
+
 # String or null. Public hostname of this instance, for example
 # "n8n.dragons-nest.home.arpa"; rendered as N8N_HOST. When null the variable
 # is omitted and n8n uses its own default.

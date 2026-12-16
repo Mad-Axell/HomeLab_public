@@ -35,6 +35,20 @@
     label: "redacted"
   no_log: true
 
+# Require a complete owner configuration when env-managed setup is enabled.
+# Проверяем параметры владельца, когда настройка через окружение включена.
+- name: Validate env-managed n8n owner inputs
+  ansible.builtin.assert:
+    that:
+      - n8n_owner_email is string and n8n_owner_email | length > 0
+      - n8n_owner_first_name is string and n8n_owner_first_name | length > 0
+      - n8n_owner_last_name is string and n8n_owner_last_name | length > 0
+      - n8n_owner_password_salt is string and n8n_owner_password_salt is match('^[./A-Za-z0-9]{21}[.Oeu]$')
+      - vault_n8n_owner_password is defined and vault_n8n_owner_password | length > 0
+    quiet: true
+  when: n8n_manage_instance_owner | bool
+  no_log: true
+
 # Install the Python driver the community.postgresql modules need on this
 # host; postgres is the only supported backend.
 # Установка Python-драйвера, нужного модулям community.postgresql на этом
