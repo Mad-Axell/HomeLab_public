@@ -188,6 +188,8 @@ asterisk_keyring_file: "sangoma.asc"
 asterisk_prerequisite_packages:
   - "ca-certificates"
   - "python3-apt"
+  - "libxslt1.1"
+  - "liburiparser1"
 
 # List of strings. Internal. Packages installed by the role; the Sangoma
 # repository names its builds asterisk<major>

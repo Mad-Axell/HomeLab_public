@@ -74,14 +74,14 @@ minimally manages its configuration through templates.
 | `asterisk_config_dir` | string | no | `"/etc/asterisk"` | Internal. Configuration directory. |
 | `asterisk_user` | string | no | `"asterisk"` | Internal. Daemon user; created before the package install as documented by Sangoma. |
 | `asterisk_group` | string | no | `"asterisk"` | Internal. Daemon group the configuration files are readable to. |
-| `asterisk_repository_url` | string | no | `"http://deb.freepbx.org/freepbx17-prod"` | Sangoma FreePBX APT repository; Debian ships no asterisk package since bookworm (bug 1031046). |
+| `asterisk_repository_url` | string | no | `"https://deb.freepbx.org/freepbx17-prod"` | Sangoma FreePBX APT repository; Debian ships no asterisk package since bookworm (bug 1031046). |
 | `asterisk_repository_suite` | string | no | `"bookworm"` | Distribution suite of the Sangoma repository (FreePBX 17 targets Debian 12). |
 | `asterisk_repository_component` | string | no | `"main"` | Repository component. |
 | `asterisk_repository_arch` | string | no | `"amd64"` | Repository architecture. |
-| `asterisk_repository_key_url` | string | no | `"http://deb.freepbx.org/gpg/aptly-pubkey.asc"` | Sangoma signing key URL; fingerprint `991C 357C 8A35 9D03 82BC 6E87 C4DF E68F CE6D E186`. |
+| `asterisk_repository_key_url` | string | no | `"https://deb.freepbx.org/gpg/aptly-pubkey.asc"` | Sangoma signing key URL; fingerprint `991C 357C 8A35 9D03 82BC 6E87 C4DF E68F CE6D E186`. |
 | `asterisk_keyring_directory` | string | no | `"/etc/apt/keyrings"` | Directory holding the repository signing key. |
 | `asterisk_keyring_file` | string | no | `"sangoma.asc"` | ASCII-armored keyring file used via `signed-by`. |
-| `asterisk_prerequisite_packages` | list of strings | no | `["ca-certificates", "python3-apt"]` | Packages needed before the signed repository can be used. |
+| `asterisk_prerequisite_packages` | list of strings | no | `["ca-certificates", "python3-apt", "libxslt1.1", "liburiparser1"]` | HTTPS repository prerequisites and runtime libraries used by the package. |
 | `asterisk_packages` | list of strings | no | `["asterisk22", "asterisk22-core", "asterisk22-configs"]` | Internal. Packages installed by the role; Sangoma names builds `asterisk<major>`. |
 | `asterisk_debug_mode` | boolean | no | `false` | Enable debug output after significant changes. |
 
