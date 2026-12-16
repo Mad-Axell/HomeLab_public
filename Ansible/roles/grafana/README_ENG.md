@@ -106,6 +106,8 @@ When TLS is enabled, pass the private key in `vault_grafana_tls_private_key`. Th
 | `grafana_tls_key_path` | string | no | `"/etc/grafana/server.key"` | Private key path |
 | `grafana_secure_cookie` | boolean | no | `false` | Set Secure on authentication cookies |
 | `grafana_disable_login_form` | boolean | no | `false` | Disable the native web password form |
+| `grafana_login_maximum_inactive_lifetime_duration` | string or null | no | `null` | Maximum inactive session duration, for example `12h` |
+| `grafana_login_maximum_lifetime_duration` | string or null | no | `null` | Maximum total session duration, for example `7d` |
 | `grafana_oauth_login_attribute_path` | string | no | `"preferred_username"` | JMESPath expression for the OAuth user login |
 | `grafana_manage_datasources` | boolean | no | `true` | Write the initial datasource file during installation. |
 | `grafana_domain` | string | no | `"localhost"` | Public domain name of the instance (`domain` in grafana.ini). |

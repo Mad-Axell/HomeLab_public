@@ -87,6 +87,14 @@ grafana_secure_cookie: false
 # Логическое значение. Скрывает форму пароля, сохраняя локальный доступ к API для восстановления.
 grafana_disable_login_form: false
 
+# String or null. Maximum inactivity in a Grafana session as a duration.
+# Строка или null. Максимальное время бездействия сессии Grafana.
+grafana_login_maximum_inactive_lifetime_duration: null
+
+# String or null. Maximum total duration of a Grafana session.
+# Строка или null. Максимальный общий срок действия сессии Grafana.
+grafana_login_maximum_lifetime_duration: null
+
 # String. JMESPath expression used for the native OAuth username.
 # Строка. Выражение JMESPath для логина native OAuth.
 grafana_oauth_login_attribute_path: "preferred_username"
