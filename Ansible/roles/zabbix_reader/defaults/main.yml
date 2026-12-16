@@ -1,4 +1,16 @@
 ---
+# String or null. Base HTTPS URL of the Zabbix frontend.
+# Строка или null. Базовый HTTPS URL frontend Zabbix.
+zabbix_reader_api_url: null
+
+# String or null. CA bundle on the controller for HTTPS.
+# Строка или null. Файл CA на контроллере для HTTPS.
+zabbix_reader_api_ca_path: null
+
+# String or null. Administrative API username for provisioning.
+# Строка или null. Административный пользователь провизионирования.
+zabbix_reader_api_user: null
+
 # String or null. Managed reader username.
 # Строка или null. Имя пользователя-читателя.
 zabbix_reader_username: null

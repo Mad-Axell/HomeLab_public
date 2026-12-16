@@ -4,6 +4,9 @@
 - name: Validate Zabbix reader settings
   ansible.builtin.assert:
     that:
+      - zabbix_reader_api_url is string and zabbix_reader_api_url is match('^https://[^/]+$')
+      - zabbix_reader_api_user is string and zabbix_reader_api_user | trim | length > 0
+      - vault_zabbix_reader_api_password | default('') | length > 0
       - zabbix_reader_username is string and zabbix_reader_username | trim | length > 0
       - zabbix_reader_hostgroup_rights | length > 0
       - zabbix_reader_hostgroup_rights | rejectattr('permission', 'equalto', 'read-only') | length == 0
@@ -26,6 +29,18 @@
       api.access: 1
       api.mode: 1
       api: "{{ zabbix_reader_methods }}"
+  delegate_to: localhost
+  vars: &zabbix_reader_httpapi
+    ansible_host: "{{ zabbix_reader_api_url | urlsplit('hostname') }}"
+    ansible_connection: httpapi
+    ansible_network_os: community.zabbix.zabbix
+    ansible_zabbix_url_path: ""
+    ansible_httpapi_use_ssl: true
+    ansible_httpapi_port: "{{ zabbix_reader_api_url | urlsplit('port') | default(443, true) }}"
+    ansible_httpapi_validate_certs: true
+    ansible_httpapi_ca_path: "{{ zabbix_reader_api_ca_path }}"
+    ansible_user: "{{ zabbix_reader_api_user }}"
+    ansible_httpapi_pass: "{{ vault_zabbix_reader_api_password }}"
   register: zabbix_reader_role_result
 
 # Grant read-only access to the named host groups.
@@ -37,6 +52,8 @@
     status: enabled
     gui_access: internal
     hostgroup_rights: "{{ zabbix_reader_hostgroup_rights }}"
+  delegate_to: localhost
+  vars: *zabbix_reader_httpapi
   register: zabbix_reader_group_result
   when: not ansible_check_mode
 
@@ -50,6 +67,8 @@
     usrgrps: ["{{ zabbix_reader_role_name }}"]
     state: present
   no_log: true
+  delegate_to: localhost
+  vars: *zabbix_reader_httpapi
   register: zabbix_reader_user_result
   when: not ansible_check_mode
 
