@@ -1,0 +1,24 @@
+---
+# Read the new device rules before notifying udev about the accelerator.
+# Перечитываем правила до обработки уже подключённых ускорителей.
+- name: Reload Coral USB rules
+  ansible.builtin.command:
+    argv: ["/usr/bin/udevadm", "control", "--reload"]
+  changed_when: true
+  when: not ansible_check_mode
+
+# Apply the rule only to the two identities of the USB accelerator.
+# Применяем правило только к двум идентификаторам USB-ускорителя.
+- name: Apply Coral USB rules to existing devices
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/udevadm"
+      - "trigger"
+      - "--action=change"
+      - "--settle"
+      - "--subsystem-match=usb"
+      - "--attr-match=idVendor={{ item.vendor }}"
+      - "--attr-match=idProduct={{ item.product }}"
+  loop: "{{ coral_edge_tpu_usb_ids }}"
+  changed_when: true
+  when: not ansible_check_mode

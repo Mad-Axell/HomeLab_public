@@ -33,3 +33,15 @@ coral_edge_tpu_lxc_device_lines: null
 # для инференса на голом хосте; контейнер, которому просто проброшено USB-
 # устройство, несёт рантайм в своём образе (Frigate несёт).
 coral_edge_tpu_host_packages: true
+
+# Integer or null. Host UID mapped to the USB consumer, required for usb_permissions.
+# Целое число или null. UID потребителя на хосте, обязательный для usb_permissions.
+coral_edge_tpu_host_usb_uid: null
+
+# List of mappings. Coral USB identities before and after firmware upload.
+# Список словарей. Идентификаторы USB Coral до и после загрузки прошивки.
+coral_edge_tpu_usb_ids:
+  - vendor: "1a6e"
+    product: "089a"
+  - vendor: "18d1"
+    product: "9302"

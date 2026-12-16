@@ -1,0 +1,34 @@
+---
+# Validate the mapped owner before granting access to the accelerator.
+# Проверяем отображаемого владельца до выдачи доступа к ускорителю.
+- name: Validate the mapped Coral USB owner
+  ansible.builtin.assert:
+    that: coral_edge_tpu_host_usb_uid is integer and coral_edge_tpu_host_usb_uid > 0
+    fail_msg: Specify the non-root host UID mapped to the Coral consumer.
+
+# Set permissions for the device before and after the firmware upload.
+# Задаём права устройству до и после загрузки прошивки.
+- name: Configure Coral USB device ownership
+  ansible.builtin.copy:
+    dest: "/etc/udev/rules.d/99-coral-edge-tpu.rules"
+    content: |
+      {% for device in coral_edge_tpu_usb_ids %}
+      SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="{{ device.vendor }}", ATTR{idProduct}=="{{ device.product }}", OWNER:="{{ coral_edge_tpu_host_usb_uid }}", MODE:="0600"
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload Coral USB rules
+    - Apply Coral USB rules to existing devices
+  register: coral_edge_tpu_usb_rules
+
+# Report only a configured or predicted change.
+# Сообщаем только о выполненном или ожидаемом изменении.
+- name: Report Coral USB permission changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Coral USB permissions."
+  when:
+    - coral_edge_tpu_debug_mode
+    - coral_edge_tpu_usb_rules is defined and coral_edge_tpu_usb_rules.changed
+  tags: [debug]

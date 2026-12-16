@@ -36,6 +36,23 @@ This role adds the Coral repository, installs the runtime, and writes the suppli
 
 ## Usage
 
+The separate `usb_permissions` task file takes `coral_edge_tpu_host_usb_uid`
+(required positive integer, default `null`). It assigns mode `0600` to
+that UID for both identities in the internal `coral_edge_tpu_usb_ids`
+list and manages `/etc/udev/rules.d/99-coral-edge-tpu.rules`. Its handlers
+reload udev rules and reapply them to the two matching device IDs.
+Check mode previews the file and skips the handlers. The change report
+uses the `debug` tag.
+
+```yaml
+- name: Authorize Coral for the mapped consumer
+  ansible.builtin.import_role:
+    name: coral_edge_tpu
+    tasks_from: usb_permissions
+  vars:
+    coral_edge_tpu_host_usb_uid: 100000
+```
+
 ```yaml
 ---
 - name: Configure Coral USB pass-through

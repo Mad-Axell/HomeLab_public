@@ -36,6 +36,24 @@
 
 ## Использование
 
+Отдельный файл задач `usb_permissions` требует
+`coral_edge_tpu_host_usb_uid` (положительное целое, по умолчанию `null`).
+Он задаёт этому UID режим `0600` для двух USB-идентификаторов из
+внутреннего списка `coral_edge_tpu_usb_ids` в
+`/etc/udev/rules.d/99-coral-edge-tpu.rules`. Обработчики перечитывают
+правила udev и применяют их к двум подходящим идентификаторам.
+В check mode виден diff правила, обработчики пропускаются. Сообщение об
+изменении доступно с тегом `debug`.
+
+```yaml
+- name: Authorize Coral for the mapped consumer
+  ansible.builtin.import_role:
+    name: coral_edge_tpu
+    tasks_from: usb_permissions
+  vars:
+    coral_edge_tpu_host_usb_uid: 100000
+```
+
 ```yaml
 ---
 - name: Configure Coral USB pass-through
