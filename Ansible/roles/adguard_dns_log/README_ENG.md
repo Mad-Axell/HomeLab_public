@@ -4,7 +4,7 @@ Reads new entries from the native AdGuard JSON log. It writes only the source
 client, domain, query type, result and query time into a group-readable
 restricted spool. The group has no access to the original log. The timer runs
 every ten seconds and persists an inode and offset. A fresh deployment starts
-at the end. The spool is rotated at 8 MiB with one preceding file.
+with at most the last 128 KiB of the native log. The spool is rotated at 8 MiB with one preceding file.
 
 Requires systemd, Python 3, a root-owned AdGuard query log and the reader
 group. Sending and access control are configured by the log collector and

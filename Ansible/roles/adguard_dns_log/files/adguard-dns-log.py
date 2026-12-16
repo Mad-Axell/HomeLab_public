@@ -14,6 +14,7 @@ CURSOR = Path("/var/lib/homelab-dns/cursor.json")
 OUTPUT = Path("/var/log/homelab-dns/query.ndjson")
 CODES = {0: "NOERROR", 1: "FORMERR", 2: "SERVFAIL", 3: "NXDOMAIN", 4: "NOTIMP", 5: "REFUSED"}
 READ_LIMIT = 4 * 1024 * 1024
+BOOTSTRAP_BYTES = 128 * 1024
 OUTPUT_LIMIT = 8 * 1024 * 1024
 
 
@@ -49,10 +50,12 @@ def read_segment(path, cursor, initial):
     with path.open("rb") as source:
         stat = os.fstat(source.fileno())
         inode = [stat.st_dev, stat.st_ino]
-        if initial:
-            return [], {"inode": inode, "offset": stat.st_size}, True
         offset = cursor["offset"] if cursor["inode"] == inode else 0
+        if initial:
+            offset = max(0, stat.st_size - BOOTSTRAP_BYTES)
         source.seek(offset if offset <= stat.st_size else 0)
+        if initial and offset > 0:
+            source.readline()
         boundary = source.tell() + READ_LIMIT
         records = []
         while source.tell() < boundary:
@@ -73,7 +76,7 @@ def write_cursor(cursor):
     with tempfile.NamedTemporaryFile(mode="w", dir=CURSOR.parent, delete=False) as handle:
         temp = Path(handle.name)
         try:
-            json.dump(cursor, handle)
+            json.dump(cursor | {"version": 2}, handle)
             handle.flush()
             os.replace(temp, CURSOR)
         finally:
@@ -84,8 +87,8 @@ def main():
     source = Path(json.loads(Path("/etc/adguard-dns-log.json").read_text())["source"])
     if not source.is_file():
         return
-    initial = not CURSOR.exists()
-    cursor = {"inode": [], "offset": 0} if initial else json.loads(CURSOR.read_text())
+    cursor = json.loads(CURSOR.read_text()) if CURSOR.exists() else {"inode": [], "offset": 0}
+    initial = cursor.get("version") is None and (not OUTPUT.exists() or OUTPUT.stat().st_size == 0)
     records = []
     current = source.stat()
     if not initial and cursor["inode"] != [current.st_dev, current.st_ino]:

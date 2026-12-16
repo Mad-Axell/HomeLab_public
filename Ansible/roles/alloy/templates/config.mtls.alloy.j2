@@ -118,7 +118,19 @@ loki.source.file "dns_query" {
     stream   = "dns_query",
     scope    = "security",
   }]
+  forward_to = [loki.process.dns_query.receiver]
+}
+
+loki.process "dns_query" {
   forward_to = [loki.write.dns.receiver]
+  stage.json {
+    expressions = { queried_at = "queried_at" }
+  }
+  stage.timestamp {
+    source            = "queried_at"
+    format            = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
 }
 
 {% endif %}
