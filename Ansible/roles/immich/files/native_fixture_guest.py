@@ -16,8 +16,11 @@ PACKAGES = ("docker-ce.deb", "docker-ce-cli.deb", "containerd.io.deb", "docker-c
 
 
 def command(*args, env=None, check=True, timeout=30):
-    return subprocess.run(args, env=env, check=check, timeout=timeout, text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    result = subprocess.run(args, env=env, timeout=timeout, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if check and result.returncode:
+        raise RuntimeError(f"{args[0]} {args[1]} exited with code {result.returncode}\n{result.stdout.strip()}")
+    return result
 
 
 def build_rootfs(directory):
