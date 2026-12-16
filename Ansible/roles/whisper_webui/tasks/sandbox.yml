@@ -1,0 +1,46 @@
+---
+# Require a bounded lease and a pinned offline asset bundle before provisioning.
+# Проверяем срок аренды песочницы и контрольную сумму офлайн-комплекта до создания гостя.
+- name: Validate the isolated STT fixture inputs
+  ansible.builtin.assert:
+    that:
+      - whisper_webui_sandbox.vmid | int >= 100
+      - whisper_webui_sandbox.ttl | int >= 1 and whisper_webui_sandbox.ttl | int <= 24
+      - whisper_webui_sandbox.owner is match('^[a-zA-Z0-9._-]+$')
+      - whisper_webui_sandbox.bundle is match('^/')
+      - whisper_webui_sandbox.sha256 is match('^[a-f0-9]{64}$')
+    quiet: true
+
+# Cache only the verified synthetic fixture assets on the Proxmox node.
+# Доставляем на Proxmox только проверенные ресурсы синтетического теста.
+- name: Stage the offline STT bundle
+  ansible.builtin.copy:
+    src: "{{ whisper_webui_sandbox.bundle }}"
+    dest: "/var/lib/vz/template/iso/stt-fixture-{{ whisper_webui_sandbox.sha256 }}.tar.gz"
+    mode: "0600"
+  diff: false
+
+# Run inference without a network or shared mounts and stop the guest afterwards.
+# Выполняем распознавание без сети и общих томов, затем выключаем гостя.
+- name: Run the offline STT fixture
+  ansible.builtin.script:
+    cmd: >-
+      sandbox.py {{ whisper_webui_sandbox.vmid | int }}
+      {{ whisper_webui_sandbox.pool | quote }} {{ whisper_webui_sandbox.owner | quote }}
+      {{ whisper_webui_sandbox.ttl | int }} {{ whisper_webui_sandbox.storage | quote }}
+      {{ whisper_webui_sandbox.template | quote }} {{ whisper_webui_sandbox.sha256 | quote }}
+    executable: /usr/bin/python3
+  register: whisper_webui_sandbox_result
+  changed_when: "'CREATED ' in whisper_webui_sandbox_result.stdout or 'INSTALLED ' in whisper_webui_sandbox_result.stdout"
+  when: not ansible_check_mode
+
+# Report pass evidence without publishing the audio or transcript.
+# Выводим результат проверки без публикации аудио или транскрипта.
+- name: Report the STT fixture result
+  ansible.builtin.debug:
+    msg: "{{ whisper_webui_sandbox_result.stdout_lines }}"
+  when:
+    - whisper_webui_debug_mode
+    - whisper_webui_sandbox_result is defined
+    - whisper_webui_sandbox_result is not skipped
+  tags: [debug]

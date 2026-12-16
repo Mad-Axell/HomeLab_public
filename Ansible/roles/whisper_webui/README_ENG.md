@@ -153,3 +153,19 @@ and the service report predicted changes. Limitations:
 - The service is published separately through Traefik as
   `stt.dragons-nest.home.arpa`; the route and the pfSense Host Override are
   configured outside this role.
+
+## Offline sandbox verification
+
+Import `tasks_from: sandbox` on a Proxmox node with the existing isolated pool and
+a cached Debian template with Python 3.13. Set `whisper_webui_sandbox` with
+`vmid`, `pool`, `owner`, `ttl` (1?24 hours), `storage`, `template` (volume ID),
+`bundle` (absolute controller path), and `sha256` for the bundle. The bundle
+contains a `manifest.json` of SHA-256 hashes, a local CTranslate2 model under
+`model/`, pinned Python wheels under `wheels/` including pip and faster-whisper
+1.2.1, and a synthetic Russian `fixture.wav`. The control phrase is defined in
+the probe. Set `whisper_webui_debug_mode: true` to see the sanitized result.
+
+The runner requires other sandbox guests to be stopped, then uses a 4 GiB
+unprivileged guest with no NIC or shared storage and stops it after testing.
+It checks offline missing-model failure and transcription. The lease stays
+visible in Proxmox. Check mode previews asset delivery without booting a guest.
