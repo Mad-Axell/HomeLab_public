@@ -147,7 +147,7 @@
     mode: "0644"
     validate: "testparm -s %s"
   when: nas_server_samba_enabled | bool
-  notify: Restart Samba
+  notify: "{{ 'Reload Samba configuration in place' if nas_server_samba_reload_config_in_place | bool else 'Restart Samba' }}"
   register: nas_server_samba_configuration_result
 
 # Read which Samba accounts already exist, so existing passwords are not reset silently.

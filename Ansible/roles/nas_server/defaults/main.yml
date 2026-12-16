@@ -6,6 +6,10 @@
 # Логическое значение. Включает уведомления об изменениях в debug-выводе.
 nas_server_debug_mode: false
 
+# Boolean. Reload SMB configuration in place when an existing server must keep current sessions.
+# Логическое значение. Перечитывать конфигурацию SMB без прерывания текущих сеансов.
+nas_server_samba_reload_config_in_place: false
+
 # Samba
 # Samba
 

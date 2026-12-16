@@ -1,5 +1,9 @@
 # nas_server
 
+Set `nas_server_samba_reload_config_in_place: true` to run `smbcontrol all reload-config` after a validated SMB configuration change. It defaults to `false`, which preserves the usual Samba restart. Use the existing share-fence entry point when established SMB sessions must also be closed.
+
+A share may set `vfs_mkdir_use_tmp_name` to a boolean. Omitting it uses the Samba default. Disabling it lets Samba create the final directory name directly and makes that directory visible before permission inheritance and DOS attributes are complete.
+
 Publishes a declared set of directories over Samba, and optionally NFS, and creates the
 Samba accounts that can reach them.
 

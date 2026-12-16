@@ -27,6 +27,14 @@
 
 # Activate the validated configuration without restarting the SMB service.
 # Активируем проверенную конфигурацию без перезапуска SMB.
+- name: Reload Samba configuration in place
+  ansible.builtin.command:
+    argv: ["/usr/bin/smbcontrol", "all", "reload-config"]
+  changed_when: true
+  when: not ansible_check_mode
+
+# Activate the validated fence before closing the prohibited sessions.
+# Активируем проверенные ограничения до закрытия запрещённых сеансов.
 - name: Reload fenced Samba shares
   ansible.builtin.command:
     argv:

@@ -208,6 +208,10 @@ yandex_rclone_checkers: 8
 # Целое число. Запросы в секунду для прогона зеркала. Ноль оставляет скорость rclone без ограничения.
 yandex_rclone_tpslimit: 0
 
+# String. Suffix for temporary mirror files, limited to 16 safe filename characters.
+# Строка. Суффикс временных файлов зеркала длиной до 16 безопасных символов имени.
+yandex_rclone_partial_suffix: ".partial"
+
 # String. Per-transfer buffer size; kept small because writes into the CIFS
 # mount charge dirty pages to the container memory cgroup.
 # Строка. Размер буфера на передачу; держится малым, потому что запись в

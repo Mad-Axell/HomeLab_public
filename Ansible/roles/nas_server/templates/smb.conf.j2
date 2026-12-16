@@ -57,6 +57,9 @@
 {% endif %}
   browseable = {{ 'yes' if share.browseable | default(true) | bool else 'no' }}
   read only = {{ 'yes' if share.read_only | default(false) | bool else 'no' }}
+{% if share.vfs_mkdir_use_tmp_name is defined %}
+  vfs mkdir use tmp name = {{ 'yes' if share.vfs_mkdir_use_tmp_name | bool else 'no' }}
+{% endif %}
   guest ok = {{ 'yes' if share.guest_ok | default(false) | bool else 'no' }}
 {% if share.force_user is defined %}
   force user = {{ share.force_user }}
