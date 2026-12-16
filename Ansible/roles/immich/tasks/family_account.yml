@@ -1,0 +1,103 @@
+---
+# Validate that the ordinary login has separate credentials.
+# Проверяем отдельные реквизиты обычной учётной записи.
+- name: Validate Immich family account inputs
+  ansible.builtin.assert:
+    that:
+      - immich_family_email is match('^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z0-9-]+$')
+      - immich_family_email != vault_immich_admin_email
+      - vault_immich_family_password is defined
+      - vault_immich_family_password is string and vault_immich_family_password | length >= 8
+      - vault_immich_family_password != vault_immich_admin_password
+    quiet: true
+  no_log: true
+
+# Look for the account before attempting registration.
+# Проверяем наличие учётной записи перед регистрацией.
+- name: Read existing Immich accounts
+  ansible.builtin.uri:
+    url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/admin/users"
+    follow_redirects: none
+    headers:
+      Authorization: "Bearer {{ immich_admin_session.json.accessToken }}"
+    status_code: 200
+  register: immich_family_accounts
+  no_log: true
+
+# Create the ordinary account using the approved dedicated password.
+# Создаём обычную учётную запись с согласованным отдельным паролем.
+- name: Create the Immich family account
+  ansible.builtin.uri:
+    url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/admin/users"
+    method: POST
+    follow_redirects: none
+    body_format: json
+    headers:
+      Authorization: "Bearer {{ immich_admin_session.json.accessToken }}"
+    body:
+      email: "{{ immich_family_email }}"
+      name: "{{ immich_family_display_name }}"
+      password: "{{ vault_immich_family_password }}"
+      isAdmin: false
+      notify: false
+      shouldChangePassword: false
+    status_code: 201
+  when: immich_family_email not in (immich_family_accounts.json | map(attribute='email') | list)
+  changed_when: true
+  no_log: true
+  diff: false
+
+# Verify the account through its own credentials and clean up its session.
+# Проверяем вход с реквизитами семьи и закрываем её сеанс проверки.
+- name: Verify the native Immich family account
+  block:
+    # Create a temporary ordinary session.
+    # Открываем временную пользовательскую сессию.
+    - name: Authenticate the Immich family account
+      ansible.builtin.uri:
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/auth/login"
+        method: POST
+        follow_redirects: none
+        body_format: json
+        body:
+          email: "{{ immich_family_email }}"
+          password: "{{ vault_immich_family_password }}"
+        status_code: 201
+      register: immich_family_session
+      no_log: true
+      diff: false
+
+    # Require the verified identity to be an ordinary user.
+    # Проверяем, что вошедшая учётная запись имеет обычную роль.
+    - name: Require the Immich family user role
+      ansible.builtin.assert:
+        that:
+          - immich_family_session.json.userEmail == immich_family_email
+          - immich_family_session.json.isAdmin is false
+        quiet: true
+      no_log: true
+
+    # Verify denial at the native administrator API.
+    # Проверяем отказ в штатном административном API.
+    - name: Require denial of the Immich admin API to the family account
+      ansible.builtin.uri:
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/admin/users"
+        follow_redirects: none
+        headers:
+          Authorization: "Bearer {{ immich_family_session.json.accessToken }}"
+        status_code: [401, 403]
+      no_log: true
+  always:
+    # Revoke the temporary ordinary token.
+    # Отзываем временный пользовательский токен.
+    - name: End the Immich family verification session
+      ansible.builtin.uri:
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/auth/logout"
+        method: POST
+        follow_redirects: none
+        headers:
+          Authorization: "Bearer {{ immich_family_session.json.accessToken }}"
+        status_code: 200
+      no_log: true
+      diff: false
+      when: immich_family_session.json.accessToken is defined

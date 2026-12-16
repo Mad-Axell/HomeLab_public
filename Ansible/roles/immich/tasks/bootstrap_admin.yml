@@ -5,7 +5,7 @@
   ansible.builtin.assert:
     that:
       - immich_storage_guard
-      - immich_web_bind_address == '127.0.0.1'
+      - not immich_allow_setup or immich_web_bind_address == '127.0.0.1'
       - vault_immich_admin_email is defined
       - vault_immich_admin_email is match('^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z0-9-]+$')
       - vault_immich_admin_password is defined
@@ -17,7 +17,7 @@
 # Читаем состояние настройки приложения через loopback.
 - name: Read the Immich onboarding state
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ immich_web_port }}/api/server/config"
+    url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/server/config"
     follow_redirects: none
     status_code: 200
   register: immich_admin_bootstrap_state
@@ -35,7 +35,7 @@
 # Регистрируем первого владельца через штатный API приложения.
 - name: Create the Immich administrator
   ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/admin-sign-up"
+    url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/auth/admin-sign-up"
     method: POST
     follow_redirects: none
     body_format: json
@@ -58,7 +58,7 @@
     # Входим с настроенной лабораторной учётной записью через локальный API.
     - name: Authenticate the Immich administrator
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/login"
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/auth/login"
         method: POST
         follow_redirects: none
         body_format: json
@@ -79,12 +79,17 @@
           - immich_admin_session.json.userEmail == vault_immich_admin_email
         quiet: true
       no_log: true
+    # Provision the separate ordinary account using the verified administrator session.
+    # Настраиваем отдельную обычную учётную запись в проверенной сессии администратора.
+    - name: Converge the native Immich family account
+      ansible.builtin.include_tasks: family_account.yml
+      when: immich_family_email is not none
   always:
     # Revoke the temporary verification token.
     # Отзываем временный токен проверки.
     - name: End the Immich verification session
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ immich_web_port }}/api/auth/logout"
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/auth/logout"
         method: POST
         follow_redirects: none
         headers:
@@ -98,7 +103,7 @@
     # Проверяем, что приложение отклоняет отозванную сессию.
     - name: Check that the Immich session was revoked
       ansible.builtin.uri:
-        url: "http://127.0.0.1:{{ immich_web_port }}/api/users/me"
+        url: "http://{{ immich_web_bind_address }}:{{ immich_web_port }}/api/users/me"
         follow_redirects: none
         headers:
           Authorization: "Bearer {{ immich_admin_session.json.accessToken }}"

@@ -5,6 +5,11 @@ services:
 {% if immich_storage_guard %}
     restart: "no"
     pull_policy: never
+{% if immich_host_network %}
+    network_mode: host
+    extra_hosts:
+      - "immich-machine-learning:127.0.0.1"
+{% endif %}
     entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/immich-storage/require-media-bind.sh"]
     command: ["start.sh"]
     env_file:
@@ -14,6 +19,10 @@ services:
       IMMICH_VERIFIED_CIFS_SOURCE: {{ immich_storage_source | to_json }}
       IMMICH_VERIFIED_STORAGE_ID: {{ immich_storage_marker | to_json }}
       NODE_EXTRA_CA_CERTS: /opt/immich-storage/postgresql-ca.pem
+{% if immich_host_network %}
+      IMMICH_HOST: {{ immich_web_bind_address | to_json }}
+      IMMICH_PORT: {{ immich_web_port | string | to_json }}
+{% endif %}
     volumes:
       - type: bind
         source: {{ immich_upload_dir | to_json }}
@@ -33,8 +42,10 @@ services:
         bind:
           create_host_path: false
       - /etc/localtime:/etc/localtime:ro
+{% if not immich_host_network %}
     ports:
       - {{ (immich_web_bind_address ~ ':' ~ immich_web_port ~ ':2283') | to_json }}
+{% endif %}
 {% else %}
     restart: unless-stopped
     env_file:
@@ -51,10 +62,16 @@ services:
   immich-machine-learning:
     image: {{ immich_ml_image }}
     container_name: immich-machine-learning
+{% if immich_host_network %}
+    network_mode: host
+{% endif %}
 {% if immich_storage_guard or immich_ml_model_revision is not none %}
     environment:
 {% if immich_storage_guard %}
       TZ: {{ immich_timezone | to_json }}
+{% if immich_host_network %}
+      IMMICH_HOST: "127.0.0.1"
+{% endif %}
 {% if immich_ml_model_bundle is not none %}
       HF_HUB_OFFLINE: "1"
 {% endif %}

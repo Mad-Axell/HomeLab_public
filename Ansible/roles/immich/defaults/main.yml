@@ -107,6 +107,18 @@ immich_ml_model_bundle: null
 # Строка. Отображаемое имя первого встроенного администратора.
 immich_admin_display_name: "Lab administrator"
 
+# String or null. Native non-administrator account to provision during acceptance.
+# Строка или null. Обычная учётная запись приложения для настройки при приёмке.
+immich_family_email: null
+
+# String. Display name of the native non-administrator account.
+# Строка. Отображаемое имя обычной учётной записи приложения.
+immich_family_display_name: "Family"
+
+# Boolean. Bind the guarded services inside the guest network namespace.
+# Логическое значение. Привязка защищённых служб в сетевом пространстве гостя.
+immich_host_network: false
+
 # Integer. Host port publishing the Immich web interface.
 # Целое число. Порт хоста, публикующий веб-интерфейс Immich.
 immich_web_port: 2283

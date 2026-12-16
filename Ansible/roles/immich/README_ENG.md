@@ -48,13 +48,22 @@ downloads. A live guarded deployment pulls missing pinned images before
 starting the controller. Check mode previews cache installation and skips
 archive transfer and image downloads.
 
-The optional `bootstrap_admin` entry point runs on the loopback listener
-after a guarded application starts. The caller supplies
+The optional `bootstrap_admin` entry point uses the configured local listener
+after a guarded application starts. First enrollment requires loopback. The caller supplies
 `vault_immich_admin_email` and `vault_immich_admin_password`.
 The first registration uses `immich_admin_display_name`, default
 `"Lab administrator"`. Later runs verify the native administrator role,
 log out and require rejection of the revoked token. Skip this entry
 point in check mode so the API session is never changed by a preview.
+
+Set `immich_family_email` (default `null`) and supply
+`vault_immich_family_password` to create a separate ordinary account.
+`immich_family_display_name` defaults to `"Family"`. An existing account
+is verified with the supplied password and its denial at the admin API.
+`immich_host_network` defaults to `false`. When enabled for the guarded
+profile, the server binds directly to the configured guest address and
+port, and the ML service stays on loopback. The guest firewall controls
+ingress to the server port.
 
 The optional guarded profile uses digest-pinned images and existing
 mounts for `/data` and the machine-learning cache. The controller starts
