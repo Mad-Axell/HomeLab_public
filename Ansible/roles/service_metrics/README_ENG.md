@@ -21,7 +21,8 @@ must contain trusted local read-only commands.
 
 The OIDC viewer probe accepts its settings on stdin, verifies the internal CA,
 checks Grafana access with a dedicated viewer and verifies the OAuth2 Proxy
-rejection for that identity. It exports explicit pass or fail samples and a timestamp.
+rejection for that identity. A Vaultwarden profile can check native SSO and
+synchronization using a separate invited account. It exports explicit pass or fail samples and a timestamp.
 
 A profile names the `service` and supplies `probes` or `mounts`. A probe has
 `signal`, `argv`, optional `subject`, `environment` and a list of regexes

@@ -2,13 +2,15 @@
 """Check an OIDC login and the role of a dedicated application viewer."""
 import base64
 from email.utils import parsedate_to_datetime
+import hashlib
 import hmac
 from html.parser import HTMLParser
 import json
+import secrets
 import struct
 import sys
 import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 import requests
 
@@ -42,12 +44,12 @@ def origin(url):
 
 
 class Browser:
-    def __init__(self, settings):
-        self.identity = origin(settings["identity"])
-        self.allowed = {self.identity, origin(settings["grafana"]), origin(settings["proxy"])}
+    def __init__(self, identity, ca, *applications):
+        self.identity = origin(identity)
+        self.allowed = {self.identity} | {origin(app) for app in applications}
         self.client = requests.Session()
         self.client.trust_env = False
-        self.client.verify = settings["ca"]
+        self.client.verify = ca
 
     def get(self, url):
         for _ in range(12):
@@ -79,7 +81,7 @@ def code(seed, date):
 
 
 def evaluate(settings):
-    browser = Browser(settings)
+    browser = Browser(settings["identity"], settings["ca"], settings["grafana"], settings["proxy"])
     grafana = settings["grafana"]
     results = dict(oidc_login=0, login_token=0, dashboard_query=0, nonadmin_denied=0, oidc_callback=0)
     try:
@@ -128,14 +130,62 @@ def evaluate(settings):
     return results
 
 
+def evaluate_vault(settings):
+    vault = settings["vault"]
+    client = Browser(settings["identity"], settings["ca"], vault)
+    result = {"vault_login": 0, "client_sync": 0}
+    verifier = secrets.token_urlsafe(48)
+    state = secrets.token_urlsafe(24)
+    scope = "api offline_access"
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    callback = vault + "/sso-connector.html"
+    authorization = dict(client_id="web", redirect_uri=callback, response_type="code",
+                         scope=scope, state=state, code_challenge=challenge, code_challenge_method="S256")
+    try:
+        page = client.get(vault + "/identity/connect/authorize?" + urlencode(authorization))
+        form = PageForms(page.text).containing("password")
+        if not form:
+            return result
+        page = client.submit(page, form, {"username": settings["username"], "password": settings["password"]})
+        if origin(page.url) != origin(vault) or urlsplit(page.url).path != "/sso-connector.html":
+            return result
+        params = parse_qs(urlsplit(page.url).query)
+        if params.get("state") != [state]:
+            return result
+        token = client.client.post(vault + "/identity/connect/token", data={
+            "grant_type": "authorization_code", "client_id": "web", "scope": scope,
+            "redirect_uri": callback, "code": params["code"][0], "code_verifier": verifier,
+            "device_identifier": settings["device"], "device_type": "14", "device_name": "D16 monitor",
+        }, timeout=3, allow_redirects=False)
+        if token.status_code != 200:
+            return result
+        access = token.json()["access_token"]
+        result["vault_login"] = 1
+        sync = client.client.get(vault + "/api/sync?excludeDomains=true", headers={
+            "Authorization": "Bearer " + access,
+        }, timeout=3, allow_redirects=False)
+        if sync.status_code == 200:
+            body = sync.json()
+            profile = body.get("profile", body.get("Profile", {}))
+            if profile.get("email", profile.get("Email", "")).lower() == settings["email"].lower():
+                result["client_sync"] = 1
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+    finally:
+        client.client.close()
+    return result
+
+
 def main():
     settings = json.load(sys.stdin)
-    values = evaluate(settings)
+    values = evaluate_vault(settings) if "vault" in settings else evaluate(settings)
     services = {
         "oidc_login": "grafana",
         "dashboard_query": "grafana",
         "login_token": "keycloak",
         "oidc_callback": "oauth2-proxy",
+        "vault_login": "vaultwarden",
+        "client_sync": "vaultwarden",
         "nonadmin_denied": "oauth2-proxy",
     }
     print("# TYPE homelab_access_probe_status gauge")
@@ -143,7 +193,8 @@ def main():
         labels = f'service="{services[signal]}",signal="{signal}"'
         print(f"homelab_access_probe_status{{{labels}}} {value}")
     print("# TYPE homelab_access_probe_timestamp_seconds gauge")
-    print(f"homelab_access_probe_timestamp_seconds {int(time.time())}")
+    profile = "vaultwarden" if "vault" in settings else "grafana"
+    print(f'homelab_access_probe_timestamp_seconds{{profile="{profile}"}} {int(time.time())}')
 
 
 if __name__ == "__main__":
