@@ -67,3 +67,5 @@ Handlers нет. Итоговая задача несёт тег `debug`.
 
 Модули `community.zabbix` выполняются в check mode как обычно; роль не считать
 check-mode безопасной.
+
+При HTTPS сертификат Zabbix проверяется. `zabbix_agentless_host_api_ca_path` задаёт файл CA на контроллере. При `null` используется системное хранилище.

@@ -1,0 +1,31 @@
+---
+# String or null. Managed reader username.
+# Строка или null. Имя пользователя-читателя.
+zabbix_reader_username: null
+
+# String. Name of the dedicated Zabbix reader role and user group.
+# Строка. Имя выделенной роли и группы читателя Zabbix.
+zabbix_reader_role_name: "Monitoring API readers"
+
+# List of mappings. Named Zabbix host groups with read-only permissions.
+# Список словарей. Именованные группы хостов Zabbix с правами чтения.
+zabbix_reader_hostgroup_rights: []
+
+# List of strings. Exact application API methods allowed to the reader.
+# Список строк. Точные методы API, разрешённые читателю.
+zabbix_reader_methods:
+  - "hostgroup.get"
+  - "host.get"
+  - "item.get"
+  - "history.get"
+  - "trend.get"
+  - "trigger.get"
+  - "problem.get"
+  - "event.get"
+  - "graph.get"
+  - "maintenance.get"
+  - "user.logout"
+
+# Boolean. Report applied configuration changes.
+# Логическое значение. Показать изменения конфигурации.
+zabbix_reader_debug_mode: false

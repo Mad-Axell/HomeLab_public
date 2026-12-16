@@ -12,3 +12,5 @@ probes) have an address to work with.
 
 - [English documentation](README_ENG.md)
 - [Русская документация](README_RUS.md)
+
+HTTPS API проверяется по CA. HTTPS API connections validate the CA.

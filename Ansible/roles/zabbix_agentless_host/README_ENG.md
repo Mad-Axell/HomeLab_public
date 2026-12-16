@@ -68,3 +68,5 @@ No handlers. The summary task carries the `debug` tag.
 
 The `community.zabbix` modules run unchanged in check mode; treat the role as
 not check-mode safe.
+
+HTTPS verifies the Zabbix certificate. Set `zabbix_agentless_host_api_ca_path` to a CA file on the controller. A `null` value uses the system trust store.

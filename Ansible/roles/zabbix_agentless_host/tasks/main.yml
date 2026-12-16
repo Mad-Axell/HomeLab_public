@@ -72,7 +72,8 @@
     ansible_network_os: "community.zabbix.zabbix"
     ansible_httpapi_port: "{{ zabbix_agentless_host_api_url | urlsplit('port') | default(80, true) }}"
     ansible_httpapi_use_ssl: "{{ (zabbix_agentless_host_api_url | urlsplit('scheme')) == 'https' }}"
-    ansible_httpapi_validate_certs: false
+    ansible_httpapi_validate_certs: true
+    ansible_httpapi_ca_path: "{{ zabbix_agentless_host_api_ca_path }}"
     ansible_user: "{{ zabbix_agentless_host_api_user }}"
     ansible_httpapi_pass: "{{ lookup('ansible.builtin.vars', zabbix_agentless_host_api_password_var) }}"
   register: zabbix_agentless_host_group_result
@@ -110,7 +111,8 @@
     ansible_network_os: "community.zabbix.zabbix"
     ansible_httpapi_port: "{{ zabbix_agentless_host_api_url | urlsplit('port') | default(80, true) }}"
     ansible_httpapi_use_ssl: "{{ (zabbix_agentless_host_api_url | urlsplit('scheme')) == 'https' }}"
-    ansible_httpapi_validate_certs: false
+    ansible_httpapi_validate_certs: true
+    ansible_httpapi_ca_path: "{{ zabbix_agentless_host_api_ca_path }}"
     ansible_user: "{{ zabbix_agentless_host_api_user }}"
     ansible_httpapi_pass: "{{ lookup('ansible.builtin.vars', zabbix_agentless_host_api_password_var) }}"
   no_log: true

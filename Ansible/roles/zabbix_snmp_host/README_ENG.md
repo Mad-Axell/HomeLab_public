@@ -30,3 +30,5 @@ cleanly and polls the wrong machine.
 A template name that the server does not have is an error, not a warning. Check what is
 actually installed before declaring one; the stock set is large and the names are specific,
 down to the hardware model.
+
+HTTPS verifies the Zabbix certificate. Set `zabbix_snmp_host_api_ca_path` to a CA file on the controller. A `null` value uses the system trust store.

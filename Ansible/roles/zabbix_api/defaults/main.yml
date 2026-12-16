@@ -1,0 +1,20 @@
+---
+# String or null. IPv4 address of the external Zabbix API listener.
+# Строка или null. IPv4 сетевого слушателя API Zabbix.
+zabbix_api_address: null
+
+# Integer. Port of the TLS listener and the existing loopback HTTP frontend.
+# Целое число. Порт TLS-слушателя и существующего HTTP frontend на loopback.
+zabbix_api_port: 80
+
+# List of strings. IPv4 sources admitted to the Zabbix API.
+# Список строк. IPv4 источники, допущенные к API Zabbix.
+zabbix_api_clients: []
+
+# String or null. PEM certificate chain presented by nginx.
+# Строка или null. PEM-цепочка сертификатов nginx.
+zabbix_api_certificate: null
+
+# Boolean. Report applied configuration changes.
+# Логическое значение. Показать изменения конфигурации.
+zabbix_api_debug_mode: false

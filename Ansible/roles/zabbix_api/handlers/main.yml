@@ -1,0 +1,18 @@
+---
+# Validate the complete configuration before loading the API site.
+# Проверяем полную конфигурацию перед загрузкой API-сайта.
+- name: Validate nginx for Zabbix API
+  ansible.builtin.command:
+    argv: ["/usr/sbin/nginx", "-t", "-q"]
+  changed_when: false
+  when: not ansible_check_mode
+  listen: Reload Zabbix API nginx
+
+# Reload the service after the syntax check passed.
+# Перечитываем конфигурацию после проверки синтаксиса.
+- name: Reload nginx for Zabbix API
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  when: not ansible_check_mode
+  listen: Reload Zabbix API nginx

@@ -132,7 +132,8 @@
     ansible_network_os: "community.zabbix.zabbix"
     ansible_httpapi_port: "{{ zabbix_agent_api_url | urlsplit('port') | default(80, true) }}"
     ansible_httpapi_use_ssl: "{{ (zabbix_agent_api_url | urlsplit('scheme')) == 'https' }}"
-    ansible_httpapi_validate_certs: false
+    ansible_httpapi_validate_certs: true
+    ansible_httpapi_ca_path: "{{ zabbix_agent_api_ca_path }}"
     ansible_user: "{{ zabbix_agent_api_user }}"
     ansible_httpapi_pass: "{{ lookup('ansible.builtin.vars', zabbix_agent_api_password_var) }}"
   when: zabbix_agent_register | bool
@@ -176,7 +177,8 @@
     ansible_network_os: "community.zabbix.zabbix"
     ansible_httpapi_port: "{{ zabbix_agent_api_url | urlsplit('port') | default(80, true) }}"
     ansible_httpapi_use_ssl: "{{ (zabbix_agent_api_url | urlsplit('scheme')) == 'https' }}"
-    ansible_httpapi_validate_certs: false
+    ansible_httpapi_validate_certs: true
+    ansible_httpapi_ca_path: "{{ zabbix_agent_api_ca_path }}"
     ansible_user: "{{ zabbix_agent_api_user }}"
     ansible_httpapi_pass: "{{ lookup('ansible.builtin.vars', zabbix_agent_api_password_var) }}"
   when: zabbix_agent_register | bool

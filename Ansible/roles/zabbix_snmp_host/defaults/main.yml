@@ -18,6 +18,10 @@ zabbix_snmp_host_debug_mode: false
 # Строка или null. Базовый URL веб-интерфейса Zabbix.
 zabbix_snmp_host_api_url: null
 
+# String or null. CA bundle on the controller for HTTPS API connections.
+# Строка или null. Файл CA на контроллере для проверки HTTPS API.
+zabbix_snmp_host_api_ca_path: null
+
 # String. API account used for registration.
 # Строка. Учётная запись API, используемая для регистрации.
 zabbix_snmp_host_api_user: "Admin"

@@ -1,0 +1,66 @@
+---
+# Validate the dedicated identity before touching Zabbix.
+# Проверяем выделенную учётную запись до изменения Zabbix.
+- name: Validate Zabbix reader settings
+  ansible.builtin.assert:
+    that:
+      - zabbix_reader_username is string and zabbix_reader_username | trim | length > 0
+      - zabbix_reader_hostgroup_rights | length > 0
+      - zabbix_reader_hostgroup_rights | rejectattr('permission', 'equalto', 'read-only') | length == 0
+      - zabbix_reader_methods | length > 0
+      - vault_zabbix_reader_password | default('') | length > 0
+    quiet: true
+  no_log: true
+
+# Limit the reader to explicitly allowed API methods.
+# Разрешаем читателю только перечисленные методы API.
+- name: Create the Zabbix API reader role
+  community.zabbix.zabbix_user_role:
+    name: "{{ zabbix_reader_role_name }}"
+    type: User
+    state: present
+    rules:
+      ui.default_access: 0
+      modules.default_access: 0
+      actions.default_access: 0
+      api.access: 1
+      api.mode: 1
+      api: "{{ zabbix_reader_methods }}"
+  register: zabbix_reader_role_result
+
+# Grant read-only access to the named host groups.
+# Даём права на чтение перечисленных групп узлов.
+- name: Create the Zabbix API reader group
+  community.zabbix.zabbix_usergroup:
+    name: "{{ zabbix_reader_role_name }}"
+    state: present
+    status: enabled
+    gui_access: internal
+    hostgroup_rights: "{{ zabbix_reader_hostgroup_rights }}"
+  register: zabbix_reader_group_result
+
+# Create and bind the dedicated account without showing its password.
+# Создаём и привязываем выделенную учётную запись без вывода пароля.
+- name: Create the Zabbix API reader account
+  community.zabbix.zabbix_user:
+    username: "{{ zabbix_reader_username }}"
+    passwd: "{{ vault_zabbix_reader_password }}"
+    role_name: "{{ zabbix_reader_role_name }}"
+    usrgrps: ["{{ zabbix_reader_role_name }}"]
+    state: present
+  no_log: true
+  register: zabbix_reader_user_result
+  when: not ansible_check_mode or not (zabbix_reader_role_result.changed or zabbix_reader_group_result.changed)
+
+# Report whether the API identity changed.
+# Сообщаем, изменилась ли учётная запись API.
+- name: Report Zabbix reader changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Zabbix reader identity."
+  when:
+    - zabbix_reader_debug_mode
+    - >-
+      (zabbix_reader_role_result is defined and zabbix_reader_role_result.changed)
+      or (zabbix_reader_group_result is defined and zabbix_reader_group_result.changed)
+      or (zabbix_reader_user_result is defined and zabbix_reader_user_result.changed)
+  tags: [debug]
