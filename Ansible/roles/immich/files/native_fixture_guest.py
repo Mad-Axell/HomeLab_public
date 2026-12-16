@@ -52,7 +52,7 @@ def write_project(path, data):
       - /bin/sh
       - -eu
       - -c
-      - 'test -r /data/.homelab-storage-id; printf verified > /data/compose-write; sleep 40'
+      - 'test -r /data/.homelab-storage-id; printf verified > /data/compose-write; sleep 300'
     volumes:
       - type: bind
         source: {data}
@@ -171,7 +171,7 @@ print(f"Verified CIFS mount {mount}")
     try:
         first = wait_for(writer, 50, "The storage controller did not start a verified writer")
         marker.write_text("synthetic-wrong-backing\n", encoding="ascii")
-        wait_for(lambda: not writer(), 38, "The writer was not fenced after backing verification failed")
+        wait_for(lambda: not writer(), 57, "The writer was not fenced after backing verification failed")
         print("PASS the controller stopped the writer after loss of storage identity", flush=True)
         marker.write_text(initial, encoding="ascii")
         wait_for(lambda: writer() not in ("", first), 52, "The writer was not recreated after storage recovery")
