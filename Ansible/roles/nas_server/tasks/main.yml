@@ -170,10 +170,11 @@
 # учёток, поэтому пользователь, созданный ролью add_users, войти не может, пока его нет и
 # здесь. Пароль записывается только для отсутствующей учётки, если не запрошен сброс.
 - name: Create the Samba accounts
-  ansible.builtin.shell:
-    cmd: >-
-      printf '%s\n%s\n' {{ nas_server_account_password | quote }} {{ nas_server_account_password | quote }}
-      | {{ nas_server_smbpasswd_command }} -s -a {{ item.name | quote }}
+  ansible.builtin.command:
+    argv: ["{{ nas_server_smbpasswd_command }}", "-s", "-a", "{{ item.name }}"]
+    stdin: |
+      {{ nas_server_account_password }}
+      {{ nas_server_account_password }}
   vars:
     nas_server_account_password: >-
       {{ item.password if item.password is defined
@@ -186,6 +187,7 @@
     - nas_server_samba_force_password | bool
       or item.name not in (nas_server_account_result.stdout | default('') | regex_findall('^([^:]+):', multiline=True))
   no_log: true
+  diff: false
   changed_when: true
   register: nas_server_account_create_result
 
