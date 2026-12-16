@@ -396,7 +396,7 @@
       VM {{ proxmox_vm_target.proxmox.vmid }} ({{ proxmox_vm_target_host }}):
       {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}
   when:
-    - proxmox_vm_settings.debug_mode | bool
+    - proxmox_vm_settings is defined and proxmox_vm_settings.debug_mode | bool
     - >-
       (proxmox_vm_image_result is defined
       and (proxmox_vm_image_result.changed | default(false) | bool))
