@@ -1,0 +1,89 @@
+---
+# Validate the aggregate name and the exact list of child directories.
+# Проверяем имя представления и точный список дочерних каталогов.
+- name: Validate the ZFS aggregate declaration
+  ansible.builtin.assert:
+    that:
+      - pve_storage_zfs_aggregate_name is match('^[a-z0-9-]+$')
+      - pve_storage_zfs_aggregate_path is match('^/run/[a-zA-Z0-9/_-]+$')
+      - pve_storage_zfs_aggregate_root.mountpoint is match('^/[a-zA-Z0-9/_-]+$')
+      - pve_storage_zfs_aggregate_root.uid | string is match('^[0-9]+$')
+      - pve_storage_zfs_aggregate_root.gid | string is match('^[0-9]+$')
+      - pve_storage_zfs_aggregate_children | length > 0
+      - >-
+        pve_storage_zfs_aggregate_children | map(attribute='directory') | unique | length
+        == pve_storage_zfs_aggregate_children | length
+      - >-
+        pve_storage_zfs_aggregate_children | rejectattr('directory', 'match', '^[a-zA-Z0-9_-]+$') | length == 0
+      - >-
+        pve_storage_zfs_aggregate_children | rejectattr('mountpoint', 'match', '^/[a-zA-Z0-9/_-]+$') | length == 0
+
+# Verify the backing datasets before installing or starting anything.
+# Проверяем исходные датасеты перед установкой и запуском.
+- name: Validate the source mounts for the ZFS aggregate
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.template', 'aggregate-view.py.j2') }}"
+      - "check-source"
+  check_mode: false
+  changed_when: false
+
+# Install the helper that assembles the writable view.
+# Устанавливаем скрипт сборки представления с записью.
+- name: Install the ZFS aggregate helper
+  ansible.builtin.template:
+    src: "aggregate-view.py.j2"
+    dest: "/usr/local/sbin/pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }}"
+    owner: root
+    group: root
+    mode: "0750"
+
+# Install the aggregate service after ZFS mounting and before Proxmox guests.
+# Устанавливаем службу после монтирования ZFS и до запуска гостей Proxmox.
+- name: Install the ZFS aggregate service
+  ansible.builtin.template:
+    src: "aggregate-view.service.j2"
+    dest: "/etc/systemd/system/pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload ZFS view units
+
+# Register the service before trying to start it.
+# Регистрируем службу перед запуском.
+- name: Load the ZFS aggregate service
+  ansible.builtin.meta: flush_handlers
+
+# Establish the verified aggregate on a real apply.
+# Подключаем проверенное представление при реальном применении.
+- name: Start the ZFS aggregate service
+  ansible.builtin.systemd_service:
+    name: "pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }}.service"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+  register: pve_storage_zfs_aggregate_result
+
+# Require the live writable binds and read-only covers.
+# Проверяем активные RW-монтирования и подложки только для чтения.
+- name: Verify the active ZFS aggregate
+  ansible.builtin.command:
+    argv:
+      - "/usr/local/sbin/pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }}"
+      - "check"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Report activation without dumping the host storage layout.
+# Сообщаем об активации без вывода схемы хранилища хоста.
+- name: Display ZFS aggregate state changes
+  ansible.builtin.debug:
+    msg: "CHANGED ZFS aggregate {{ pve_storage_zfs_aggregate_name }}."
+  when:
+    - pve_storage_zfs_debug_mode | bool
+    - pve_storage_zfs_aggregate_result is defined
+    - pve_storage_zfs_aggregate_result.changed
+  tags:
+    - debug

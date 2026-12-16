@@ -37,3 +37,19 @@ pve_storage_zfs_ro_view_path: null
 # List of maps. Exact source dataset names, GUIDs and mountpoints.
 # Список словарей. Точные имена, GUID и точки монтирования исходных датасетов.
 pve_storage_zfs_ro_view_datasets: []
+
+# String or null. Managed aggregate view name.
+# Строка или null. Имя управляемого объединённого представления.
+pve_storage_zfs_aggregate_name: null
+
+# String or null. Absolute unused runtime path for the aggregate view.
+# Строка или null. Свободный абсолютный путь для представления.
+pve_storage_zfs_aggregate_path: null
+
+# Dictionary. Exact root dataset identity, mountpoint, numeric owner and group.
+# Словарь. Идентификатор корневого датасета, точка монтирования, UID и GID.
+pve_storage_zfs_aggregate_root: {}
+
+# List of maps. Exact child datasets and their directory names inside the root.
+# Список словарей. Точные дочерние датасеты и имена каталогов внутри корня.
+pve_storage_zfs_aggregate_children: []

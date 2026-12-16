@@ -1,0 +1,19 @@
+[Unit]
+Description=Verified ZFS aggregate {{ pve_storage_zfs_aggregate_name }}
+After=zfs-mount.service
+Before=pve-guests.service
+RequiresMountsFor={{ pve_storage_zfs_aggregate_root.mountpoint }}
+{% for source in pve_storage_zfs_aggregate_children %}
+RequiresMountsFor={{ source.mountpoint }}
+{% endfor %}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+TimeoutStopSec=30
+ExecStart=/usr/local/sbin/pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }} start
+ExecStop=/usr/local/sbin/pve-zfs-aggregate-{{ pve_storage_zfs_aggregate_name }} stop
+
+[Install]
+WantedBy=multi-user.target

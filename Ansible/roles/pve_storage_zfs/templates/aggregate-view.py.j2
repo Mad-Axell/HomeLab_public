@@ -1,0 +1,119 @@
+#!/usr/bin/python3
+"""Assemble a writable ZFS view with read-only mounts beneath each child."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = {{ pve_storage_zfs_aggregate_root | to_json }}
+CHILDREN = {{ pve_storage_zfs_aggregate_children | to_json }}
+VIEW = Path({{ pve_storage_zfs_aggregate_path | to_json }})
+
+
+def command(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=20).stdout
+
+
+def verify_dataset(dataset):
+    path = Path(dataset["mountpoint"])
+    if path.resolve(strict=True) != path:
+        raise RuntimeError(f"Dataset path is not canonical: {path}")
+    expected = [str(dataset["guid"]), str(path), "yes", "off"]
+    actual = command("zfs", "get", "-Hp", "-o", "value", "guid,mountpoint,mounted,readonly", dataset["name"])
+    if actual.splitlines() != expected:
+        raise RuntimeError(f"Unexpected ZFS identity for {path}")
+    verify_mount(path, dataset["name"])
+
+
+def verify_mount(path, dataset):
+    raw = command("findmnt", "--json", "--target", str(path),
+                  "--output", "TARGET,SOURCE,FSTYPE,VFS-OPTIONS")
+    (mount,) = json.loads(raw)["filesystems"]
+    if (mount["target"], mount["source"], mount["fstype"]) != (str(path), dataset, "zfs"):
+        raise RuntimeError(f"Unexpected mount identity at {path}")
+    if "rw" not in mount["vfs-options"].split(","):
+        raise RuntimeError(f"Expected a writable ZFS mount at {path}")
+
+
+def verify_sources():
+    verify_dataset(ROOT)
+    for dataset in CHILDREN:
+        verify_dataset(dataset)
+
+
+def verify_view():
+    verify_mount(VIEW, ROOT["name"])
+    mountinfo = Path("/proc/self/mountinfo").read_text().splitlines()
+    for dataset in CHILDREN:
+        path = VIEW / dataset["directory"]
+        verify_mount(path, dataset["name"])
+        covers = [
+            row.split() for row in mountinfo
+            if row.split()[4] == str(path) and "ro" in row.split()[5].split(",")
+        ]
+        if not covers:
+            raise RuntimeError(f"Missing read-only underlay for {path}")
+
+
+def mounted():
+    result = subprocess.run(
+        ["findmnt", "-rn", "--mountpoint", str(VIEW), "-o", "TARGET"],
+        capture_output=True, text=True, timeout=10,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(f"Cannot determine mount state for {VIEW}")
+    return result.returncode == 0
+
+
+def initialize_root():
+    source = Path(ROOT["mountpoint"])
+    for child in CHILDREN:
+        path = source / child["directory"]
+        path.mkdir(mode=0o755, exist_ok=True)
+        if path.resolve(strict=True) != path or next(path.iterdir(), None) is not None:
+            raise RuntimeError(f"The aggregate would cover an occupied path: {path}")
+    os.chown(source, int(ROOT["uid"]), int(ROOT["gid"]))
+    source.chmod(0o2770)
+
+
+def start():
+    verify_sources()
+    if VIEW.resolve() != VIEW:
+        raise RuntimeError("The aggregate view path contains a symbolic link")
+    if mounted():
+        verify_view()
+        return
+    VIEW.mkdir(parents=True, exist_ok=True, mode=0o750)
+    if next(iter(VIEW.iterdir()), None) is not None:
+        raise RuntimeError(f"Refusing to cover a nonempty directory at {VIEW}")
+    initialize_root()
+    try:
+        command("mount", "--bind", ROOT["mountpoint"], str(VIEW))
+        command("mount", "--make-rprivate", str(VIEW))
+        for dataset in CHILDREN:
+            path = str(VIEW / dataset["directory"])
+            command("mount", "--bind", path, path)
+            command("mount", "-o", "remount,bind,ro", path)
+            command("mount", "--bind", dataset["mountpoint"], path)
+        verify_view()
+    except Exception:
+        if mounted():
+            command("umount", "--recursive", str(VIEW))
+        raise
+
+
+def check():
+    verify_sources()
+    verify_view()
+
+
+def stop():
+    if mounted():
+        verify_mount(VIEW, ROOT["name"])
+        command("umount", "--recursive", str(VIEW))
+
+
+if __name__ == "__main__":
+    {"start": start, "stop": stop, "check": check, "check-source": verify_sources}[sys.argv[1]]()

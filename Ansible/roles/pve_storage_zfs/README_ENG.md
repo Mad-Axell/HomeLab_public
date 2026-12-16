@@ -81,3 +81,20 @@ bind, then checks every destination mount. It uses util-linux recursive mount
 attributes and needs host mount privileges. Existing source datasets retain
 their ordinary write access. Check mode verifies the source and previews the
 files. The real run starts the service and verifies the view.
+
+## Writable aggregate with read-only covers
+
+Use `tasks_from: aggregate_view`. Set the name and unused runtime path with
+`pve_storage_zfs_aggregate_name` and `pve_storage_zfs_aggregate_path`. They
+default to `null`. Supply `pve_storage_zfs_aggregate_root` with the root dataset
+`name`, `guid`, `mountpoint`, `uid` and `gid`. Supply
+`pve_storage_zfs_aggregate_children` with child `name`, `guid`,
+`mountpoint` and relative `directory`. The root and child declarations are
+empty by default.
+
+The helper verifies each source identity, creates empty cover directories on
+the dedicated root, and assigns the declared numeric owner and group to that
+root directory. It assembles a private mount tree, installs a read-only bind
+beneath each writable child, and verifies both layers. The service runs before
+Proxmox guest startup. Check mode validates the original mount identities and
+forecasts the files. The caller integrates the resulting view with the guest.
