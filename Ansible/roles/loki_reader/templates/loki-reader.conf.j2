@@ -1,5 +1,6 @@
 {{ ansible_managed | comment }}
 {% if loki_reader_writer_bindings %}
+map_hash_bucket_size 128;
 map "$ssl_client_verify:$ssl_client_s_dn:$remote_addr" $loki_writer_id {
     default "";
 {% for sender, identity in loki_reader_writer_bindings | dictsort %}
