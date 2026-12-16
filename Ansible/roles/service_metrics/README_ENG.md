@@ -1,0 +1,43 @@
+# service_metrics
+
+Publishes local service observations, functional results and mount status in
+an atomic node_exporter textfile. The timer runs once a minute. Functional
+results are 1 for success, 0 for failure and 2 for a mixture of successes and
+failures. The time of the last probe is separate.
+
+Requires Linux with Python 3, systemd and the configured node_exporter
+textfile directory. The programs referenced by the profile must be installed.
+The service runs as root to use local command and mount interfaces. Profiles
+must contain trusted local read-only commands.
+
+| Input | Default | Purpose |
+|---|---|---|
+| `service_metrics_profile` | `null` | Required application profile |
+| `service_metrics_ca_source` | `null` | Optional public CA file on the controller, copied to `/etc/service-metrics-ca.pem` |
+| `service_metrics_textfile_directory` | `/var/lib/prometheus/node-exporter` | Existing textfile output directory |
+| `service_metrics_units` | Service and timer | Internal list of packaged units |
+| `service_metrics_debug_mode` | `false` | Report a change with the `debug` tag |
+
+A profile names the `service` and supplies `probes` or `mounts`. A probe has
+`signal`, `argv`, optional `subject`, `environment` and a list of regexes
+`expect` that must all match stdout. Set `check: false` for measurements.
+`observations` use a first capture group and an optional `factor`.
+`json_signals` use an optional `collection` key path and `field` within each
+named object. A value is an observation unless an `above` threshold is set.
+A mount entry specifies `path`, source regex, `fstype` and `mode`. Mounts
+require the profile's `lxc_target`. An optional recording profile defines
+`root`, `cameras` and `maximum_age` for per-camera Frigate files.
+
+```yaml
+- role: service_metrics
+  service_metrics_profile:
+    service: "web"
+    probes:
+      - signal: "ready"
+        argv: ["/usr/bin/curl", "--fail", "--silent", "http://127.0.0.1:8080/ready"]
+```
+
+Manages the runner, a root-only profile, the optional CA, two units and a
+textfile. The handler reloads systemd unit definitions. Check mode previews
+files and does not run probes. Profile contents and command results are
+excluded from the Ansible log.

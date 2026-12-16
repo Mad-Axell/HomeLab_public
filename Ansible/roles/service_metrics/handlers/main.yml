@@ -1,0 +1,7 @@
+---
+# Reload the unit definitions after a change.
+# Перечитываем настройки юнитов после изменения.
+- name: Reload service metrics units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode

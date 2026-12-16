@@ -1,0 +1,22 @@
+---
+# Mapping. Probe configuration with a service name, target, probes and mount checks.
+# Словарь. Настройки с именем сервиса, целью, пробами и проверками монтирований.
+service_metrics_profile: null
+
+# String or null. Public CA file on the controller for local TLS probes.
+# Строка или null. Публичный сертификат CA на контроллере для TLS-проб.
+service_metrics_ca_source: null
+
+# String. Directory read by the node_exporter textfile collector.
+# Строка. Каталог действующего сборщика textfile node_exporter.
+service_metrics_textfile_directory: "/var/lib/prometheus/node-exporter"
+
+# List of strings. Unit files installed by this role.
+# Список строк. Юниты, устанавливаемые этой ролью.
+service_metrics_units:
+  - "service-metrics.service"
+  - "service-metrics.timer"
+
+# Boolean. Whether to display the change summary under the debug tag.
+# Логическое. Выводить ли результат изменения по тегу debug.
+service_metrics_debug_mode: false

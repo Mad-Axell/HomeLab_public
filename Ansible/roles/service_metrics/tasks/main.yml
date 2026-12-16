@@ -1,0 +1,108 @@
+---
+# Validate required probe configuration before installing anything.
+# Проверяем обязательные настройки проб до установки.
+- name: Validate service metrics profile
+  ansible.builtin.assert:
+    that:
+      - service_metrics_profile is mapping
+      - service_metrics_profile.service is match('^[a-z0-9][a-z0-9-]*$')
+      - service_metrics_profile.probes | default([]) | type_debug == 'list'
+      - service_metrics_profile.mounts | default([]) | type_debug == 'list'
+      - service_metrics_profile.probes | default([]) | length + service_metrics_profile.mounts | default([]) | length > 0
+      - service_metrics_textfile_directory is match('^/')
+    quiet: true
+  no_log: true
+
+# Require the existing exporter directory.
+# Проверяем каталог действующего экспортера.
+- name: Inspect the service metrics textfile directory
+  ansible.builtin.stat:
+    path: "{{ service_metrics_textfile_directory }}"
+  register: service_metrics_textfile
+
+# Detect a missing or misconfigured exporter.
+# Обнаруживаем отсутствие каталога экспортера.
+- name: Require the node exporter textfile directory
+  ansible.builtin.assert:
+    that: service_metrics_textfile.stat.isdir | default(false)
+    quiet: true
+
+# Install the local probe runner.
+# Устанавливаем локальный сборщик проб.
+- name: Install service metrics collector
+  ansible.builtin.copy:
+    src: "service-metrics.py"
+    dest: "/usr/local/bin/service-metrics"
+    owner: root
+    group: root
+    mode: "0755"
+  register: service_metrics_runner
+
+# Install the public trust anchor used by local HTTPS probes.
+# Устанавливаем публичный сертификат для локальных HTTPS-проб.
+- name: Install service metrics public CA
+  ansible.builtin.copy:
+    src: "{{ service_metrics_ca_source }}"
+    dest: "/etc/service-metrics-ca.pem"
+    owner: root
+    group: root
+    mode: "0644"
+  when: service_metrics_ca_source is not none
+
+# Protect settings that can contain credentials for local probes.
+# Защищаем настройки, которые могут содержать учётные данные локальных проб.
+- name: Configure service metrics probes
+  ansible.builtin.copy:
+    content: >-
+      {{ service_metrics_profile | combine({'directory': service_metrics_textfile_directory}) | to_nice_json(indent=2) }}
+    dest: "/etc/service-metrics.json"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+  register: service_metrics_config
+
+# Install the service and its timer.
+# Устанавливаем службу и таймер.
+- name: Install service metrics units
+  ansible.builtin.copy:
+    src: "{{ service_metrics_unit }}"
+    dest: "/etc/systemd/system/{{ service_metrics_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ service_metrics_units }}"
+  loop_control:
+    loop_var: service_metrics_unit
+  register: service_metrics_unit_result
+  notify: Reload service metrics units
+
+# Load unit changes before enabling the timer.
+# Загружаем изменённые юниты до включения таймера.
+- name: Load the service metrics units
+  ansible.builtin.meta: flush_handlers
+
+# Ensure collection continues after reboot.
+# Обеспечиваем продолжение сбора после перезагрузки.
+- name: Enable the service metrics timer
+  ansible.builtin.systemd_service:
+    name: "service-metrics.timer"
+    state: started
+    enabled: true
+  when: not ansible_check_mode or not service_metrics_unit_result.changed
+  register: service_metrics_timer
+
+# Report changes without showing probe settings or payloads.
+# Сообщаем об изменениях без вывода настроек или ответов проб.
+- name: Report service metrics probe changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} service metrics configuration."
+  when:
+    - service_metrics_debug_mode | bool
+    - >-
+      (service_metrics_runner is defined and service_metrics_runner is changed)
+      or (service_metrics_config is defined and service_metrics_config is changed)
+      or (service_metrics_unit_result is defined and service_metrics_unit_result is changed)
+      or (service_metrics_timer is defined and service_metrics_timer is changed)
+  tags: [debug]

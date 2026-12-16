@@ -1,0 +1,7 @@
+[Unit]
+Description=Publish local service and mount checks for Prometheus
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/service-metrics
+TimeoutStartSec=50
