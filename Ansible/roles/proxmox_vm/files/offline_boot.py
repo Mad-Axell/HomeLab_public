@@ -28,7 +28,7 @@ def configuration(vmid):
         return None
     fields = dict(line.split(": ", 1) for line in result.stdout.splitlines()
                   if ": " in line and not line.startswith("#"))
-    fields["notes"] = unquote("\n".join(line[1:] for line in result.stdout.splitlines() if line.startswith("#")))
+    fields["notes"] = unquote(fields.get("description", ""))
     return fields
 
 
