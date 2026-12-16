@@ -107,6 +107,21 @@
       when: jellyfin_owner_login.json.AccessToken is defined
       no_log: true
 
+# Confirm the closed session cannot read the administrator's profile.
+# Подтверждаем, что завершённый сеанс не может прочитать профиль администратора.
+- name: Verify that Jellyfin rejects the logged-out session
+  ansible.builtin.uri:
+    url: "{{ jellyfin_owner_api_url }}/Users/Me"
+    use_proxy: false
+    follow_redirects: none
+    headers:
+      Authorization: '{{ jellyfin_owner_client_header }}, Token="{{ jellyfin_owner_login.json.AccessToken }}"'
+    status_code: [401, 403]
+  when:
+    - not ansible_check_mode
+    - jellyfin_owner_login.json.AccessToken is defined
+  no_log: true
+
 # Report only the change in wizard state without exposing account details.
 # Сообщаем только об изменении состояния мастера без данных учётной записи.
 - name: Display the Jellyfin startup wizard change

@@ -139,4 +139,4 @@ jellyfin_owner_password_var: null
 
 # String. Device identity for the short-lived local acceptance session.
 # Строка. Идентификатор устройства для временного локального сеанса проверки.
-jellyfin_owner_client_header: 'MediaBrowser Client="Ansible", Device="Local acceptance", DeviceId="jellyfin-local-acceptance", Version="1.0"'
+jellyfin_owner_client_header: "MediaBrowser Client=\"Ansible\", Device=\"Local acceptance\", DeviceId=\"jellyfin-local-acceptance\", Version=\"1.0\""
