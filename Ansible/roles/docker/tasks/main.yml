@@ -44,9 +44,9 @@
 # Регистрация официального репозитория Docker для текущего релиза Debian.
 - name: Configure Docker APT repository
   ansible.builtin.copy:
-    content: >-
+    content: >
       deb [arch={{ docker_apt_architecture }} signed-by=/etc/apt/keyrings/docker.asc]
-      {{ docker_repository_url }} {{ ansible_facts.distribution_release }} stable{{ '\n' }}
+      {{ docker_repository_url }} {{ ansible_facts.distribution_release }} stable
     dest: "/etc/apt/sources.list.d/docker.list"
     mode: "0644"
   register: docker_repository_result
