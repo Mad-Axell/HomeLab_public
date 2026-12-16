@@ -14,6 +14,9 @@
       - yandex_rclone_min_available_bytes | int > 0
       - yandex_rclone_guard_timeout | int > 0
       - yandex_rclone_guard_interval | int > 0
+      - yandex_rclone_guard_failures | int > 0
+      - yandex_rclone_guard_startup_probes | int > 0
+      - yandex_rclone_writer_stop_seconds | int > 0
       - (yandex_rclone_mount_point ~ '/') in yandex_rclone_backup_dir
       - (yandex_rclone_service_user | trim | length) > 0
       - (yandex_rclone_service_group | trim | length) > 0
@@ -107,14 +110,32 @@
 # Проверяем точку монтирования перед обращением к носителю.
 - name: Read the current Yandex share mount
   ansible.builtin.command:
-    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE", "--mountpoint", "{{ yandex_rclone_mount_point }}"]
+    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE,OPTIONS", "--mountpoint", "{{ yandex_rclone_mount_point }}"]
   changed_when: false
   check_mode: false
   register: yandex_rclone_current_mount
   failed_when: >-
     yandex_rclone_current_mount.rc not in [0, 1]
     or (yandex_rclone_current_mount.rc == 0
-      and yandex_rclone_current_mount.stdout | trim != yandex_rclone_mount_source ~ ' ' ~ yandex_rclone_mount_fstype)
+      and yandex_rclone_current_mount.stdout.split()[0:2] != [yandex_rclone_mount_source, yandex_rclone_mount_fstype])
+
+# Identify the active mount profile before deciding whether replacement is needed.
+# Сверяем профиль действующего монтирования перед решением о его замене.
+- name: Read the active Yandex mount options
+  ansible.builtin.set_fact:
+    yandex_rclone_live_mount_options: "{{ (yandex_rclone_current_mount.stdout.split() | last | default('')).split(',') }}"
+    yandex_rclone_required_live_options: "{{ ['vers=' ~ yandex_rclone_smb_version, 'seal', 'nosuid', 'nodev', 'noexec', 'echo_interval=5'] }}"
+
+# Require consent before unmounting a running host's obsolete CIFS view.
+# Требуем согласование перед отключением устаревшего CIFS-монтирования.
+- name: Require approval for a live Yandex share change
+  ansible.builtin.assert:
+    that: yandex_rclone_live_remount_apply | bool
+    fail_msg: "The active CIFS profile needs a controlled unmount before the new profile can be applied."
+  when:
+    - not ansible_check_mode
+    - yandex_rclone_current_mount.rc == 0
+    - yandex_rclone_required_live_options | difference(yandex_rclone_live_mount_options) | length > 0
 
 # Create a protected fallback directory only when there is no share mounted.
 # Создаём закрытый нижний каталог, только если шара не смонтирована.
@@ -152,21 +173,34 @@
   diff: false
   register: yandex_rclone_credentials_result
 
-# Mount the Samba share; it is the local mirror of the Disk, not a backing store
-# the service could run without.
-# Монтирование шары Samba: это локальное зеркало Диска, а не хранилище, без
-# которого сервис мог бы работать.
-- name: Mount the Samba share
-  ansible.posix.mount:
-    path: "{{ yandex_rclone_mount_point }}"
-    src: "{{ yandex_rclone_mount_source }}"
-    fstype: "{{ yandex_rclone_mount_fstype }}"
-    opts: >-
+# Match the configured SMB profile and service identity in fstab.
+# Закрепляем SMB-профиль и учётную запись в fstab.
+- name: Build the Yandex mount options
+  ansible.builtin.set_fact:
+    yandex_rclone_effective_mount_options: >-
       credentials={{ yandex_rclone_credentials_path }},uid={{
       ansible_facts.getent_passwd[yandex_rclone_service_user][1] }},gid={{
       ansible_facts.getent_group[yandex_rclone_service_group][1] }},file_mode={{
       yandex_rclone_mount_file_mode }},dir_mode={{ yandex_rclone_mount_dir_mode }},vers={{
       yandex_rclone_smb_version }},{{ yandex_rclone_mount_static_options | join(',') }}
+
+# Replace an obsolete mount while its sole writer and timer are stopped.
+# Заменяем устаревшее монтирование после остановки писателя и таймера.
+- name: Replace the old Yandex CIFS profile
+  ansible.builtin.include_tasks: cifs_transition.yml
+  when:
+    - not ansible_check_mode
+    - yandex_rclone_current_mount.rc == 0
+    - yandex_rclone_required_live_options | difference(yandex_rclone_live_mount_options) | length > 0
+
+# Ensure the share is mounted and the expected profile persists across boots.
+# Проверяем монтирование шары и сохраняем нужный профиль для перезагрузок.
+- name: Mount the Samba share
+  ansible.posix.mount:
+    path: "{{ yandex_rclone_mount_point }}"
+    src: "{{ yandex_rclone_mount_source }}"
+    fstype: "{{ yandex_rclone_mount_fstype }}"
+    opts: "{{ yandex_rclone_effective_mount_options }}"
     state: mounted
   register: yandex_rclone_mount_result
 

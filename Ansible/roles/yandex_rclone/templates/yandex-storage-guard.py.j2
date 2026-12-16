@@ -3,9 +3,10 @@
 
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import sys
-import tempfile
+import time
 
 
 ROOT = Path({{ yandex_rclone_mount_point | to_json }})
@@ -16,34 +17,73 @@ MARKER_VALUE = {{ yandex_rclone_mount_marker_value | to_json }}
 MINIMUM_AVAILABLE = {{ yandex_rclone_min_available_bytes | int }}
 PROBE_TIMEOUT = {{ yandex_rclone_guard_timeout | int }}
 PROBE_INTERVAL = {{ yandex_rclone_guard_interval | int }}
+PROBE_FAILURES = {{ yandex_rclone_guard_failures | int }}
+STARTUP_PROBES = {{ yandex_rclone_guard_startup_probes | int }}
+WRITER_STOP_SECONDS = {{ yandex_rclone_writer_stop_seconds | int }}
 
 
 def verify_backing():
     result = subprocess.run(
-        ["/usr/bin/findmnt", "--uniq", "-rn", "-o", "SOURCE,FSTYPE,VFS-OPTIONS", "--mountpoint", ROOT],
+        ["/usr/bin/findmnt", "--uniq", "-rn", "-o", "ID,SOURCE,FSTYPE,OPTIONS", "--mountpoint", ROOT],
         capture_output=True, text=True, check=True,
     )
-    source, filesystem, options = result.stdout.split()
-    if source != SOURCE or filesystem != FILESYSTEM or "rw" not in options.split(","):
+    mount_id, source, filesystem, options = result.stdout.split()
+    required = {
+        "rw", "nosuid", "nodev", "noexec", "vers={{ yandex_rclone_smb_version }}", "cache=strict", "seal",
+        "uid={{ ansible_facts.getent_passwd[yandex_rclone_service_user][1] }}",
+        "gid={{ ansible_facts.getent_group[yandex_rclone_service_group][1] }}",
+    }
+    if source != SOURCE or filesystem != FILESYSTEM or not required.issubset(options.split(",")):
         raise RuntimeError("The live backup share has an unexpected source, type or mode")
+    return mount_id
 
 
-def probe():
-    verify_backing()
-    marker = ROOT / MARKER
-    with marker.open("rb") as handle:
-        if handle.read(512).decode("utf-8").strip() != MARKER_VALUE:
+def verify_marker(root):
+    with os.fdopen(os.open(MARKER, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=root), "rb") as marker:
+        if marker.read(512).decode("utf-8").strip() != MARKER_VALUE:
             raise RuntimeError("The backup share marker does not match the admitted backing")
 
-    space = os.statvfs(ROOT)
+    space = os.fstatvfs(root)
     if space.f_bavail * space.f_frsize < MINIMUM_AVAILABLE:
         raise RuntimeError("The backup share fell below its free-space reserve")
 
-    with tempfile.NamedTemporaryFile(prefix=".homelab-health-", dir=ROOT) as canary:
-        canary.write(b"yandex-mirror-storage-check\n")
-        canary.flush()
-        os.fsync(canary.fileno())
-    verify_backing()
+
+def verify_writes(root):
+    try:
+        os.mkdir(".homelab-health", mode=0o750, dir_fd=root)
+    except FileExistsError:
+        pass
+    directory = os.open(".homelab-health", os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
+    try:
+        name = f"probe-{secrets.token_hex(16)}"
+        nonce = os.urandom(64)
+        canary = os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+        try:
+            os.write(canary, nonce)
+            os.fsync(canary)
+            os.lseek(canary, 0, os.SEEK_SET)
+            if os.read(canary, len(nonce)) != nonce:
+                raise RuntimeError("The backup share did not return the probe data")
+        finally:
+            os.close(canary)
+            os.unlink(name, dir_fd=directory)
+    finally:
+        os.close(directory)
+
+
+def probe():
+    mount_id = verify_backing()
+    root = os.open(ROOT, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fdinfo = Path(f"/proc/self/fdinfo/{root}").read_text().splitlines()
+        if not any(row.split() == ["mnt_id:", mount_id] for row in fdinfo):
+            raise RuntimeError("The backup share mount changed before the probe")
+        verify_marker(root)
+        verify_writes(root)
+        if verify_backing() != mount_id:
+            raise RuntimeError("The backup share mount changed during the probe")
+    finally:
+        os.close(root)
 
 
 def run_probe(fence):
@@ -61,18 +101,26 @@ def supervise(command):
     fence = Path(os.environ["STATE_DIRECTORY"]) / "storage-fenced"
     if fence.exists():
         raise RuntimeError("The mirror is fenced after a stuck storage operation")
-    run_probe(fence)
+    for attempt in range(STARTUP_PROBES):
+        if attempt:
+            time.sleep(PROBE_INTERVAL)
+        run_probe(fence)
     writer = subprocess.Popen(command)
+    failures = 0
     while True:
         try:
             return writer.wait(timeout=PROBE_INTERVAL)
         except subprocess.TimeoutExpired:
             try:
                 run_probe(fence)
+                failures = 0
             except RuntimeError:
+                failures += 1
+                if failures < PROBE_FAILURES and not fence.exists():
+                    continue
                 writer.terminate()
                 try:
-                    writer.wait(timeout=PROBE_TIMEOUT)
+                    writer.wait(timeout=WRITER_STOP_SECONDS)
                 except subprocess.TimeoutExpired:
                     fence.touch()
                     writer.kill()
