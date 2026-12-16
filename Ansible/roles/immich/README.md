@@ -11,6 +11,8 @@ An optional fixture run exercises the released application API with synthetic im
 The guarded profile uses one Compose controller and verifies CIFS inside the container.
 Ревизия ML может быть закреплена под подготовленный кэш моделей.
 The ML model revision can be pinned to match the staged cache.
+Защищённый профиль может установить проверенный архив моделей в отдельный кэш.
+The guarded profile can install a verified model archive into a dedicated cache.
 
 ## Русский
 

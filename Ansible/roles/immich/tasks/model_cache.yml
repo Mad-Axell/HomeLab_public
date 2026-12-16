@@ -1,0 +1,100 @@
+---
+# Verify the cache is on its dedicated mount before storing any model files.
+# Проверяем отдельное монтирование кэша до записи файлов моделей.
+- name: Check that the Immich model cache is mounted
+  ansible.builtin.command:
+    argv: ["/usr/bin/findmnt", "--noheadings", "--mountpoint", "{{ immich_ml_cache_dir }}"]
+  changed_when: false
+  check_mode: false
+
+# Detect a completed extraction of this exact archive.
+# Проверяем завершённую распаковку именно этого архива.
+- name: Read the Immich model bundle marker
+  ansible.builtin.stat:
+    path: "{{ immich_ml_cache_dir }}/.homelab-bundle-{{ immich_ml_model_bundle.sha256 }}"
+  register: immich_ml_cache_ready
+
+# Assemble the cache only when this artifact has not been installed.
+# Собираем кэш, если этот архив ещё не установлен.
+- name: Populate the Immich model cache
+  when: not ansible_check_mode and not immich_ml_cache_ready.stat.exists
+  block:
+    # Copy the vendor archive to the project directory for verification.
+    # Передаём архив поставщика в каталог проекта для сверки.
+    - name: Stage the Immich model archive
+      ansible.builtin.copy:
+        src: "{{ immich_ml_model_bundle.source }}"
+        dest: "{{ immich_project_directory }}/.model-bundle.tar"
+        owner: root
+        group: root
+        mode: "0600"
+
+    # Read the transferred SHA-256 before opening the archive.
+    # Считываем SHA-256 после передачи и перед открытием архива.
+    - name: Calculate the Immich model archive checksum
+      ansible.builtin.stat:
+        path: "{{ immich_project_directory }}/.model-bundle.tar"
+        checksum_algorithm: sha256
+      register: immich_ml_archive
+
+    # Reject an archive that differs from the accepted vendor artifact.
+    # Отклоняем архив, если он отличается от принятого артефакта поставщика.
+    - name: Require the verified Immich model archive
+      ansible.builtin.assert:
+        that: immich_ml_archive.stat.checksum == immich_ml_model_bundle.sha256
+
+    # Identify an active controller before replacing its model files.
+    # Определяем активный контроллер перед заменой его файлов моделей.
+    - name: Identify the running Immich services
+      ansible.builtin.service_facts:
+      register: immich_ml_service_facts
+
+    # Stop active workers while replacing the cache.
+    # Останавливаем активные процессы на время замены кэша.
+    - name: Stop the guarded Immich service during cache installation
+      ansible.builtin.systemd_service:
+        name: immich-guarded.service
+        state: stopped
+      when: immich_ml_service_facts.ansible_facts.services.get('immich-guarded.service', {}).get('state') == 'running'
+
+    # Extract the accepted model layout onto the dedicated cache volume.
+    # Распаковываем проверенную структуру моделей на отдельный том кэша.
+    - name: Extract the Immich model archive
+      ansible.builtin.unarchive:
+        src: "{{ immich_project_directory }}/.model-bundle.tar"
+        dest: "{{ immich_ml_cache_dir }}"
+        remote_src: true
+        owner: root
+        group: root
+
+    # Mark extraction complete only after the unpack succeeded.
+    # Записываем метку только после успешной распаковки.
+    - name: Record the installed Immich model archive
+      ansible.builtin.copy:
+        dest: "{{ immich_ml_cache_dir }}/.homelab-bundle-{{ immich_ml_model_bundle.sha256 }}"
+        content: "{{ immich_ml_model_bundle.sha256 }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload the Immich storage controller
+      register: immich_ml_bundle_result
+
+# Reclaim transient archive storage once the installed cache is available.
+# Освобождаем место временного архива после подготовки кэша.
+- name: Remove the staged Immich model archive
+  ansible.builtin.file:
+    path: "{{ immich_project_directory }}/.model-bundle.tar"
+    state: absent
+  when: not ansible_check_mode
+
+# Report planned and completed model installations without listing cache files.
+# Сообщаем о планируемой и завершённой установке без списка файлов кэша.
+- name: Display the Immich model cache changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD INSTALL' if ansible_check_mode else 'INSTALLED' }} the verified Immich model cache."
+  when:
+    - immich_debug_mode
+    - >-
+      (ansible_check_mode and immich_ml_cache_ready is defined and not immich_ml_cache_ready.stat.exists)
+      or (immich_ml_bundle_result is defined and immich_ml_bundle_result.changed)
+  tags: [debug]

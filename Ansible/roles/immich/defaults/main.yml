@@ -99,6 +99,10 @@ immich_ml_image: "ghcr.io/immich-app/immich-machine-learning:release"
 # Строка или null. Ревизия, соответствующая подготовленному кэшу моделей.
 immich_ml_model_revision: null
 
+# Map or null. Trusted controller archive path and SHA-256 for the guarded model cache.
+# Словарь или null. Путь доверенного архива на контроллере и SHA-256 для кэша моделей.
+immich_ml_model_bundle: null
+
 # Integer. Host port publishing the Immich web interface.
 # Целое число. Порт хоста, публикующий веб-интерфейс Immich.
 immich_web_port: 2283

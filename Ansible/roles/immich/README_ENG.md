@@ -39,6 +39,15 @@ Docker, with a synthetic backing probe and writer.
 
 ### Guarded profile
 
+The optional `immich_ml_model_bundle` map supplies an absolute archive
+`source` on the controller and its `sha256`. The role checks the cache is
+mounted separately, verifies the transferred archive, extracts it into
+the cache and records its digest. It stops active Immich workers for a
+bundle change. Equipped with a bundle, the ML service skips model hub
+downloads. A live guarded deployment pulls missing pinned images before
+starting the controller. Check mode previews cache installation and skips
+archive transfer and image downloads.
+
 The optional guarded profile uses digest-pinned images and existing
 mounts for `/data` and the machine-learning cache. The controller starts
 Compose and checks storage on startup and at runtime. The server entry

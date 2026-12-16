@@ -57,6 +57,24 @@
   register: immich_guard_unit_result
   notify: Reload the Immich storage controller
 
+# Populate the dedicated cache before the controller can launch the ML container.
+# Заполняем отдельный кэш до того, как контроллер запустит контейнер ML.
+- name: Install the pinned Immich model cache
+  ansible.builtin.include_tasks: model_cache.yml
+  when: immich_ml_model_bundle is not none
+
+# Pull pinned images outside the bounded controller loop.
+# Загружаем закреплённые образы вне цикла контроллера с жёстким таймаутом.
+- name: Pull the pinned Immich Compose images
+  community.docker.docker_compose_v2_pull:
+    project_src: "{{ immich_project_directory }}"
+    project_name: "{{ immich_compose_name }}"
+    policy: missing
+  when:
+    - immich_state == 'present'
+    - not ansible_check_mode
+  register: immich_guard_pull_result
+
 # Apply unit definitions and pending profile changes before convergence.
 # Загружаем определения юнитов и несохранённые изменения профиля перед проверкой состояния.
 - name: Load the Immich guarded unit
@@ -84,5 +102,6 @@
       or (immich_db_ca_result is defined and immich_db_ca_result.changed)
       or (immich_guard_config_result is defined and immich_guard_config_result.changed)
       or (immich_guard_unit_result is defined and immich_guard_unit_result.changed)
+      or (immich_guard_pull_result is defined and immich_guard_pull_result.changed)
       or (immich_guard_service_result is defined and immich_guard_service_result.changed)
   tags: [debug]

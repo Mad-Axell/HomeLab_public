@@ -4,6 +4,7 @@ services:
     container_name: immich-server
 {% if immich_storage_guard %}
     restart: "no"
+    pull_policy: never
     entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/immich-storage/require-media-bind.sh"]
     command: ["start.sh"]
     env_file:
@@ -54,6 +55,9 @@ services:
     environment:
 {% if immich_storage_guard %}
       TZ: {{ immich_timezone | to_json }}
+{% if immich_ml_model_bundle is not none %}
+      HF_HUB_OFFLINE: "1"
+{% endif %}
 {% endif %}
 {% if immich_ml_model_revision is not none %}
       MACHINE_LEARNING_MODEL_REVISION: {{ immich_ml_model_revision | to_json }}
@@ -61,6 +65,7 @@ services:
 {% endif %}
 {% if immich_storage_guard %}
     restart: "no"
+    pull_policy: never
     volumes:
       - type: bind
         source: {{ immich_ml_cache_dir | to_json }}

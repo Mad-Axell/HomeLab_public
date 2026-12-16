@@ -15,6 +15,10 @@
       - immich_redis_database is none or (immich_redis_database is integer and immich_redis_database >= 0)
       - immich_db_password_var is not none
       - immich_ml_model_revision is none or (immich_ml_model_revision is string and immich_ml_model_revision is match('^[a-zA-Z0-9._-]+$'))
+      - >-
+        immich_ml_model_bundle is none or (immich_storage_guard and immich_ml_model_bundle is mapping
+          and immich_ml_model_bundle.source is string and immich_ml_model_bundle.source.startswith('/')
+          and immich_ml_model_bundle.sha256 is match('^[a-f0-9]{64}$'))
       - not (immich_manage_database | bool) or immich_db_admin_password_var is not none
       - >-
         not immich_storage_guard or (immich_storage_source is string and immich_storage_marker is string
