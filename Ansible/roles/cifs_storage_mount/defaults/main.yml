@@ -34,3 +34,25 @@ cifs_storage_mount_read_only: true
 # Boolean. Report configuration changes under the debug tag.
 # Логическое значение. Сообщать об изменениях с тегом debug.
 cifs_storage_mount_debug_mode: false
+
+# Integer or null. Proxmox guest that depends on the verified host mount.
+# Целое число или null. Гость Proxmox, зависящий от проверенного монтирования хоста.
+cifs_storage_mount_guest_vmid: null
+
+# String. Installed verifier path when a Proxmox guest uses the backing.
+# Строка. Путь установленного скрипта проверки для гостя Proxmox.
+cifs_storage_mount_guard_path: "/usr/local/sbin/cifs-backing-probe-{{ cifs_storage_mount_guest_vmid }}"
+
+# List of strings. Common arguments for the backing verifier.
+# Список строк. Общие аргументы проверки носителя.
+cifs_storage_mount_probe_args:
+  - "--path"
+  - "{{ cifs_storage_mount_path }}"
+  - "--source"
+  - "{{ cifs_storage_mount_source }}"
+  - "--marker"
+  - "{{ cifs_storage_mount_marker }}"
+  - "--uid"
+  - "{{ cifs_storage_mount_uid | string }}"
+  - "--gid"
+  - "{{ cifs_storage_mount_gid | string }}"

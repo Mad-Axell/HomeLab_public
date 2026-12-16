@@ -1,0 +1,7 @@
+[Unit]
+RequiresMountsFor={{ cifs_storage_mount_path }}
+BindsTo={{ cifs_storage_mount_unit.stdout }}
+After={{ cifs_storage_mount_unit.stdout }}
+
+[Service]
+ExecStartPre=/usr/bin/timeout --kill-after=1 5 {{ cifs_storage_mount_guard_path }} {{ cifs_storage_mount_probe_args | map('string') | map('quote') | join(' ') }} {{ '--read-only' if cifs_storage_mount_read_only else '--write' }}

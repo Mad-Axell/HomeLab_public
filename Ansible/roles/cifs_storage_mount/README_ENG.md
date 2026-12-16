@@ -6,8 +6,15 @@ encryption. It keeps credentials in a root-only file and adds the mount to
 or fstab entry with a different source or filesystem is rejected. The role
 checks the effective mount and the existing backing marker after mounting.
 It requires root on a Debian-family host with a CIFS-capable kernel and uses
-the `ansible.posix` collection. Consumer startup and runtime fencing are the
-responsibility of the consumer's storage lifecycle.
+the `ansible.posix` collection. The verifier checks the mount generation,
+ownership and marker through file descriptors.
+
+On Proxmox, a configured guest VMID adds a systemd dependency on the
+mount and an independent pre-start check. For a writable share, the
+pre-start check writes a nonce in `.homelab-health`, calls fsync, reads
+it back and removes the nonce. The guest binds to the host mount unit.
+The application still needs its own lifecycle for runtime I/O failure
+while the mount unit remains active.
 
 | Input | Type and default | Purpose |
 |---|---|---|
@@ -20,6 +27,9 @@ responsibility of the consumer's storage lifecycle.
 | `cifs_storage_mount_gid` | integer, 0 | GID appearing on the client |
 | `cifs_storage_mount_read_only` | boolean, true | Mount the share read-only |
 | `cifs_storage_mount_debug_mode` | boolean, false | Report configuration changes with the `debug` tag |
+| `cifs_storage_mount_guest_vmid` | integer or null, null | Attach the host mount and pre-start probe to one Proxmox guest |
+| `cifs_storage_mount_guard_path` | string | Installed verifier path, by default `/usr/local/sbin/cifs-backing-probe-<VMID>` |
+| `cifs_storage_mount_probe_args` | list of strings | Internal arguments derived from the source, path, marker and numeric ownership |
 | `vault_cifs_storage_mount_password` | secret string, required | Password supplied by the calling play |
 
 ```yaml
@@ -38,5 +48,6 @@ responsibility of the consumer's storage lifecycle.
 ```
 
 Check mode previews package, directory, credentials and fstab changes.
-The marker is verified only during a live run. Credentials are excluded from
-diff output.
+The optional verifier and systemd directory are also previewed. The unit
+file preview requires an existing drop-in directory. Live identity and I/O
+probes run only during a live run. Credentials are excluded from diff output.

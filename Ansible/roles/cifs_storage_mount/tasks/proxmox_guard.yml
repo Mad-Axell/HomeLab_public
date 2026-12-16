@@ -1,0 +1,44 @@
+---
+# Resolve the mount unit to bind the guest lifecycle to this backing.
+# Определяем юнит монтирования для привязки жизненного цикла гостя к носителю.
+- name: Resolve the CIFS systemd mount unit
+  ansible.builtin.command:
+    argv: [systemd-escape, "--path", "--suffix=mount", "{{ cifs_storage_mount_path }}"]
+  changed_when: false
+  check_mode: false
+  register: cifs_storage_mount_unit
+
+# Persist the same verifier used by the current role.
+# Устанавливаем тот же скрипт проверки, который использует роль.
+- name: Install the Proxmox CIFS backing verifier
+  ansible.builtin.copy:
+    src: verify_backing.py
+    dest: "{{ cifs_storage_mount_guard_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+  register: cifs_storage_mount_guard_script
+
+# Prepare the dependency directory for this guest.
+# Готовим каталог зависимостей этого гостя.
+- name: Create the Proxmox storage dependency directory
+  ansible.builtin.file:
+    path: "/etc/systemd/system/pve-container@{{ cifs_storage_mount_guest_vmid }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  register: cifs_storage_mount_guard_directory
+
+# Make each start and the mount unit loss take effect on this guest.
+# Подключаем проверку к запуску гостя и связываем его с юнитом монтирования.
+- name: Configure the Proxmox guest storage dependency
+  ansible.builtin.template:
+    src: pve-cifs-mount.conf.j2
+    dest: "/etc/systemd/system/pve-container@{{ cifs_storage_mount_guest_vmid }}.service.d/cifs-storage.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode or not cifs_storage_mount_guard_directory.changed
+  register: cifs_storage_mount_guard_config
+  notify: Reload CIFS storage unit definitions

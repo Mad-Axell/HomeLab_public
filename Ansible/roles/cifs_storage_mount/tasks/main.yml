@@ -14,6 +14,8 @@
       - cifs_storage_mount_uid is integer and cifs_storage_mount_uid >= 0
       - cifs_storage_mount_gid is integer and cifs_storage_mount_gid >= 0
       - cifs_storage_mount_read_only is boolean
+      - cifs_storage_mount_guest_vmid is none or (cifs_storage_mount_guest_vmid is integer and cifs_storage_mount_guest_vmid >= 100)
+      - cifs_storage_mount_guest_vmid is none or cifs_storage_mount_guard_path is match('^/usr/local/sbin/[A-Za-z0-9._-]+$')
       - vault_cifs_storage_mount_password is defined and vault_cifs_storage_mount_password is string
       - vault_cifs_storage_mount_password | length > 0
       - "'\n' not in vault_cifs_storage_mount_password and '\r' not in vault_cifs_storage_mount_password"
@@ -115,51 +117,23 @@
     state: mounted
   register: cifs_storage_mount_result
 
-# Verify the active filesystem before reading the backing marker.
-# Проверяем активную файловую систему перед чтением метки носителя.
-- name: Verify the live SMB mount
-  ansible.builtin.command:
-    argv: [findmnt, "-rn", "-o", "SOURCE,FSTYPE,OPTIONS,ID", "--mountpoint", "{{ cifs_storage_mount_path }}"]
-  changed_when: false
-  register: cifs_storage_mount_live
-  failed_when: >-
-    cifs_storage_mount_live.rc != 0 or cifs_storage_mount_live.stdout_lines | length != 1
-    or cifs_storage_mount_live.stdout.split()[:2] != [cifs_storage_mount_source, 'cifs']
-    or (['vers=3.1.1', 'seal', 'nosuid', 'nodev', 'noexec',
-         ('ro' if cifs_storage_mount_read_only else 'rw'),
-         'uid=' ~ cifs_storage_mount_uid, 'gid=' ~ cifs_storage_mount_gid]
-        | difference(cifs_storage_mount_live.stdout.split()[2].split(','))) | length > 0
+# Verify the active filesystem and pinned backing before exposing it to a guest.
+# ??????? ???????? ???????????? ? ???????? ????? ????????? ?????.
+- name: Verify the expected CIFS backing
+  ansible.builtin.script:
+    cmd: >-
+      verify_backing.py {{ cifs_storage_mount_probe_args | map('string') | map('quote') | join(' ') }}
+      {{ '--read-only' if cifs_storage_mount_read_only else ('--write' if cifs_storage_mount_guest_vmid is not none else '') }}
+    executable: /usr/bin/python3
+  changed_when: "'Created the verified CIFS probe directory' in cifs_storage_mount_backing_result.stdout"
+  register: cifs_storage_mount_backing_result
   when: not ansible_check_mode
 
-# Compare the backing label before the share can be handed to the consumer.
-# Сверяем метку носителя перед передачей шары потребителю.
-- name: Verify the expected CIFS backing marker
-  ansible.builtin.command:
-    argv:
-      - timeout
-      - "--kill-after=1"
-      - "5"
-      - python3
-      - "-c"
-      - |
-        import os
-        import stat
-        import sys
-
-        with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as marker:
-            if not stat.S_ISREG(os.fstat(marker.fileno()).st_mode):
-                raise SystemExit("Backing marker is not a regular file")
-            with open(f"/proc/self/fdinfo/{marker.fileno()}", encoding="ascii") as info:
-                mount_id = next(line.split()[1] for line in info if line.startswith("mnt_id:"))
-            if mount_id != sys.argv[2]:
-                raise SystemExit("Backing marker is on a different mount")
-            if marker.read(513).decode("utf-8").strip() != sys.argv[3]:
-                raise SystemExit("Backing marker differs from the expected storage identity")
-      - "{{ cifs_storage_mount_path }}/.homelab-storage-id"
-      - "{{ cifs_storage_mount_live.stdout.split()[-1] }}"
-      - "{{ cifs_storage_mount_marker }}"
-  changed_when: false
-  when: not ansible_check_mode
+# Attach the verified mount as a requirement for the selected Proxmox guest.
+# ??????????? ??????????? ???????????? ? ?????????? ????? Proxmox.
+- name: Configure the Proxmox storage dependency
+  ansible.builtin.include_tasks: proxmox_guard.yml
+  when: cifs_storage_mount_guest_vmid is not none
 
 # Report only changed resources without exposing credentials.
 # Сообщаем только об изменениях, без раскрытия учётных данных.
@@ -173,4 +147,8 @@
       or (cifs_storage_mount_directory is defined and cifs_storage_mount_directory.changed)
       or (cifs_storage_mount_credentials is defined and cifs_storage_mount_credentials.changed)
       or (cifs_storage_mount_result is defined and cifs_storage_mount_result.changed)
+      or (cifs_storage_mount_backing_result is defined and cifs_storage_mount_backing_result.changed)
+      or (cifs_storage_mount_guard_script is defined and cifs_storage_mount_guard_script.changed)
+      or (cifs_storage_mount_guard_directory is defined and cifs_storage_mount_guard_directory.changed)
+      or (cifs_storage_mount_guard_config is defined and cifs_storage_mount_guard_config.changed)
   tags: [debug]
