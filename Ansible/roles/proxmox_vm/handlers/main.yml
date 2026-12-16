@@ -1,9 +1,0 @@
----
-# Restart only the selected HAOS Core after its configuration is verified.
-# Перезапускаем только выбранный HAOS Core после проверки его конфигурации.
-- name: Restart HAOS Core after applying the listener
-  ansible.builtin.command:
-    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "70", --, ha, core, restart]
-  register: proxmox_vm_haos_http_restart
-  changed_when: proxmox_vm_haos_http_restart.rc == 0 and ((proxmox_vm_haos_http_restart.stdout | from_json).exitcode | default(1)) == 0
-  failed_when: proxmox_vm_haos_http_restart.rc != 0 or ((proxmox_vm_haos_http_restart.stdout | from_json).exitcode | default(1)) != 0

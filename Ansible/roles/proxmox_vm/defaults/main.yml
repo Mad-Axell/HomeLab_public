@@ -155,3 +155,7 @@ proxmox_vm_http_firewall: "/nodes/{{ inventory_hostname }}/qemu/{{ proxmox_vm_ht
 # List of mappings. Current guest firewall rules read by the HAOS access tasks.
 # Список словарей. Текущие правила файрвола гостя для настройки доступа к HAOS.
 proxmox_vm_haos_http_list: "{{ proxmox_vm_haos_http_rules.stdout | from_json }}"
+
+# String. Already enrolled Home Assistant owner for the initial local port configuration.
+# Строка. Зарегистрированный владелец Home Assistant для первоначальной настройки порта.
+proxmox_vm_haos_http_admin_user: null

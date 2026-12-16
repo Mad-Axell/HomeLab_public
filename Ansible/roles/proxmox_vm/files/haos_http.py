@@ -1,37 +1,92 @@
-"""Set a previously unmanaged Home Assistant Core listener port."""
+"""Configure and confirm the native HAOS HTTP settings over loopback."""
 
-from pathlib import Path
-import os
+import asyncio
+import json
 import sys
-import tempfile
 
-import yaml
+from aiohttp import ClientError, ClientSession, ClientTimeout, ClientWSTimeout
 
 
-port = int(sys.argv[1])
-configuration = Path("/config/configuration.yaml")
-original = configuration.read_text(encoding="utf-8")
-parsed = yaml.compose(original)
-if parsed is not None:
-    for key, settings in parsed.value:
-        if key.value != "http":
-            continue
-        if isinstance(settings, yaml.MappingNode):
-            for name, value in settings.value:
-                if name.value == "server_port" and value.value == str(port):
-                    sys.exit(0)
-        sys.exit("An existing HTTP configuration requires explicit coordination")
+async def post(session, url, field, payload):
+    async with session.post(url, **{field: payload}, allow_redirects=False) as response:
+        if response.status != 200:
+            raise RuntimeError(f"Local authentication operation failed ({response.status})")
+        return await response.json()
 
-metadata = configuration.stat()
-with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=configuration.parent, delete=False) as update:
-    temporary = Path(update.name)
-    update.write(f"{original.rstrip()}\n\nhttp:\n  server_port: {port}\n")
 
-try:
-    os.chmod(temporary, metadata.st_mode & 0o777)
-    os.chown(temporary, metadata.st_uid, metadata.st_gid)
-    temporary.replace(configuration)
-finally:
-    temporary.unlink(missing_ok=True)
+async def login(session, base, credentials):
+    client_id = base + "/"
+    data = {"client_id": client_id, "redirect_uri": client_id, "handler": ["homeassistant", None]}
+    flow = await post(session, base + "/auth/login_flow", "json", data)
+    result = await post(session, base + "/auth/login_flow/" + flow["flow_id"], "json",
+                        {"client_id": client_id, **credentials})
+    if result.get("type") != "create_entry":
+        raise RuntimeError("The enrollment owner requires interactive authentication")
+    return await post(session, base + "/auth/token", "data",
+                      {"grant_type": "authorization_code", "code": result["result"], "client_id": client_id})
 
-print("CONFIG_UPDATED", flush=True)
+
+async def websocket_call(session, base, token, message):
+    timeout = ClientWSTimeout(ws_receive=8, ws_close=2)
+    async with session.ws_connect(base + "/api/websocket", timeout=timeout) as socket:
+        if (await socket.receive_json())["type"] != "auth_required":
+            raise RuntimeError("Unexpected Core WebSocket authentication handshake")
+        await socket.send_json({"type": "auth", "access_token": token})
+        if (await socket.receive_json())["type"] != "auth_ok":
+            raise RuntimeError("Core rejected the temporary enrollment session")
+        await socket.send_json({"id": 1, **message})
+        result = await socket.receive_json()
+        if not result.get("success"):
+            code = result.get("error", {}).get("code", "unknown")
+            raise RuntimeError(f"Core rejected {message['type']} ({code})")
+        return result.get("result")
+
+
+async def healthy(session, base):
+    try:
+        async with session.get(base + "/auth/providers", allow_redirects=False) as response:
+            return response.status == 200 and isinstance(await response.json(), list)
+    except (ClientError, TimeoutError):
+        return False
+
+
+async def configure(current_port, wanted_port, credentials):
+    current = f"http://127.0.0.1:{current_port}"
+    wanted = f"http://127.0.0.1:{wanted_port}"
+    async with ClientSession(timeout=ClientTimeout(total=8), trust_env=False) as session:
+        if current == wanted and await healthy(session, wanted):
+            return
+        tokens = await login(session, current, credentials)
+        token = tokens["access_token"]
+        try:
+            status = await websocket_call(session, current, token, {"type": "http/config"})
+            if status["pending"] is not None:
+                raise RuntimeError("A separate Core HTTP configuration trial is already pending")
+            config = dict(status["stable"] or status["default"])
+            config["server_port"] = wanted_port
+            await websocket_call(session, current, token, {"type": "http/config/configure", "config": config})
+            for _ in range(24):
+                if await healthy(session, wanted):
+                    break
+                await asyncio.sleep(2)
+            else:
+                raise RuntimeError("Core did not serve its auth providers on the documented new port")
+            await websocket_call(session, wanted, token, {"type": "http/config/promote"})
+            print("CONFIG_UPDATED", flush=True)
+        finally:
+            revoke_url = wanted if await healthy(session, wanted) else current
+            async with session.post(revoke_url + "/auth/revoke", data={"token": tokens["refresh_token"]},
+                                    allow_redirects=False) as response:
+                if response.status != 200:
+                    raise RuntimeError("Core token revocation requires verification")
+            async with session.get(revoke_url + "/api/", headers={"Authorization": "Bearer " + token},
+                                   allow_redirects=False) as response:
+                if response.status != 401:
+                    raise RuntimeError("Core did not reject the revoked access token")
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(configure(int(sys.argv[1]), int(sys.argv[2]), json.load(sys.stdin)))
+    except (ClientError, KeyError, RuntimeError, TimeoutError, ValueError) as error:
+        sys.exit(str(error))

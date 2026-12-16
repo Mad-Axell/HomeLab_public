@@ -29,62 +29,84 @@
       - (proxmox_vm_http_firewall_options.stdout | from_json).policy_in == 'DROP'
     quiet: true
 
-# Set the documented port in the Core configuration while preserving the original file.
-# Задаём порт в конфигурации Core с сохранением исходного содержимого файла.
-- name: Configure the HAOS Core listener through the guest agent
+# Discover the Core listener and locally installed image from Supervisor.
+# Определяем текущий порт и локальный образ Core через Supervisor.
+- name: Read the HAOS Core listener and image
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "12", --, ha, core, info, --raw-json]
+  register: proxmox_vm_haos_http_info
+  changed_when: false
+  failed_when: proxmox_vm_haos_http_info.rc != 0 or ((proxmox_vm_haos_http_info.stdout | from_json).exitcode | default(1)) != 0
+  when: not ansible_check_mode
+
+# Remove precisely the ignored YAML stanza written during the initial attempt.
+# Удаляем только проигнорированный YAML-блок из первоначальной попытки.
+- name: Remove the obsolete HAOS enrollment YAML stanza
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "15", --,
+           docker, exec, homeassistant, python3, -c,
+           "{{ lookup('ansible.builtin.file', role_path ~ '/files/haos_http_cleanup.py') }}",
+           "{{ proxmox_vm_haos_http_port }}"]
+  register: proxmox_vm_haos_http_cleanup
+  changed_when: >-
+    proxmox_vm_haos_http_cleanup.rc == 0
+    and 'REMOVED' in (proxmox_vm_haos_http_cleanup.stdout | from_json)['out-data'] | default('')
+  failed_when: proxmox_vm_haos_http_cleanup.rc != 0 or ((proxmox_vm_haos_http_cleanup.stdout | from_json).exitcode | default(1)) != 0
+  when: not ansible_check_mode
+
+# Let Core stage, verify and promote its HTTP settings using an ephemeral loopback client.
+# Меняем и подтверждаем HTTP-настройки через временного клиента Core с доступом по loopback.
+- name: Apply and verify the supported HAOS HTTP settings
   ansible.builtin.command:
     argv:
       - qm
       - guest
       - exec
       - "{{ proxmox_vm_http_target.proxmox.vmid }}"
+      - --pass-stdin
+      - "1"
       - --timeout
-      - "20"
+      - "120"
       - --
       - docker
-      - exec
-      - homeassistant
+      - run
+      - --rm
+      - -i
+      - --pull
+      - never
+      - --network
+      - host
+      - --read-only
+      - --cap-drop
+      - ALL
+      - --security-opt
+      - "no-new-privileges"
+      - --memory
+      - 256m
+      - --entrypoint
       - python3
+      - "{{ proxmox_vm_haos_http_native.image ~ ':' ~ proxmox_vm_haos_http_native.version }}"
       - -c
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/haos_http.py') }}"
+      - "{{ proxmox_vm_haos_http_native.port }}"
       - "{{ proxmox_vm_haos_http_port }}"
+    stdin: >-
+      {{ {'username': proxmox_vm_haos_http_admin_user,
+          'password': vault_proxmox_vm_haos_http_password} | to_json }}
+  vars:
+    proxmox_vm_haos_http_native: "{{ ((proxmox_vm_haos_http_info.stdout | from_json)['out-data'] | from_json).data }}"
   register: proxmox_vm_haos_http_configured
+  no_log: true
+  diff: false
   changed_when: >-
     proxmox_vm_haos_http_configured.rc == 0
     and 'CONFIG_UPDATED' in (proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default('')
   failed_when: >-
     proxmox_vm_haos_http_configured.rc != 0
     or ((proxmox_vm_haos_http_configured.stdout | from_json).exitcode | default(1)) != 0
-  when: not ansible_check_mode
-
-# Check whether the documented port is already serving before requesting a restart.
-# Проверяем работу требуемого порта перед запросом перезапуска.
-- name: Check the HAOS Core listener before restart
-  ansible.builtin.command:
-    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "10", --,
-           curl, --silent, --show-error, --max-time, "6", --output, /dev/null, --write-out, "%{http_code}",
-           "http://127.0.0.1:{{ proxmox_vm_haos_http_port }}/auth/providers"]
-  register: proxmox_vm_haos_http_preflight
-  changed_when: false
-  when: not ansible_check_mode
-
-# Use Supervisor's configuration check before restarting Core.
-# Проверяем конфигурацию через Supervisor до перезапуска Core.
-- name: Validate the HAOS Core configuration
-  ansible.builtin.command:
-    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "75", --, ha, core, check]
-  register: proxmox_vm_haos_config_check
-  failed_when: proxmox_vm_haos_config_check.rc != 0 or (proxmox_vm_haos_config_check.stdout | from_json).exitcode | default(1) != 0
   when:
     - not ansible_check_mode
-    - (proxmox_vm_haos_http_preflight.stdout | from_json)['out-data'] | default('') != '200'
-  notify: Restart HAOS Core after applying the listener
-  changed_when: true
-
-# Run the pending Core restart before probing the new port.
-# Выполняем запланированный перезапуск Core до проверки нового порта.
-- name: Apply the pending HAOS handler
-  ansible.builtin.meta: flush_handlers
+    - proxmox_vm_haos_http_native.port | int != proxmox_vm_haos_http_port | int
 
 # Wait for Core to return the enrolled user's auth-provider list on the configured port.
 # Ждём, пока Core вернёт список способов входа владельца на заданном порту.
