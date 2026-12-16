@@ -119,7 +119,10 @@ async def configure(current_port, wanted_port, credentials):
             status = await websocket_call(session, current, token, {"type": "http/config"})
             if status["pending"] is not None:
                 raise RuntimeError("A separate Core HTTP configuration trial is already pending")
-            config = dict(status["stable"] or status["default"])
+            # Core includes trial metadata when reporting settings. Its input schema accepts only configuration.
+            metadata = {"created_at", "error", "error_message"}
+            config = {name: value for name, value in (status["stable"] or status["default"]).items()
+                      if name not in metadata}
             config["server_port"] = wanted_port
             print("STAGE_BIND", flush=True)
             await websocket_call(session, current, token, {"type": "http/config/configure", "config": config})
