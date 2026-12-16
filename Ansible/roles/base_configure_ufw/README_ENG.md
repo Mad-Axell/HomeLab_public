@@ -60,6 +60,7 @@ replacements first to keep the allowed traffic covered.
 ## Check mode and diff mode
 
 Package and rule tasks support `--check --diff` within the limits of `community.general.ufw`. Enabling a firewall changes host state and must be run with rules that preserve administrative access.
+When the executable is absent, check mode previews the package installation and defers the policy, rules and enablement to the real run.
 
 ## Dependencies
 

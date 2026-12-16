@@ -23,6 +23,14 @@
     update_cache: true
   register: configure_ufw_package_result
 
+# Check whether the package is already available for policy previews.
+# Проверяем наличие установленного пакета для предварительной проверки правил.
+- name: Check for the installed UFW executable
+  ansible.builtin.stat:
+    path: "/usr/sbin/ufw"
+  when: ansible_check_mode
+  register: configure_ufw_binary
+
 # Set UFW default incoming and outgoing policies.
 # Установка политик UFW по умолчанию для входящего и исходящего трафика.
 - name: Set UFW default policies  # noqa args[module]
@@ -37,6 +45,7 @@
   loop_control:
     label: "{{ item.direction }}: {{ item.policy }}"
   register: configure_ufw_policy_result
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Configure the requested UFW logging level.
 # Настройка запрошенного уровня журналирования UFW.
@@ -44,6 +53,7 @@
   community.general.ufw:
     logging: "{{ configure_ufw_logging }}"
   register: configure_ufw_logging_result
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Set the routed policy so transit traffic is governed explicitly; on
 # non-gateway hosts the deny default is a no-op because nothing is forwarded.
@@ -54,6 +64,7 @@
     direction: "routed"
     policy: "{{ configure_ufw_default_routed_policy }}"
   register: configure_ufw_routed_policy_result
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Apply explicitly declared route rules for transit traffic; conntrack already
 # accepts established/related returns in ufw-before-forward.
@@ -74,11 +85,13 @@
   loop_control:
     label: "{{ item.rule }} {{ item.interface_in | default('*') }} -> {{ item.interface_out | default('*') }}"
   register: configure_ufw_route_rule_result
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Apply the declared service rules through the shared entry point.
 # Применение объявленных правил сервисов через общий файл задач.
 - name: Apply configured UFW service rules
   ansible.builtin.import_tasks: rules.yml
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Enable UFW after its policy and rules are in place.
 # Включение UFW после настройки политики и правил.
@@ -86,6 +99,7 @@
   community.general.ufw:
     state: enabled
   register: configure_ufw_enable_result
+  when: not ansible_check_mode or configure_ufw_binary.stat.exists
 
 # Report firewall changes without printing the complete rule set.
 # Вывод изменений файрвола без печати полного набора правил.
