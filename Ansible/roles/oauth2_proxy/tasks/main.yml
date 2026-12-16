@@ -13,6 +13,7 @@
       - (oauth2_proxy_redirect_url | string | trim | length) > 0
       - oauth2_proxy_cookie_domain is string
       - (oauth2_proxy_cookie_domain | string | trim | length) > 0
+      - oauth2_proxy_cookie_name is none or oauth2_proxy_cookie_name is match('^[a-zA-Z0-9_-]+$')
       - oauth2_proxy_client_secret_var is not none
       - oauth2_proxy_cookie_secret_var is not none
     fail_msg: >-
@@ -132,7 +133,7 @@
 - name: Link the oauth2-proxy binary into /usr/local/bin
   ansible.builtin.file:
     src: "{{ oauth2_proxy_release_dir }}/oauth2-proxy"
-    dest: "/usr/local/bin/oauth2-proxy"
+    dest: "{{ oauth2_proxy_binary_path }}"
     state: link
   when:
     - oauth2_proxy_install_needed | bool

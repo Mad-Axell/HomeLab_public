@@ -23,6 +23,10 @@ oidc_session_proxy_upstream: null
 # Строка или null. Путь к доверенному PEM CA upstream.
 oidc_session_proxy_upstream_ca: null
 
+# Boolean. Permit an explicitly isolated RFC1918 IPv4 HTTP appliance upstream.
+# Логическое значение. Разрешить явно изолированный HTTP upstream с IPv4 из RFC1918.
+oidc_session_proxy_private_http: false
+
 # String or null. Confidential OIDC client identifier.
 # Строка или null. Идентификатор конфиденциального OIDC-клиента.
 oidc_session_proxy_client_id: null

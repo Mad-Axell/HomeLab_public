@@ -1,0 +1,16 @@
+---
+# String or null. Exact IPv4 address of the authorized reverse proxy.
+# Строка или null. Точный IPv4-адрес авторизованного reverse proxy.
+appliance_web_ingress_proxy: null
+
+# String or null. Exact IPv4 address of the appliance Web UI.
+# Строка или null. Точный IPv4-адрес веб-интерфейса устройства.
+appliance_web_ingress_address: null
+
+# Integer. TCP port used by the appliance Web UI.
+# Целое число. TCP-порт веб-интерфейса устройства.
+appliance_web_ingress_port: 80
+
+# Boolean. Show the planned or applied change.
+# Логическое значение. Показать планируемое или выполненное изменение.
+appliance_web_ingress_debug_mode: false

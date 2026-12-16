@@ -16,6 +16,27 @@ import (
 	"time"
 )
 
+func TestPrivateHTTPUpstreamRequiresAnExplicitLiteralAddress(t *testing.T) {
+	tests := []struct {
+		url     string
+		enabled bool
+		ok      bool
+	}{
+		{"http://192.168.10.8:80/", false, false},
+		{"http://192.168.10.8:80/", true, true},
+		{"http://172.28.10.8:80/", true, true},
+		{"http://example.test:80/", true, false},
+		{"http://127.0.0.1:80/", true, false},
+		{"http://192.168.10.8:80/?next=other", true, false},
+	}
+	for _, tt := range tests {
+		_, _, err := upstream(settings{Upstream: tt.url, PrivateHTTP: tt.enabled})
+		if (err == nil) != tt.ok {
+			t.Errorf("upstream(%q, enabled=%v) returned %v", tt.url, tt.enabled, err)
+		}
+	}
+}
+
 func testCA(t *testing.T, name string, server *httptest.Server) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name+".crt")

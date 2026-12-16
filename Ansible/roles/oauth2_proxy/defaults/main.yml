@@ -42,6 +42,10 @@ oauth2_proxy_release_dir: "/opt/oauth2-proxy-v{{ oauth2_proxy_version }}"
 # Строка. Маркерный файл с записанной установленной версией.
 oauth2_proxy_version_marker_path: "/etc/oauth2-proxy/.installed-version"
 
+# String. Stable path to the executable for this service instance.
+# Строка. Постоянный путь к исполняемому файлу этого экземпляра.
+oauth2_proxy_binary_path: "/usr/local/bin/oauth2-proxy"
+
 # System account
 # Системная учётная запись
 
@@ -103,6 +107,10 @@ oauth2_proxy_redirect_url: null
 # точкой, чтобы SSO-cookie разделялся между защищёнными поддоменами.
 # Обязателен.
 oauth2_proxy_cookie_domain: null
+
+# String or null. Explicit host-specific session cookie name for an isolated instance.
+# Строка или null. Имя cookie сессии изолированного экземпляра.
+oauth2_proxy_cookie_name: null
 
 # String. Domains allowed as post-login redirect targets; normally the same
 # as the cookie domain.

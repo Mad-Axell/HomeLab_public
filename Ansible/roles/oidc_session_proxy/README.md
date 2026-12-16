@@ -5,3 +5,5 @@
 
 Validates the OIDC session and group for each request to an HTTPS service.
 [Documentation](README_ENG.md)
+
+Supports an explicitly isolated legacy HTTP appliance upstream. Поддерживается явно изолированный HTTP upstream.

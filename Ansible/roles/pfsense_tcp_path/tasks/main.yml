@@ -1,0 +1,39 @@
+---
+# Check the path before invoking the native firewall API.
+# Проверяем параметры пути перед вызовом штатного API файрвола.
+- name: Validate an exact pfSense TCP path
+  ansible.builtin.assert:
+    that:
+      - pfsense_tcp_path_rule is mapping
+      - pfsense_tcp_path_rule.source is defined
+      - pfsense_tcp_path_rule.destination is defined
+      - pfsense_tcp_path_rule.port is defined
+      - pfsense_tcp_path_rule.interface is defined
+      - pfsense_tcp_path_rule.gateway is defined
+      - pfsense_tcp_path_rule.description is defined
+    quiet: true
+
+# Preview or reconcile the selected pair only.
+# Показываем или применяем только выбранную пару адресов.
+- name: Reconcile the approved pfSense TCP path
+  ansible.builtin.script:
+    cmd: >-
+      tcp_path.php {{ 'apply' if pfsense_tcp_path_apply | bool and not ansible_check_mode else 'check' }}
+      {{ pfsense_tcp_path_rule | to_json | b64encode | quote }}
+    executable: "/usr/local/bin/php"
+  check_mode: false
+  register: pfsense_tcp_path_result
+  changed_when: "'WOULD ADD' in pfsense_tcp_path_result.stdout or 'ADDED' in pfsense_tcp_path_result.stdout"
+
+# Report the result using the managed path label.
+# Сообщаем результат по имени управляемого пути.
+- name: Report the pfSense TCP path change
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CREATE' if ansible_check_mode or not pfsense_tcp_path_apply else 'CREATED' }}
+      {{ pfsense_tcp_path_rule.description }}
+  when:
+    - pfsense_tcp_path_debug_mode
+    - pfsense_tcp_path_result is defined
+    - pfsense_tcp_path_result.changed
+  tags: [debug]

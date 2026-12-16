@@ -1,0 +1,75 @@
+---
+# Verify that the exact web ingress endpoints are distinct IPv4 addresses.
+# Проверяем, что конечные точки веб-доступа заданы разными точными IPv4-адресами.
+- name: Validate the appliance web ingress inputs
+  ansible.builtin.assert:
+    that:
+      - appliance_web_ingress_proxy is string and appliance_web_ingress_proxy is match('^[0-9.]+$')
+      - appliance_web_ingress_address is string and appliance_web_ingress_address is match('^[0-9.]+$')
+      - appliance_web_ingress_proxy != appliance_web_ingress_address
+      - appliance_web_ingress_port | int >= 1 and appliance_web_ingress_port | int <= 65535
+    quiet: true
+
+# Install a validated atomic update for the dedicated nftables table.
+# Устанавливаем проверенное атомарное обновление отдельной таблицы nftables.
+- name: Install the appliance web ingress table
+  ansible.builtin.template:
+    src: "appliance-web-ingress.nft.j2"
+    dest: "/etc/appliance-web-ingress.nft"
+    mode: "0644"
+    owner: root
+    group: root
+    validate: "/usr/sbin/nft -c -f %s"
+  register: appliance_web_ingress_table
+  notify: Restart appliance web ingress
+
+# Enable only this table at startup without flushing other policies.
+# Подключаем при загрузке только эту таблицу без очистки других правил.
+- name: Install the appliance web ingress unit
+  ansible.builtin.copy:
+    src: "appliance-web-ingress.service"
+    dest: "/etc/systemd/system/appliance-web-ingress.service"
+    mode: "0644"
+    owner: root
+    group: root
+  register: appliance_web_ingress_unit
+  notify: Restart appliance web ingress
+
+# Reapply a changed table before inspecting the live filter.
+# Применяем изменённую таблицу перед проверкой действующего фильтра.
+- name: Apply pending appliance web ingress changes
+  ansible.builtin.meta: flush_handlers
+
+# Ensure the dedicated startup unit remains enabled.
+# Проверяем включение отдельной службы запуска фильтра.
+- name: Enable the appliance web ingress unit
+  ansible.builtin.systemd_service:
+    name: appliance-web-ingress
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# Keep the deployed ruleset visible for idempotent native verification.
+# Проверяем, что выделенная таблица есть в действующем ruleset.
+- name: Verify the appliance web ingress table is active
+  ansible.builtin.command:
+    argv: ["/usr/sbin/nft", "list", "chain", "inet", "appliance_web_ingress", "input"]
+  register: appliance_web_ingress_live
+  changed_when: false
+  failed_when: >-
+    appliance_web_ingress_live.rc != 0
+    or appliance_web_ingress_proxy not in appliance_web_ingress_live.stdout
+    or 'drop' not in appliance_web_ingress_live.stdout
+  when: not ansible_check_mode
+
+# Display only the verified or predicted change.
+# Показываем только проверенное или прогнозируемое изменение.
+- name: Report the appliance web ingress change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} appliance web ingress."
+  when:
+    - appliance_web_ingress_debug_mode
+    - appliance_web_ingress_table is defined
+    - appliance_web_ingress_unit is defined
+    - appliance_web_ingress_table.changed or appliance_web_ingress_unit.changed
+  tags: [debug]

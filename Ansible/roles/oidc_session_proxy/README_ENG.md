@@ -55,3 +55,5 @@ roles:
       oidc_session_proxy_client_id: "admin-gateway"
       oidc_session_proxy_group: "admins"
 ```
+
+The default upstream is verified HTTPS. Set `oidc_session_proxy_private_http: true` only for an isolated legacy HTTP appliance. Its upstream URL must use a literal RFC1918 IPv4 address, with `oidc_session_proxy_upstream_ca: null`. Issuer HTTPS verification remains mandatory.

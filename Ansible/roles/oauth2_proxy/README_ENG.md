@@ -101,3 +101,5 @@ Referenced by name only; the playbook loads `VARS/secrets.yml`:
   second instance with its own port and config.
 - Check mode skips extraction, first-start and restart operations, and any
   files that require a service account missing on a fresh host.
+
+`oauth2_proxy_cookie_name` optionally sets a dedicated cookie name. `oauth2_proxy_binary_path` defaults to `/usr/local/bin/oauth2-proxy`. Set a separate executable path, unit, user, config and release directories, and version marker when running a second instance.

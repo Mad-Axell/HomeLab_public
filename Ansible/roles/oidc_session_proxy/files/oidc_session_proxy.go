@@ -26,6 +26,7 @@ type settings struct {
 	IssuerCA     string `json:"issuer_ca"`
 	Upstream     string `json:"upstream"`
 	UpstreamCA   string `json:"upstream_ca"`
+	PrivateHTTP  bool   `json:"private_http"`
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
 	Group        string `json:"group"`
@@ -136,6 +137,31 @@ func transport(caFile string) (*http.Transport, error) {
 	return t, nil
 }
 
+func upstream(config settings) (*url.URL, *http.Transport, error) {
+	if !config.PrivateHTTP {
+		target, err := secureTarget(config.Upstream)
+		if err != nil {
+			return nil, nil, err
+		}
+		clientTransport, err := transport(config.UpstreamCA)
+		return target, clientTransport, err
+	}
+
+	target, err := url.Parse(config.Upstream)
+	if err != nil || target.Scheme != "http" || target.User != nil ||
+		target.RawQuery != "" || target.Fragment != "" || config.UpstreamCA != "" {
+		return nil, nil, errors.New("invalid private HTTP upstream")
+	}
+	address := net.ParseIP(target.Hostname())
+	if address.To4() == nil || !address.IsPrivate() {
+		return nil, nil, errors.New("private HTTP requires a literal RFC1918 IPv4 upstream")
+	}
+	clientTransport := http.DefaultTransport.(*http.Transport).Clone()
+	clientTransport.Proxy = nil
+	clientTransport.ResponseHeaderTimeout = 12 * time.Second
+	return target, clientTransport, nil
+}
+
 func newProxy(config settings) (*sessionProxy, error) {
 	host, _, err := net.SplitHostPort(config.Listen)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
@@ -147,15 +173,11 @@ func newProxy(config settings) (*sessionProxy, error) {
 	if _, err := secureTarget(config.Issuer); err != nil || strings.HasSuffix(config.Issuer, "/") {
 		return nil, errors.New("invalid issuer")
 	}
-	target, err := secureTarget(config.Upstream)
-	if err != nil {
-		return nil, err
-	}
 	issuerTransport, err := transport(config.IssuerCA)
 	if err != nil {
 		return nil, err
 	}
-	upstreamTransport, err := transport(config.UpstreamCA)
+	target, upstreamTransport, err := upstream(config)
 	if err != nil {
 		return nil, err
 	}

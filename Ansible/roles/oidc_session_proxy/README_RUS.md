@@ -54,3 +54,5 @@ roles:
       oidc_session_proxy_client_id: "admin-gateway"
       oidc_session_proxy_group: "admins"
 ```
+
+По умолчанию upstream использует HTTPS с проверкой цепочки. Включайте `oidc_session_proxy_private_http: true` только для изолированного устройства с HTTP. В URL требуется точный IPv4 из RFC1918, а `oidc_session_proxy_upstream_ca` задаётся как `null`. HTTPS issuer по-прежнему проверяется.

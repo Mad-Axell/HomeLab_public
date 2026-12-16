@@ -9,7 +9,7 @@ Type=simple
 User={{ oauth2_proxy_system_user }}
 Group={{ oauth2_proxy_system_group }}
 EnvironmentFile={{ oauth2_proxy_config_dir }}/oauth2-proxy.env
-ExecStart=/usr/local/bin/oauth2-proxy --config={{ oauth2_proxy_config_dir }}/oauth2-proxy.cfg
+ExecStart={{ oauth2_proxy_binary_path }} --config={{ oauth2_proxy_config_dir }}/oauth2-proxy.cfg
 Restart=on-failure
 RestartSec=5
 

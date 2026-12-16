@@ -1,0 +1,12 @@
+---
+# Mapping. One IPv4 TCP path with source, destination, port, interface, gateway and description.
+# Словарь. Один путь TCP/IPv4 с источником, назначением, портом, интерфейсом, шлюзом и описанием.
+pfsense_tcp_path_rule: null
+
+# Boolean. Enable a real update instead of returning a preview.
+# Логическое значение. Применить изменение вместо показа плана.
+pfsense_tcp_path_apply: false
+
+# Boolean. Show the planned or applied change.
+# Логическое значение. Показать планируемое или выполненное изменение.
+pfsense_tcp_path_debug_mode: false

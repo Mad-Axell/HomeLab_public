@@ -68,3 +68,5 @@ forwardAuth. Секреты (client secret, cookie secret) пишутся в ф�
 - `oauth2_proxy_trusted_proxy_ips` перечисляет прокси, от которых
   принимаются forwarded-заголовки. Пустой список использует значения
   oauth2-proxy по умолчанию.
+
+`oauth2_proxy_cookie_name` задаёт отдельное имя cookie. `oauth2_proxy_binary_path` по умолчанию равен `/usr/local/bin/oauth2-proxy`. Для дополнительного экземпляра задайте отдельные пути бинарника, конфигурации, релиза и маркера версии, а также имя unit и пользователя.

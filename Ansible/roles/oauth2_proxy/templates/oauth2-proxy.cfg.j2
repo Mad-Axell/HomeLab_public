@@ -37,5 +37,8 @@ cookie_expire = {{ oauth2_proxy_cookie_expire | to_json }}
 {% endif -%}
 cookie_secure = true
 cookie_httponly = true
+{% if oauth2_proxy_cookie_name is not none -%}
+cookie_name = {{ oauth2_proxy_cookie_name | to_json }}
+{% endif -%}
 cookie_domains = ["{{ oauth2_proxy_cookie_domain }}"]
 whitelist_domains = ["{{ oauth2_proxy_whitelist_domain }}"]

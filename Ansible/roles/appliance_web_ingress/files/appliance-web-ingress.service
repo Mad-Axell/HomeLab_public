@@ -1,0 +1,15 @@
+[Unit]
+Description=Restrict appliance web ingress to the authorized reverse proxy
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target shutdown.target
+Wants=network-pre.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/sbin/nft -f /etc/appliance-web-ingress.nft
+
+[Install]
+WantedBy=multi-user.target

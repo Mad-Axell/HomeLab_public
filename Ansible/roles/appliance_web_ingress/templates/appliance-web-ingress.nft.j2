@@ -1,0 +1,11 @@
+# Managed by Ansible.
+add table inet appliance_web_ingress
+delete table inet appliance_web_ingress
+table inet appliance_web_ingress {
+    chain input {
+        type filter hook input priority -5; policy accept;
+        iifname "lo" accept
+        ip saddr {{ appliance_web_ingress_proxy }} ip daddr {{ appliance_web_ingress_address }} tcp dport {{ appliance_web_ingress_port }} counter accept
+        tcp dport {{ appliance_web_ingress_port }} counter drop
+    }
+}

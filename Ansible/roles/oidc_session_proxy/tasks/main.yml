@@ -7,9 +7,13 @@
       - ansible_facts.os_family == "Debian"
       - oidc_session_proxy_service_state in ["started", "stopped"]
       - oidc_session_proxy_issuer is string and oidc_session_proxy_issuer is match('^https://')
-      - oidc_session_proxy_upstream is string and oidc_session_proxy_upstream is match('^https://')
+      - oidc_session_proxy_upstream is string
+      - >-
+        (oidc_session_proxy_private_http and oidc_session_proxy_upstream is match('^http://')
+          and oidc_session_proxy_upstream_ca is none)
+        or (not oidc_session_proxy_private_http and oidc_session_proxy_upstream is match('^https://')
+          and oidc_session_proxy_upstream_ca is string and oidc_session_proxy_upstream_ca is match('^/'))
       - oidc_session_proxy_issuer_ca is string and oidc_session_proxy_issuer_ca is match('^/')
-      - oidc_session_proxy_upstream_ca is string and oidc_session_proxy_upstream_ca is match('^/')
       - oidc_session_proxy_client_id is string and oidc_session_proxy_client_id | length > 0
       - oidc_session_proxy_group is string and oidc_session_proxy_group | length > 0
       - vault_oidc_session_proxy_client_secret is defined and vault_oidc_session_proxy_client_secret | length > 0

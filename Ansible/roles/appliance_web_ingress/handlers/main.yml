@@ -1,0 +1,9 @@
+---
+# Load the validated rules in one transaction without removing the active filter first.
+# Загружаем проверенные правила одной транзакцией с сохранением фильтра до замены.
+- name: Restart appliance web ingress
+  ansible.builtin.systemd_service:
+    name: appliance-web-ingress
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode
