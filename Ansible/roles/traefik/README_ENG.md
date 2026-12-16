@@ -35,7 +35,7 @@ Limitation: TLS works only with an already issued certificate. The role implemen
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `traefik_debug_mode` | boolean | no | `false` | Debug output after user-visible changes (`debug` tag). |
-| `traefik_version` | string | no | `"3.7.19"` | Pinned release version without the leading `v`. |
+| `traefik_version` | string | no | `"3.7.20"` | Pinned release version without the leading `v`. |
 | `traefik_arch` | string | no | `"amd64"` | Architecture as named in the release asset. |
 | `traefik_download_url` | string | no | GitHub releases URL | Tarball URL; built from the version and architecture. |
 | `traefik_archive_checksum` | string/null | no | `null` | Optional sha256 of the tarball from the `traefik_v<version>_checksums.txt` asset; `null` disables verification. |
@@ -123,7 +123,8 @@ Secrets (from `VARS/secrets.yml` only, no defaults):
 The role supports `ansible-playbook --check --diff` with the following limitations:
 
 - The tarball download is predicted, but the binary extraction (`unarchive`) is skipped in check mode: the archive does not exist on the host yet. The install decision is derived from the version marker.
-- `diff` is hidden for the private key and for `traefik_dynamic_config_files` items with `sensitive: true`.
+- On a fresh host, check mode skips file changes that require the service account and service changes that require the new unit.
+- `diff` is hidden for the private key and for `traefik_dynamic_config_files` items with `sensitive: true`. Sensitive files are installed with mode `0640`.
 - The marker `slurp` is skipped on the first run — the install is still predicted correctly.
 
 ## Handlers

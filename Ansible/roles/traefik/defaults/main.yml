@@ -11,7 +11,7 @@ traefik_debug_mode: false
 
 # String. Pinned upstream release version, without the leading "v"
 # Строка. Фиксированная версия апстрим-релиза без ведущей "v"
-traefik_version: "3.7.19"
+traefik_version: "3.7.20"
 
 # String. Release architecture as named in the upstream download asset
 # Строка. Архитектура релиза в именовании апстрим-ассета загрузки
@@ -108,13 +108,13 @@ traefik_domain: "example.internal"
 # List of dictionaries. Dynamic file-provider configurations written into
 # traefik_dynamic_dir. Each item requires "name" (file name; only its basename is
 # used) and "content" (YAML rendered as Jinja). Optional "sensitive: true"
-# suppresses the task output and diff for items that embed credential material;
+# suppresses task output and diff and installs the file with mode 0640;
 # the file provider reloads these files without a restart
 # Список словарей. Динамические конфигурации file provider, записываемые в
 # traefik_dynamic_dir. Каждый элемент требует "name" (имя файла; используется
 # только basename) и "content" (YAML, рендерится как Jinja). Опциональный
-# "sensitive: true" подавляет вывод таски и diff для элементов с учётными
-# данными; file provider перечитывает эти файлы без перезапуска
+# "sensitive: true" подавляет вывод таски и diff и задаёт файлу режим 0640;
+# file provider перечитывает эти файлы без перезапуска
 traefik_dynamic_config_files: []
 
 # Boolean. Expose the Traefik dashboard and API on :8080 via api.insecure

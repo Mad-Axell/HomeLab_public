@@ -69,6 +69,7 @@
     {{ [traefik_config_dir, traefik_dynamic_dir]
        + ([traefik_tls_dir] if (traefik_tls_enabled | bool) else []) }}
   register: traefik_directories_result
+  when: not (ansible_check_mode and traefik_group_result.changed)
 
 # Detect the installed build through the version marker left after extraction.
 # Определение установленной сборки по маркеру версии, оставленному после распаковки.
@@ -135,7 +136,9 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  when: traefik_install_needed | bool
+  when:
+    - traefik_install_needed | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   register: traefik_marker_result
 
 # Drop the downloaded tarball once its content is installed.
@@ -158,6 +161,7 @@
     mode: "0644"
   notify: Restart Traefik
   register: traefik_static_config_result
+  when: not (ansible_check_mode and traefik_group_result.changed)
 
 # Install the public certificate chain; a restart applies it because the file
 # lives outside the watched dynamic directory.
@@ -170,7 +174,9 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  when: traefik_tls_enabled | bool
+  when:
+    - traefik_tls_enabled | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   notify: Restart Traefik
   register: traefik_tls_cert_result
 
@@ -183,7 +189,9 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0640"
-  when: traefik_tls_enabled | bool
+  when:
+    - traefik_tls_enabled | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   notify: Restart Traefik
   no_log: true
   diff: false
@@ -198,7 +206,9 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  when: traefik_tls_enabled | bool
+  when:
+    - traefik_tls_enabled | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   register: traefik_tls_dynamic_result
 
 # Remove the certificate material and its dynamic registration when TLS is off.
@@ -226,7 +236,9 @@
     owner: "{{ traefik_user }}"
     group: "{{ traefik_group }}"
     mode: "0700"
-  when: traefik_acme_enabled | bool
+  when:
+    - traefik_acme_enabled | bool
+    - not (ansible_check_mode and traefik_user_result.changed)
   register: traefik_acme_dir_result
 
 # Install the ACME CA root certificate referenced by LEGO_CA_CERTIFICATES in
@@ -240,7 +252,9 @@
     owner: "root"
     group: "{{ traefik_group }}"
     mode: "0644"
-  when: traefik_acme_enabled | bool
+  when:
+    - traefik_acme_enabled | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   notify: Restart Traefik
   register: traefik_acme_root_result
 
@@ -279,7 +293,9 @@
   loop: "{{ traefik_dynamic_config_files }}"
   loop_control:
     label: "{{ item.name }}"
-  when: not (item.sensitive | default(false) | bool)
+  when:
+    - not (item.sensitive | default(false) | bool)
+    - not (ansible_check_mode and traefik_group_result.changed)
   register: traefik_dynamic_files_result
 
 # Write the sensitive dynamic configurations without exposing their contents.
@@ -290,11 +306,13 @@
     dest: "{{ traefik_dynamic_dir }}/{{ item.name | basename }}"
     owner: "root"
     group: "{{ traefik_group }}"
-    mode: "0644"
+    mode: "0640"
   loop: "{{ traefik_dynamic_config_files }}"
   loop_control:
     label: "{{ item.name }}"
-  when: item.sensitive | default(false) | bool
+  when:
+    - item.sensitive | default(false) | bool
+    - not (ansible_check_mode and traefik_group_result.changed)
   no_log: true
   diff: false
   register: traefik_dynamic_sensitive_result
@@ -307,6 +325,7 @@
     patterns: "*.yml,*.yaml"
     file_type: file
   register: traefik_dynamic_find_result
+  when: not (ansible_check_mode and (traefik_group_result.changed or traefik_directories_result.changed))
 
 # Delete files that are no longer managed, or stale routers keep answering.
 # Удаление файлов, которые больше не управляются, иначе устаревшие роутеры продолжат отвечать.
@@ -334,6 +353,12 @@
     - Restart Traefik
   register: traefik_unit_result
 
+# Load the new unit before the first service start.
+# Загружаем новый юнит перед первым запуском службы.
+- name: Apply pending Traefik service changes
+  ansible.builtin.meta: flush_handlers
+  when: not ansible_check_mode
+
 # Bring the service to its requested steady state and boot flag.
 # Приведение сервиса к запрошенному устойчивому состоянию и флагу автозапуска.
 - name: Manage the Traefik service
@@ -342,6 +367,7 @@
     state: "{{ traefik_service_state }}"
     enabled: "{{ traefik_service_enabled }}"
   register: traefik_service_result
+  when: not (ansible_check_mode and traefik_unit_result.changed)
 
 # Summarize every user-visible change without exposing file contents or items.
 # Сводка всех пользовательски значимых изменений без раскрытия содержимого файлов.

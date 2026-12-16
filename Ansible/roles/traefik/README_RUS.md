@@ -35,7 +35,7 @@
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `traefik_debug_mode` | boolean | no | `false` | Debug-вывод после пользовательски значимых изменений (тег `debug`). |
-| `traefik_version` | string | no | `"3.7.19"` | Зафиксированная версия релиза без ведущей `v`. |
+| `traefik_version` | string | no | `"3.7.20"` | Зафиксированная версия релиза без ведущей `v`. |
 | `traefik_arch` | string | no | `"amd64"` | Архитектура в имени ассета релиза. |
 | `traefik_download_url` | string | no | GitHub releases URL | URL tarball'а; собирается из версии и архитектуры. |
 | `traefik_archive_checksum` | string/null | no | `null` | Опциональный sha256 tarball'а из ассета `traefik_v<version>_checksums.txt`; `null` — без проверки. |
@@ -123,7 +123,8 @@
 Роль поддерживает `ansible-playbook --check --diff` со следующими ограничениями:
 
 - Загрузка tarball'а прогнозируется, но распаковка бинарного файла (`unarchive`) в check mode пропускается: архива на хосте ещё нет. Решение об установке принимается по маркеру версии.
-- `diff` скрыт для закрытого ключа и для элементов `traefik_dynamic_config_files` с `sensitive: true`.
+- На чистом хосте check mode пропускает изменения файлов, которым нужна служебная учётная запись, и изменения службы, которым нужен новый юнит.
+- `diff` скрыт для закрытого ключа и для элементов `traefik_dynamic_config_files` с `sensitive: true`. Чувствительным файлам назначается режим `0640`.
 - `slurp` маркера пропускается при первом прогоне — установка прогнозируется корректно.
 
 ## Handlers

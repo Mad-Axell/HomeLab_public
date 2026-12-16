@@ -2,12 +2,12 @@
 
 ## Русский
 
-Устанавливает Traefik как статический бинарный файл на Debian: выделенная учётная запись, systemd-юнит, HTTP→HTTPS редирект, file provider с динамической конфигурацией и опциональный TLS из внешнего сертификата и ключа.
+Устанавливает Traefik как статический бинарный файл на Debian с выделенной учётной записью, systemd, HTTP→HTTPS-редиректом и файловой конфигурацией маршрутов. TLS поддерживает внешние сертификаты и ACME.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
 ## English
 
-Installs Traefik as a static binary on Debian: a dedicated service account, a systemd unit, an HTTP to HTTPS redirect, a file provider with dynamic configuration and optional TLS from an externally supplied certificate and key.
+Installs Traefik on Debian as a static binary with a dedicated service account, a systemd unit, an HTTP to HTTPS redirect and file-based routing. TLS supports supplied certificates and ACME.
 
 Full documentation: [README_ENG.md](README_ENG.md)
