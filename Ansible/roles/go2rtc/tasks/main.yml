@@ -41,6 +41,16 @@
   diff: false
   register: go2rtc_configuration_result
 
+# Detect the on-disk Compose file for a first check-mode run.
+# Определяем наличие файла Compose при первом прогоне в check mode.
+- name: Check for the installed go2rtc Compose file
+  ansible.builtin.stat:
+    path: "{{ go2rtc_project_directory }}/compose.yml"
+    get_checksum: false
+    get_mime: false
+  register: go2rtc_installed_compose
+  when: ansible_check_mode
+
 # Start or update go2rtc through the Docker Compose v2 module.
 # Запуск или обновление go2rtc через модуль Docker Compose v2.
 - name: Deploy go2rtc container
@@ -50,6 +60,7 @@
       - "compose.yml"
     state: present
   register: go2rtc_deployment_result
+  when: not ansible_check_mode or go2rtc_installed_compose.stat.exists
 
 # Report the deployment result without exposing the stream configuration.
 # Вывод результата развертывания без раскрытия конфигурации потоков.

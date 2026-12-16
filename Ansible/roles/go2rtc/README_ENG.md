@@ -64,5 +64,6 @@ Frigate's restream on 8554/8555).
 
 ## Check mode limitations
 
-`docker_compose_v2` does not apply changes in check mode; the task runs but no
-container is created. Copy/template tasks behave as usual.
+Copy and template tasks preview changes in check mode. The Compose module
+is skipped until the Compose file exists. With an existing file the module
+checks the current Compose configuration and previews the deployment.
