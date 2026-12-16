@@ -4,4 +4,4 @@
 
 Adds one pfSense DNS Resolver IPv4 host override and refreshes Unbound. [Documentation](README_ENG.md)
 
-Поддерживается точечное удаление записи. Exact DNS override retirement is also supported.
+Поддерживается точечное удаление и замена известного адреса. Exact removals and replacements are supported.

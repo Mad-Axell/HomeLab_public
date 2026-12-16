@@ -26,6 +26,8 @@
     or 'ADDED ' in pfsense_dns_host_override_result.stdout
     or 'WOULD REMOVE ' in pfsense_dns_host_override_result.stdout
     or 'REMOVED ' in pfsense_dns_host_override_result.stdout
+    or 'WOULD REPLACE ' in pfsense_dns_host_override_result.stdout
+    or 'REPLACED ' in pfsense_dns_host_override_result.stdout
 
 # Report only the approved DNS name and IPv4 address.
 # Показываем только утверждённое имя DNS и IPv4-адрес.
@@ -33,7 +35,8 @@
   ansible.builtin.debug:
     msg: >-
       DNS {{ 'WOULD' if ansible_check_mode or not pfsense_dns_host_override_apply else 'CHANGED' }}
-      {{ 'REMOVE' if pfsense_dns_host_override_record.state | default('present') == 'absent' else 'CREATE' }}
+      {{ 'REMOVE' if pfsense_dns_host_override_record.state | default('present') == 'absent'
+         else ('REPLACE' if pfsense_dns_host_override_record.replace_from is defined else 'CREATE') }}
       {{ pfsense_dns_host_override_record.host }}.{{ pfsense_dns_host_override_record.domain }}
       -> {{ pfsense_dns_host_override_record.ip }}
   when:

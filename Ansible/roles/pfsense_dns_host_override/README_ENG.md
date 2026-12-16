@@ -35,3 +35,5 @@ roles:
 ```
 
 An optional record field `state: absent` retires only an exact FQDN and expected IPv4 address. A record with attached aliases requires an explicit migration.
+
+An optional `replace_from` requires the existing FQDN to point to that IPv4 address before replacing it.
