@@ -355,34 +355,6 @@
     - "'False' in (netbox_superuser_stat.stdout | default(''))"
   register: netbox_superuser_result
 
-# The token is created only when its key is absent: the stored value is a digest,
-# so presence is all that can be verified - never the plaintext itself. A lost
-# plaintext means a new key, not a rewrite. The secret travels in the environment,
-# never on the command line.
-# Токен создаётся только когда его ключа нет: хранится дайджест, поэтому проверить
-# можно лишь факт наличия, но не сам plaintext. Потерянный plaintext означает новый
-# ключ, а не перезапись. Секрет идёт через окружение, а не в командной строке.
-- name: Ensure the NetBox API token exists
-  ansible.builtin.command:
-    argv:
-      - "{{ netbox_install_root }}/venv/bin/python"
-      - "{{ netbox_install_root }}/netbox/manage.py"
-      - "shell"
-    stdin: "{{ lookup('ansible.builtin.template', 'ensure_api_token.py.j2') }}"
-  environment:
-    NETBOX_API_TOKEN_VALUE: "{{ lookup('ansible.builtin.vars', netbox_api_token_var) }}"
-  become: true
-  become_user: "{{ netbox_system_user }}"
-  changed_when: netbox_api_token_result.stdout_lines[-1] | default('') == 'changed'
-  failed_when: >-
-    netbox_api_token_result.rc != 0
-    or netbox_api_token_result.stdout_lines[-1] | default('') not in ['unchanged', 'changed']
-  register: netbox_api_token_result
-  no_log: true
-  when:
-    - not ansible_check_mode
-    - netbox_api_token_var is not none
-
 # Written without validate: the file is a bare server block, and nginx -t on it alone
 # fails because a server block outside an http context is not a configuration. The whole
 # configuration is checked below instead, once the site is enabled and the default is gone.
@@ -447,6 +419,34 @@
 - name: Apply pending NetBox restarts
   ansible.builtin.meta: flush_handlers
   when: not ansible_check_mode or netbox_release_stat.stat.exists
+
+# The token is created only when its key is absent: the stored value is a digest,
+# so presence is all that can be verified - never the plaintext itself. A lost
+# plaintext means a new key, not a rewrite. The secret travels in the environment,
+# never on the command line.
+# Токен создаётся только когда его ключа нет: хранится дайджест, поэтому проверить
+# можно лишь факт наличия, но не сам plaintext. Потерянный plaintext означает новый
+# ключ, а не перезапись. Секрет идёт через окружение, а не в командной строке.
+- name: Ensure the NetBox API token exists
+  ansible.builtin.command:
+    argv:
+      - "{{ netbox_install_root }}/venv/bin/python"
+      - "{{ netbox_install_root }}/netbox/manage.py"
+      - "shell"
+    stdin: "{{ lookup('ansible.builtin.template', 'ensure_api_token.py.j2') }}"
+  environment:
+    NETBOX_API_TOKEN_VALUE: "{{ lookup('ansible.builtin.vars', netbox_api_token_var) }}"
+  become: true
+  become_user: "{{ netbox_system_user }}"
+  changed_when: netbox_api_token_result.stdout_lines[-1] | default('') == 'changed'
+  failed_when: >-
+    netbox_api_token_result.rc != 0
+    or netbox_api_token_result.stdout_lines[-1] | default('') not in ['unchanged', 'changed']
+  register: netbox_api_token_result
+  no_log: true
+  when:
+    - not ansible_check_mode
+    - netbox_api_token_var is not none
 
 - name: Display NetBox change summary
   ansible.builtin.debug:

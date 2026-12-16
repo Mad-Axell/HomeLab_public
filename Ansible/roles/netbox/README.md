@@ -17,3 +17,5 @@ A planned Nginx symlink appears in the dry run once Nginx is installed. В check
 NetBox 4.6.10 docs / справка NetBox 4.6.10: `pymdown-extensions<12.2`.
 
 Optional scoped API reader / опциональный ограниченный API-читатель: `netbox_api_automation_user`.
+
+The scoped account requires authentication for NetBox views. Режим ограниченной учётной записи требует входа в NetBox.
