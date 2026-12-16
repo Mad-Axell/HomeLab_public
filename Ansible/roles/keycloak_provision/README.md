@@ -10,4 +10,6 @@ Admin REST API, including optional recovery codes for two-factor authentication.
 Full documentation
 [README_ENG.md](README_ENG.md).
 
-Supports application-only provisioning into an existing realm. Поддерживается настройка приложений в существующем realm.
+Поддерживает настройку приложений в существующем realm и параметры выхода OIDC-клиента.
+
+Supports application-only provisioning into an existing realm and per-client OIDC logout options.
