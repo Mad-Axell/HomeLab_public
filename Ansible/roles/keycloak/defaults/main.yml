@@ -22,7 +22,7 @@ keycloak_java_package: "default-jre-headless"
 
 # String. Upstream Keycloak version to install.
 # Строка. Устанавливаемая версия апстримного Keycloak.
-keycloak_version: "26.8.2"
+keycloak_version: "26.8.3"
 
 # String. URL of the release tarball.
 # Строка. URL архива выпуска.
@@ -70,6 +70,14 @@ keycloak_system_group: "keycloak"
 # Строка или null. Имя или адрес сервера PostgreSQL. Обязательно; безопасного
 # умолчания нет.
 keycloak_db_host: null
+
+# String or null. Public CA PEM for verifying the PostgreSQL server and hostname.
+# Строка или null. Публичный PEM CA для проверки сервера PostgreSQL и его имени.
+keycloak_db_tls_ca_cert: null
+
+# String. Destination of the public PostgreSQL CA certificate.
+# Строка. Путь назначения публичного сертификата CA PostgreSQL.
+keycloak_db_tls_ca_path: "/etc/keycloak-postgresql-root-ca.pem"
 
 # Integer. PostgreSQL port.
 # Целое число. Порт PostgreSQL.

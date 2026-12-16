@@ -83,7 +83,7 @@ terminated by Traefik at `https://keycloak.dragons-nest.home.arpa`.
 | --- | --- | --- | --- | --- |
 | `keycloak_debug_mode` | boolean | no | `false` | Change summary in debug output. |
 | `keycloak_java_package` | string | no | `"default-jre-headless"` | Java package; pin `openjdk-21-jre-headless` for a fixed runtime. |
-| `keycloak_version` | string | no | `"26.8.2"` | Keycloak version to install. |
+| `keycloak_version` | string | no | `"26.8.3"` | Keycloak version to install. |
 | `keycloak_download_url` | string | no | GitHub releases URL | URL of the release tarball. |
 | `keycloak_download_checksum` | string or null | no | `null` | Tarball verification in get_url format, e.g. `"sha256:<hex>"`; `null` omits the parameter. |
 | `keycloak_archive_path` | string | no | `"/tmp/keycloak-{{ keycloak_version }}.tar.gz"` | Where the tarball is stored. |
@@ -96,6 +96,8 @@ terminated by Traefik at `https://keycloak.dragons-nest.home.arpa`.
 | `keycloak_db_name` | string | no | `"keycloak"` | Keycloak database; created by the role when `keycloak_manage_database` is `true`. |
 | `keycloak_db_user` | string | no | `"keycloak"` | Keycloak login; created by the role when `keycloak_manage_database` is `true`. |
 | `keycloak_db_password_var` | string or null | yes | `null` | Name of the variable holding the database password in `VARS/secrets.yml`; written to `keycloak.env` as `KC_DB_PASSWORD`. |
+| `keycloak_db_tls_ca_cert` | string or null | no | `null` | Public CA PEM. When supplied, both Keycloak and optional database provisioning verify the PostgreSQL certificate and server name. |
+| `keycloak_db_tls_ca_path` | string | no | `"/etc/keycloak-postgresql-root-ca.pem"` | Installed public CA certificate path. |
 | `keycloak_manage_database` | boolean | no | `true` | Create the database and its role before the first start; `false` expects pre-created objects. |
 | `keycloak_db_admin_user` | string | no | `"postgres"` | Privileged account used only to create the database and the role. |
 | `keycloak_db_admin_password_var` | string or null | in manage mode | `null` | Name of the variable holding the privileged password in `VARS/secrets.yml`; required when `keycloak_manage_database` is `true`. |
@@ -175,6 +177,7 @@ The role supports `--check --diff`. Limitations:
   mode (it only runs after a release or configuration change anyway), so the
   build is predicted but not performed.
 - The service is not started or restarted in check mode.
+- On a fresh host, check mode skips file changes that require the unpacked release or the service account. If the PostgreSQL trust anchor would change, database provisioning is deferred to apply.
 - `keycloak.env` never shows a diff (`diff: false`) — expected, not a
   limitation.
 

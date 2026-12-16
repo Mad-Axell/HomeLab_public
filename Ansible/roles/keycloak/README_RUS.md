@@ -81,7 +81,7 @@ PostgreSQL (`keycloak_manage_database`), а секреты передаются 
 | --- | --- | --- | --- | --- |
 | `keycloak_debug_mode` | boolean | no | `false` | Итог изменений в debug-выводе. |
 | `keycloak_java_package` | string | no | `"default-jre-headless"` | Java-пакет; для пина — `openjdk-21-jre-headless`. |
-| `keycloak_version` | string | no | `"26.8.2"` | Устанавливаемая версия Keycloak. |
+| `keycloak_version` | string | no | `"26.8.3"` | Устанавливаемая версия Keycloak. |
 | `keycloak_download_url` | string | no | URL GitHub releases | URL tar-архива выпуска. |
 | `keycloak_download_checksum` | string или null | no | `null` | Проверка архива в формате get_url, напр. `"sha256:<hex>"`; `null` пропускает параметр. |
 | `keycloak_archive_path` | string | no | `"/tmp/keycloak-{{ keycloak_version }}.tar.gz"` | Путь скачанного архива. |
@@ -94,6 +94,8 @@ PostgreSQL (`keycloak_manage_database`), а секреты передаются 
 | `keycloak_db_name` | string | no | `"keycloak"` | База Keycloak; создаётся ролью при `keycloak_manage_database: true`. |
 | `keycloak_db_user` | string | no | `"keycloak"` | Логин Keycloak; создаётся ролью при `keycloak_manage_database: true`. |
 | `keycloak_db_password_var` | string или null | yes | `null` | Имя переменной с паролем к базе в `VARS/secrets.yml`; попадает в `keycloak.env` как `KC_DB_PASSWORD`. |
+| `keycloak_db_tls_ca_cert` | string или null | no | `null` | Публичный PEM CA. При его передаче Keycloak и опциональный provisioning базы проверяют сертификат и имя сервера PostgreSQL. |
+| `keycloak_db_tls_ca_path` | string | no | `"/etc/keycloak-postgresql-root-ca.pem"` | Путь установки публичного сертификата CA. |
 | `keycloak_manage_database` | boolean | no | `true` | Создавать базу и её роль до первого запуска; при `false` ожидаются готовые объекты. |
 | `keycloak_db_admin_user` | string | no | `"postgres"` | Привилегированная учётная запись, используемая только для создания базы и роли. |
 | `keycloak_db_admin_password_var` | string или null | при manage | `null` | Имя переменной с привилегированным паролем в `VARS/secrets.yml`; обязательно при `keycloak_manage_database: true`. |
@@ -167,6 +169,10 @@ PostgreSQL (`keycloak_manage_database`), а секреты передаются 
 - `keycloak.env.j2` → `/etc/keycloak/keycloak.env` (секреты)
 
 ## Check mode и diff mode
+
+На чистом хосте check mode пропускает изменения файлов, которым нужны
+распакованный релиз или служебная учётная запись. Если меняется сертификат
+CA PostgreSQL, настройка базы переносится на реальный прогон.
 
 Роль поддерживает `--check --diff`. Ограничения:
 

@@ -13,6 +13,8 @@
       - (keycloak_hostname | string | trim | length) > 0
       - keycloak_db_password_var is not none
       - keycloak_admin_password_var is not none
+      - keycloak_db_tls_ca_cert is none or (keycloak_db_tls_ca_cert is string and keycloak_db_tls_ca_cert | trim | length > 0)
+      - keycloak_db_tls_ca_path is match('^/')
       - not (keycloak_manage_database | bool) or keycloak_db_admin_password_var is not none
     fail_msg: >-
       keycloak requires Debian, a non-empty keycloak_db_host and keycloak_hostname,
@@ -57,6 +59,19 @@
     state: present
   register: keycloak_database_packages_result
 
+# Install the public trust anchor used by PostgreSQL clients.
+# Устанавливаем публичный сертификат CA для клиентов PostgreSQL.
+- name: Install the PostgreSQL trust anchor
+  ansible.builtin.copy:
+    content: "{{ keycloak_db_tls_ca_cert }}"
+    dest: "{{ keycloak_db_tls_ca_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  when: keycloak_db_tls_ca_cert is not none
+  notify: Restart Keycloak
+  register: keycloak_db_tls_ca_result
+
 # The server owns the database it lives in, as every application here does.
 # Starting Keycloak against a database nobody created fails at boot with a
 # connection error, which says nothing about the database being absent.
@@ -73,8 +88,12 @@
     login_user: "{{ keycloak_db_admin_user }}"
     login_password: "{{ lookup('ansible.builtin.vars', keycloak_db_admin_password_var) }}"
     login_db: "postgres"
+    ssl_mode: "{{ 'verify-full' if keycloak_db_tls_ca_cert is not none else omit }}"
+    ca_cert: "{{ keycloak_db_tls_ca_path if keycloak_db_tls_ca_cert is not none else omit }}"
     state: present
-  when: keycloak_manage_database | bool
+  when:
+    - keycloak_manage_database | bool
+    - not (ansible_check_mode and keycloak_db_tls_ca_result.changed | default(false))
   no_log: true
   register: keycloak_db_role_result
 
@@ -88,8 +107,12 @@
     login_port: "{{ keycloak_db_port }}"
     login_user: "{{ keycloak_db_admin_user }}"
     login_password: "{{ lookup('ansible.builtin.vars', keycloak_db_admin_password_var) }}"
+    ssl_mode: "{{ 'verify-full' if keycloak_db_tls_ca_cert is not none else omit }}"
+    ca_cert: "{{ keycloak_db_tls_ca_path if keycloak_db_tls_ca_cert is not none else omit }}"
     state: present
-  when: keycloak_manage_database | bool
+  when:
+    - keycloak_manage_database | bool
+    - not (ansible_check_mode and keycloak_db_tls_ca_result.changed | default(false))
   no_log: true
   register: keycloak_db_result
 
@@ -127,6 +150,13 @@
     mode: "0644"
   register: keycloak_download_result
 
+# Detect the release files available to check mode.
+# Определяем, доступны ли файлы релиза для проверки в check mode.
+- name: Check whether the release is unpacked
+  ansible.builtin.stat:
+    path: "{{ keycloak_release_dir }}/bin/kc.sh"
+  register: keycloak_release_stat
+
 # Unpack the release beside any older versions already present; the marker file
 # keeps a repeated run from unpacking over a live installation
 # Распаковка выпуска рядом с уже присутствующими старыми версиями; маркерный файл
@@ -140,6 +170,7 @@
     group: "{{ keycloak_system_group }}"
     creates: "{{ keycloak_release_dir }}/bin/kc.sh"
   register: keycloak_unarchive_result
+  when: not ansible_check_mode
 
 # Point the stable install path at this release; an upgrade and a rollback both
 # swap a single symlink without moving or deleting anything
@@ -153,6 +184,7 @@
     force: true
   notify: Restart Keycloak
   register: keycloak_symlink_result
+  when: not ansible_check_mode or keycloak_release_stat.stat.exists
 
 # Render the server configuration. It holds no secrets: the database password and
 # the bootstrap admin password arrive through the environment file below, so the
@@ -169,6 +201,7 @@
     mode: "0640"
   notify: Restart Keycloak
   register: keycloak_config_result
+  when: not ansible_check_mode or (keycloak_release_stat.stat.exists and not keycloak_symlink_result.changed)
 
 # Create the directory holding the environment file, readable only by root and
 # the service group
@@ -180,6 +213,8 @@
     owner: "root"
     group: "{{ keycloak_system_group }}"
     mode: "0750"
+  register: keycloak_env_dir_result
+  when: not (ansible_check_mode and keycloak_group_result.changed)
 
 # Write the secret environment the unit reads through EnvironmentFile. The file
 # contains passwords: the task logs nothing and produces no diff.
@@ -196,6 +231,7 @@
   diff: false
   notify: Restart Keycloak
   register: keycloak_env_result
+  when: not (ansible_check_mode and (keycloak_group_result.changed or keycloak_env_dir_result.changed))
 
 # Install the systemd unit that runs the server
 # Установка systemd-юнита, запускающего сервер
@@ -246,6 +282,7 @@
     enabled: "{{ keycloak_service_enabled }}"
     daemon_reload: true
   register: keycloak_service_result
+  when: not (ansible_check_mode and keycloak_unit_result.changed)
 
 # Apply pending restarts before the summary is printed
 # Применение отложенных перезапусков до вывода итога
@@ -268,6 +305,7 @@
     - >-
       (keycloak_package_result.changed | default(false) | bool)
       or (keycloak_database_packages_result.changed | default(false) | bool)
+      or (keycloak_db_tls_ca_result.changed | default(false) | bool)
       or (keycloak_db_role_result.changed | default(false) | bool)
       or (keycloak_db_result.changed | default(false) | bool)
       or (keycloak_download_result.changed | default(false) | bool)

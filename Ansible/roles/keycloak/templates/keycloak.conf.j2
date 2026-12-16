@@ -4,6 +4,10 @@
 db=postgres
 db-url=jdbc:postgresql://{{ keycloak_db_host }}:{{ keycloak_db_port }}/{{ keycloak_db_name }}
 db-username={{ keycloak_db_user }}
+{% if keycloak_db_tls_ca_cert is not none %}
+db-tls-mode=verify-server
+db-tls-trust-store-file={{ keycloak_db_tls_ca_path }}
+{% endif %}
 
 hostname={{ keycloak_hostname }}
 hostname-strict={{ keycloak_hostname_strict | bool | lower }}
