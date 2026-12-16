@@ -1,0 +1,75 @@
+---
+# Validate the expected backing path and immutable storage identity.
+# Проверяем путь носителя и ожидаемый идентификатор хранилища.
+- name: Validate the Yandex storage marker input
+  ansible.builtin.assert:
+    that:
+      - yandex_rclone_backing_mountpoint is match('^/[a-zA-Z0-9_/-]+$')
+      - yandex_rclone_mount_marker_name is match('^[a-zA-Z0-9._-]+$')
+      - yandex_rclone_mount_marker_value is match('^[a-zA-Z0-9_/-]+:[0-9]+$')
+
+# Read the GUID and mount status from the ZFS control plane.
+# Читаем GUID и состояние монтирования из ZFS.
+- name: Verify the Yandex dataset identity and writability
+  ansible.builtin.command:
+    argv: [zfs, get, "-Hp", "-o", value, "guid,mountpoint,mounted,readonly", "{{ yandex_rclone_mount_marker_value.split(':')[0] }}"]
+  changed_when: false
+  check_mode: false
+  register: yandex_rclone_dataset_state
+  failed_when: >-
+    yandex_rclone_dataset_state.rc != 0
+    or yandex_rclone_dataset_state.stdout_lines !=
+      [yandex_rclone_mount_marker_value.split(':')[1], yandex_rclone_backing_mountpoint, 'yes', 'off']
+
+# Require the actual visible mount to match the verified ZFS dataset.
+# Проверяем, что видимое монтирование соответствует проверенному датасету.
+- name: Verify the visible backing for the Yandex marker
+  ansible.builtin.command:
+    argv: [findmnt, "--uniq", "-rn", "-o", "SOURCE,FSTYPE", "--mountpoint", "{{ yandex_rclone_backing_mountpoint }}"]
+  changed_when: false
+  check_mode: false
+  register: yandex_rclone_dataset_mount
+  failed_when: >-
+    yandex_rclone_dataset_mount.rc != 0
+    or yandex_rclone_dataset_mount.stdout | trim != yandex_rclone_mount_marker_value.split(':')[0] ~ ' zfs'
+
+# Refuse a foreign file at the reserved marker path.
+# Отклоняем посторонний файл по пути зарезервированной метки.
+- name: Inspect the existing Yandex storage marker
+  ansible.builtin.stat:
+    path: "{{ yandex_rclone_backing_mountpoint }}/{{ yandex_rclone_mount_marker_name }}"
+    checksum_algorithm: sha256
+    follow: false
+  register: yandex_rclone_existing_marker
+
+# Preserve only a marker that already matches the declared backing.
+# Сохраняем существующую метку, если она соответствует объявленному носителю.
+- name: Require an existing Yandex marker to match
+  ansible.builtin.assert:
+    that:
+      - yandex_rclone_existing_marker.stat.isreg
+      - yandex_rclone_existing_marker.stat.checksum == (yandex_rclone_mount_marker_value ~ '\n') | hash('sha256')
+  when: yandex_rclone_existing_marker.stat.exists
+
+# Publish the source marker on the verified storage.
+# Публикуем метку источника на проверенном хранилище.
+- name: Install the Yandex storage marker
+  ansible.builtin.copy:
+    dest: "{{ yandex_rclone_backing_mountpoint }}/{{ yandex_rclone_mount_marker_name }}"
+    content: "{{ yandex_rclone_mount_marker_value }}\n"
+    owner: root
+    group: root
+    mode: "0444"
+  register: yandex_rclone_marker_result
+
+# Report a changed marker without printing its content.
+# Сообщаем об изменённой метке без вывода её содержимого.
+- name: Display the Yandex storage marker change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the verified Yandex storage marker."
+  when:
+    - yandex_rclone_debug_mode | bool
+    - yandex_rclone_marker_result is defined
+    - yandex_rclone_marker_result.changed
+  tags:
+    - debug

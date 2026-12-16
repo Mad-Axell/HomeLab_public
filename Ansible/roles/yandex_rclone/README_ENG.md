@@ -1,5 +1,9 @@
 # yandex_rclone
 
+The mirror pins the CIFS mount in its service namespace. The guard checks the expected share, filesystem, write flag, marker, free space and an fsync probe before and during each run. A timeout persists `storage-fenced` under the service state directory. After checking that the old writer and probe have exited and the backing has recovered, remove that flag to resume scheduled runs. The guard leaves the mirror and its backup directory in place.
+
+Set `yandex_rclone_mount_marker_value` to the verified dataset name and GUID joined by a colon. The `storage_marker` entry point takes `yandex_rclone_backing_mountpoint` on the ZFS host. It checks the GUID and visible writable mount before writing the marker. `yandex_rclone_mount_marker_name` defaults to `.homelab-storage-id`. The client excludes the marker and temporary health probe files from synchronization. `yandex_rclone_min_available_bytes` defaults to 1 GiB. `yandex_rclone_guard_timeout` and `yandex_rclone_guard_interval` default to 12 and 30 seconds. Check mode previews installation. It does not start rclone or simulate a runtime mount failure.
+
 This role deploys a one-way (cloud → share) Yandex Disk mirror via `rclone`.
 It replaces the `yandex-disk` console daemon, which stopped receiving files
 after the October 2026 Yandex datacenter incident (mass HTTP 503 on
