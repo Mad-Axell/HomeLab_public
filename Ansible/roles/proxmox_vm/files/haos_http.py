@@ -47,7 +47,11 @@ async def websocket_call(session, base, token, message):
 async def healthy(session, base):
     try:
         async with session.get(base + "/auth/providers", allow_redirects=False) as response:
-            return response.status == 200 and isinstance(await response.json(), list)
+            if response.status != 200:
+                return False
+            body = await response.json()
+            providers = body.get("providers") if isinstance(body, dict) else body
+            return isinstance(providers, list) and bool(providers)
     except (ClientError, TimeoutError):
         return False
 
