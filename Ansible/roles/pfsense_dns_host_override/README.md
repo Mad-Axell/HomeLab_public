@@ -3,3 +3,5 @@
 Добавляет одну IPv4-запись в DNS Resolver pfSense и обновляет Unbound. [Документация](README_RUS.md)
 
 Adds one pfSense DNS Resolver IPv4 host override and refreshes Unbound. [Documentation](README_ENG.md)
+
+Поддерживается точечное удаление записи. Exact DNS override retirement is also supported.

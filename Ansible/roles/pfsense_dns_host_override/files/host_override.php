@@ -29,8 +29,10 @@ $name = strtolower($input['host'] ?? '');
 $domain = strtolower($input['domain'] ?? '');
 $address = $input['ip'] ?? '';
 $description = $input['descr'] ?? '';
+$state = $input['state'] ?? 'present';
 $label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 if (!in_array($mode, ['check', 'apply'], true)
+    || !in_array($state, ['present', 'absent'], true)
     || !preg_match("/^$label$/D", $name)
     || !preg_match("/^$label(\\.$label)+$/D", $domain)
     || strlen("$name.$domain") > 253
@@ -60,15 +62,23 @@ foreach ($hosts as $record) {
     }
 }
 
-if (count($matches) === 1 && ($matches[0]['ip'] ?? '') === $address) {
+$remove = $state === 'absent';
+if ($matches && (count($matches) !== 1 || ($matches[0]['ip'] ?? '') !== $address)) {
+    fail_override('The requested name is already assigned a different address or duplicate record.');
+}
+if (!$remove && $matches) {
     printf("PRESENT %s -> %s\n", $fqdn, $address);
     exit(0);
 }
-if ($matches) {
-    fail_override('The requested name is already assigned a different address or duplicate record.');
+if ($remove && !$matches) {
+    printf("ABSENT %s\n", $fqdn);
+    exit(0);
+}
+if ($remove && !empty($matches[0]['aliases']['item'])) {
+    fail_override('The retired record has DNS aliases that require an explicit migration.');
 }
 if ($mode === 'check') {
-    printf("WOULD ADD %s -> %s\n", $fqdn, $address);
+    printf("WOULD %s %s -> %s\n", $remove ? 'REMOVE' : 'ADD', $fqdn, $address);
     exit(0);
 }
 
@@ -81,16 +91,31 @@ if (!is_string($revision) || hash_file('sha256', '/conf/config.xml') !== $revisi
     fail_override('The pfSense configuration changed while planning the override.');
 }
 
-$hosts[] = ['host' => $name, 'domain' => $domain, 'ip' => $address, 'descr' => $description];
-write_hosts($hosts, "Ansible added Unbound host override $fqdn");
+if ($remove) {
+    $desired = array_filter($hosts, static fn(array $record): bool => normalized_name($record) !== $fqdn);
+} else {
+    $desired = $hosts;
+    $desired[] = ['host' => $name, 'domain' => $domain, 'ip' => $address, 'descr' => $description];
+}
+$action = $remove ? 'removed' : 'added';
+write_hosts($desired, "Ansible $action Unbound host override $fqdn");
 if (services_unbound_configure(false) !== 0) {
     $current = current_hosts();
-    $baseline = array_filter($current, static fn(array $record): bool =>
-        normalized_name($record) !== $fqdn || ($record['ip'] ?? '') !== $address);
-    write_hosts($baseline, "Ansible removed failed Unbound host override $fqdn");
-    if (services_unbound_configure(false) !== 0) {
-        fail_override('Unbound reload failed after removing the new record.');
+    if ($remove) {
+        foreach ($current as $record) {
+            if (normalized_name($record) === $fqdn) {
+                fail_override('Unbound reload failed and the name changed concurrently.');
+            }
+        }
+        $current[] = $matches[0];
+    } else {
+        $current = array_filter($current, static fn(array $record): bool =>
+            normalized_name($record) !== $fqdn || ($record['ip'] ?? '') !== $address);
     }
-    fail_override('Unbound reload failed and the new record was removed.');
+    write_hosts($current, "Ansible rolled back failed Unbound host override $fqdn");
+    if (services_unbound_configure(false) !== 0) {
+        fail_override('Unbound reload failed after restoring the prior host overrides.');
+    }
+    fail_override('Unbound reload failed and the prior host overrides were restored.');
 }
-printf("ADDED %s -> %s\n", $fqdn, $address);
+printf("%s %s -> %s\n", $remove ? 'REMOVED' : 'ADDED', $fqdn, $address);

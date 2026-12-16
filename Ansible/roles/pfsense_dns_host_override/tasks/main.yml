@@ -24,13 +24,16 @@
   changed_when: >-
     'WOULD ADD ' in pfsense_dns_host_override_result.stdout
     or 'ADDED ' in pfsense_dns_host_override_result.stdout
+    or 'WOULD REMOVE ' in pfsense_dns_host_override_result.stdout
+    or 'REMOVED ' in pfsense_dns_host_override_result.stdout
 
 # Report only the approved DNS name and IPv4 address.
 # Показываем только утверждённое имя DNS и IPv4-адрес.
 - name: Display the pfSense DNS host override change summary
   ansible.builtin.debug:
     msg: >-
-      DNS {{ 'WOULD CREATE' if ansible_check_mode else 'CREATED' }}
+      DNS {{ 'WOULD' if ansible_check_mode or not pfsense_dns_host_override_apply else 'CHANGED' }}
+      {{ 'REMOVE' if pfsense_dns_host_override_record.state | default('present') == 'absent' else 'CREATE' }}
       {{ pfsense_dns_host_override_record.host }}.{{ pfsense_dns_host_override_record.domain }}
       -> {{ pfsense_dns_host_override_record.ip }}
   when:

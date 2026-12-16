@@ -33,3 +33,5 @@ roles:
         ip: "192.0.2.10"
         descr: "Application frontend"
 ```
+
+An optional record field `state: absent` retires only an exact FQDN and expected IPv4 address. A record with attached aliases requires an explicit migration.
