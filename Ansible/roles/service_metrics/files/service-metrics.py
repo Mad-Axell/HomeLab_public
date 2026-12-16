@@ -41,6 +41,9 @@ def values_from_json(stdout, spec):
     data = json.loads(stdout)
     for key in spec.get("collection", []):
         data = data.get(key, {})
+    if isinstance(data, list) and spec.get("label_field"):
+        name_field = spec["label_field"]
+        data = {str(item[name_field]): item for item in data if isinstance(item, dict) and item.get(name_field)}
     if not isinstance(data, dict):
         return
     for subject, item in sorted(data.items()):

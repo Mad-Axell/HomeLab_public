@@ -26,7 +26,7 @@ class PageForms(HTMLParser):
             self.current = (attrs["action"], {})
             self.forms.append(self.current)
         elif tag == "input" and self.current and attrs.get("name"):
-            self.current[1][attrs["name"]] = attrs.get("value", "")
+            self.current[1][attrs["name"]] = attrs.get("value", "on" if attrs.get("type") == "checkbox" else "")
 
     def handle_endtag(self, tag):
         if tag == "form":
@@ -92,6 +92,9 @@ def evaluate(settings):
         if not form:
             return results
         page = browser.submit(page, form, {"otp": code(settings["totp_seed"], page.headers["Date"])})
+        recovery = PageForms(page.text).containing("generatedRecoveryAuthnCodes")
+        if recovery:
+            page = browser.submit(page, recovery, {})
         if origin(page.url) != origin(grafana) or page.status_code != 200:
             return results
         identity = browser.get(grafana + "/api/user")
