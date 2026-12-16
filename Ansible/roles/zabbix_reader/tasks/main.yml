@@ -38,6 +38,7 @@
     gui_access: internal
     hostgroup_rights: "{{ zabbix_reader_hostgroup_rights }}"
   register: zabbix_reader_group_result
+  when: not ansible_check_mode
 
 # Create and bind the dedicated account without showing its password.
 # Создаём и привязываем выделенную учётную запись без вывода пароля.
@@ -50,7 +51,7 @@
     state: present
   no_log: true
   register: zabbix_reader_user_result
-  when: not ansible_check_mode or not (zabbix_reader_role_result.changed or zabbix_reader_group_result.changed)
+  when: not ansible_check_mode
 
 # Report whether the API identity changed.
 # Сообщаем, изменилась ли учётная запись API.

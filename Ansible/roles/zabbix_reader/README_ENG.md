@@ -24,6 +24,6 @@ roles:
         - {host_group: "Linux servers", permission: "read-only"}
 ```
 
-Check mode uses the collection's API checks. No application services are
-restarted. A newly planned role or group does not yet exist during check
-mode, so dependent objects are handled on apply.
+Check mode validates role inputs. The collection does not support check mode
+for creating a role, so API objects are handled on apply. No application
+services are restarted.

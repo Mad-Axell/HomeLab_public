@@ -4,4 +4,4 @@
 [Полная документация](README_RUS.md).
 
 Creates a dedicated API user with read access to selected Zabbix host groups.
-[Full documentation](README_ENG.md).
+[Full documentation](README_ENG.md). Check mode validates role inputs.
