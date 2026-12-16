@@ -135,3 +135,27 @@ proxmox_vm_description: ""
 # Boolean. Enable change notifications in debug output
 # Логическое значение. Включить уведомления об изменениях в debug-выводе
 proxmox_vm_debug_mode: false
+
+# Integer. Native Core port for protected HAOS enrollment.
+# Целое число. Штатный порт Core для настройки HAOS с ограничением источника.
+proxmox_vm_haos_http_port: null
+
+# String. Approved IPv4 address of the HAOS administrator during enrollment.
+# Строка. Разрешённый IPv4-адрес административной станции при настройке HAOS.
+proxmox_vm_haos_http_admin: null
+
+# Mapping. Inventory object used by the protected HAOS access tasks.
+# Словарь. Запись инвентаря для управляемого доступа к HAOS.
+proxmox_vm_http_target: "{{ hostvars[proxmox_vm_target_host] }}"
+
+# String. Native Proxmox API path for the selected guest firewall.
+# Строка. Путь штатного API Proxmox для файрвола выбранного гостя.
+proxmox_vm_http_firewall: "/nodes/{{ inventory_hostname }}/qemu/{{ proxmox_vm_http_target.proxmox.vmid }}/firewall"
+
+# List of mappings. Current guest firewall rules read by the HAOS access tasks.
+# Список словарей. Текущие правила файрвола гостя для настройки доступа к HAOS.
+proxmox_vm_haos_http_list: "{{ proxmox_vm_haos_http_rules.stdout | from_json }}"
+
+# String. Already enrolled Home Assistant owner for the initial local port configuration.
+# Строка. Зарегистрированный владелец Home Assistant для первоначальной настройки порта.
+proxmox_vm_haos_http_admin_user: null

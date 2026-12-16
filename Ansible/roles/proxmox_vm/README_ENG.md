@@ -97,3 +97,16 @@ in the summary. Read-only probes (`qm status`, `qm config`, `stat`) run
 normally.
 When a disk checksum is configured, check mode verifies an existing cache
 file. The real run verifies the prepared image before VM provisioning.
+
+## Protected HAOS web enrollment
+
+Import `tasks_from: haos_http` for an already provisioned VM with the bootstrap
+firewall enabled and its owner enrolled. Set `proxmox_vm_target_host`,
+`proxmox_vm_haos_http_port` (1024–65535), and `proxmox_vm_haos_http_admin` (one
+IPv4 address). The tasks preserve the existing configuration, validate the
+Core HTTP port, and permit that source on the specified port. Supply
+`proxmox_vm_haos_http_admin_user` and `vault_proxmox_vm_haos_http_password`
+for the initial port transaction. Core verifies, restarts and promotes the
+configuration using its native API. The temporary client revokes its access
+and refresh tokens before exiting. Check mode reads and validates the VM
+firewall without changing the guest.
