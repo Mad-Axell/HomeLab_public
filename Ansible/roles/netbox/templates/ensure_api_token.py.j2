@@ -6,6 +6,41 @@ import os
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from users.models import ObjectPermission, Token, User
+{% if netbox_api_automation_write_models | length > 0 %}
+from extras.models import CustomField
+{% endif %}
+
+{% if netbox_api_automation_user is not none %}
+def content_types_for(models):
+    results = set()
+    for model in models:
+        app_label, model_name = model.split(".", 1)
+        results.add(ContentType.objects.get(app_label=app_label, model=model_name).pk)
+    return results
+
+
+def ensure_permission(name, user, content_types, actions, constraints):
+    permission, created = ObjectPermission.objects.get_or_create(
+        name=name, defaults={"actions": actions}
+    )
+    if permission.groups.exists() or permission.users.exclude(pk=user.pk).exists():
+        raise ValueError("The managed permission belongs to another identity")
+    changed = created
+    if not permission.enabled or permission.actions != actions or permission.constraints != constraints:
+        permission.enabled = True
+        permission.actions = actions
+        permission.constraints = constraints
+        permission.save(update_fields=["enabled", "actions", "constraints"])
+        changed = True
+    if set(permission.object_types.values_list("pk", flat=True)) != content_types:
+        permission.object_types.set(content_types)
+        changed = True
+    if not permission.users.filter(pk=user.pk).exists():
+        permission.users.add(user)
+        changed = True
+    return changed
+
+{% endif %}
 
 full_token = os.environ["NETBOX_API_TOKEN_VALUE"]
 key, _, plaintext = full_token[4:].partition(".")
@@ -17,11 +52,8 @@ with transaction.atomic():
     source_networks = {
         str(ipaddress.ip_network(source)) for source in {{ netbox_api_automation_sources | to_json }}
     }
-    content_types = set()
-    for model in {{ netbox_api_automation_models | to_json }}:
-        app_label, model_name = model.split(".", 1)
-        content_type = ContentType.objects.get(app_label=app_label, model=model_name)
-        content_types.add(content_type.pk)
+    readable = content_types_for({{ netbox_api_automation_models | to_json }})
+    writable = content_types_for({{ netbox_api_automation_write_models | to_json }})
 
     user, created = User.objects.get_or_create(username=username)
     if created:
@@ -37,26 +69,30 @@ with transaction.atomic():
     ):
         raise ValueError("The token subject is not a dedicated automation account")
 
-    name = f"Ansible API reader: {username}"
-    if user.object_permissions.exclude(name=name).exists():
+    read_permission = f"Ansible API reader: {username}"
+    write_permission = f"Ansible API writer: {username}"
+    if user.object_permissions.exclude(name__in=[read_permission, write_permission]).exists():
         raise ValueError("The automation account has unmanaged permissions")
-    permission, created = ObjectPermission.objects.get_or_create(
-        name=name,
-        defaults={"actions": ["view"]},
+    changed |= ensure_permission(read_permission, user, readable, ["view"], None)
+{% if netbox_api_automation_write_models | length > 0 %}
+    field_name = {{ netbox_api_automation_record_field | to_json }}
+    description = f"Ansible managed record identity for {username}"
+    field, created = CustomField.objects.get_or_create(
+        name=field_name,
+        defaults={"type": "text", "filter_logic": "exact", "unique": True, "description": description},
     )
-    if permission.groups.exists() or permission.users.exclude(pk=user.pk).exists():
-        raise ValueError("The managed permission belongs to another identity")
-    if created or not permission.enabled or permission.actions != ["view"] or permission.constraints is not None:
-        permission.enabled = True
-        permission.actions = ["view"]
-        permission.constraints = None
-        permission.save(update_fields=["enabled", "actions", "constraints"])
+    if field.description != description or field.type != "text" or field.filter_logic != "exact" or not field.unique:
+        raise ValueError("The configured record field conflicts with an existing field")
+    changed |= created
+    supported_types = set(field.object_types.values_list("pk", flat=True))
+    if not writable.issubset(supported_types):
+        field.object_types.add(*sorted(writable - supported_types))
         changed = True
-    if set(permission.object_types.values_list("pk", flat=True)) != content_types:
-        permission.object_types.set(content_types)
-        changed = True
-    if not permission.users.filter(pk=user.pk).exists():
-        permission.users.add(user)
+    owner_constraint = {f"custom_field_data__{field_name}__startswith": "docs:"}
+    changed |= ensure_permission(write_permission, user, writable, ["add", "change"], owner_constraint)
+{% endif %}
+    if not writable and user.object_permissions.filter(name=write_permission).exists():
+        user.object_permissions.remove(*user.object_permissions.filter(name=write_permission))
         changed = True
 {% endif %}
     token = Token.objects.filter(key=key).first()
@@ -68,7 +104,7 @@ with transaction.atomic():
             user=user,
             description={{ netbox_api_token_description | to_json }},
 {% if netbox_api_automation_user is not none %}
-            write_enabled=False,
+            write_enabled=bool(writable),
             allowed_ips=sorted(source_networks),
 {% else %}
             write_enabled={{ netbox_api_token_write_enabled | bool | string | capitalize }},
@@ -81,9 +117,9 @@ with transaction.atomic():
 {% if netbox_api_automation_user is not none %}
     elif token.user_id != user.pk or not token.validate(plaintext):
         raise ValueError("The configured token conflicts with an existing token")
-    elif set(map(str, token.allowed_ips)) != source_networks or token.write_enabled:
+    elif set(map(str, token.allowed_ips)) != source_networks or token.write_enabled != bool(writable):
         token.allowed_ips = sorted(source_networks)
-        token.write_enabled = False
+        token.write_enabled = bool(writable)
         token.save(update_fields=["allowed_ips", "write_enabled"])
         changed = True
 {% endif %}

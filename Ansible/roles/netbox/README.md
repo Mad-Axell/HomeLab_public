@@ -19,3 +19,4 @@ NetBox 4.6.10 docs / справка NetBox 4.6.10: `pymdown-extensions<12.2`.
 Optional scoped API reader / опциональный ограниченный API-читатель: `netbox_api_automation_user`.
 
 The scoped account requires authentication for NetBox views. Режим ограниченной учётной записи требует входа в NetBox.
+Owned-record writes / запись собственных объектов: `netbox_api_automation_write_models`.

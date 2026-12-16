@@ -92,3 +92,17 @@
 
 - Коллекция `netbox.netbox` (в `requirements.yml` приватного репозитория).
 - Пакет `pynetbox` в интерпретаторе Ansible на хосте выполнения.
+## Нативный IPAM для NetBox 4.6.10
+
+Используйте `tasks_from: native_ipam`. В `netbox_seed_native_ipam` передаются
+сгенерированные словари `vlans`, `prefixes` и `carrier_prefixes`. Задайте
+`netbox_seed_native_id_field`, `netbox_seed_native_vlan_group_name` и
+`netbox_seed_native_vlan_group_slug`. По умолчанию план пуст, поля имён имеют
+значение `null`. Роль использует `netbox_seed_api_url` и существующую ссылку
+на секрет `netbox_seed_api_token_var`. Токену нужны права на чтение и изменение
+своих групп VLAN, VLAN и префиксов с ограничением источника.
+
+Check mode читает имеющиеся объекты и показывает количество планируемых
+добавлений и обновлений. Чужие объекты сохраняются, конфликт идентификаторов
+останавливает запись. При HTTPS используется стандартная проверка сертификатов
+Python. Для предусмотренного прямого API Ansible можно указать URL с HTTP.

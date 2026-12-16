@@ -92,3 +92,20 @@ resolve for addresses not yet created.
 
 - `netbox.netbox` collection (in the private repository's `requirements.yml`).
 - `pynetbox` package in the Ansible interpreter on the executing host.
+
+## Native IPAM for NetBox 4.6.10
+
+Use `tasks_from: native_ipam`. Supply `netbox_seed_native_ipam` with the generated
+`vlans`, `prefixes` and `carrier_prefixes` dictionaries. Set the required
+`netbox_seed_native_id_field`, `netbox_seed_native_vlan_group_name` and
+`netbox_seed_native_vlan_group_slug`. The generated plan defaults to an empty
+dictionary and the names default to `null`. The entry point uses
+`netbox_seed_api_url` and the existing secret reference `netbox_seed_api_token_var`.
+The token needs source-restricted permission to read and manage the projection’s
+own VLAN groups, VLANs and prefixes.
+
+Check mode reads existing objects and forecasts additions and updates. Native
+writes preserve unmanaged objects, fail on identity collisions and avoid delete.
+Changes are reported as counts. TLS verification follows the standard Python
+certificate store for HTTPS endpoints. The documented direct Ansible API endpoint
+can also be passed as an HTTP URL.

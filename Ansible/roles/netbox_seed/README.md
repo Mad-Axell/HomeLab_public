@@ -7,3 +7,4 @@
 ## English
 
 Idempotently applies NetBox objects through the REST API in dependency order: RIRs, sites, racks, manufacturers, roles, device types, VLANs, clusters, prefixes, devices, VMs, interfaces, MAC addresses, and IP addresses. Full documentation: [README_ENG.md](README_ENG.md)
+The `native_ipam` entry point handles canonical VLANs and prefixes. Точка входа `native_ipam` применяет канонические VLAN и префиксы.

@@ -87,7 +87,7 @@ On an installed release, check mode can forecast the Nginx symlink before the te
 ## Scoped API reader
 
 With `netbox_api_automation_user` set, the role creates a passwordless account and
-a read-only v2 token sourced from the configured secret. Set
+a v2 token sourced from the configured secret. Set
 `netbox_api_automation_models` to the permitted `app_label.model` names and
 `netbox_api_automation_sources` to exact CIDRs. Both lists are required for
 this mode and are empty by default. The account name defaults to `null`.
@@ -97,3 +97,8 @@ token. The role then trusts only the peer IP header set by its own Nginx.
 A token key owned by another user and a privileged existing account cause a failure.
 
 The scoped reader mode requires authentication and applies the token after service configuration and handlers.
+The automation token defaults to read-only. To grant add and change access to
+owned records, declare `netbox_api_automation_write_models` as a subset of the
+readable models and provide `netbox_api_automation_record_field`. The role then
+sets up an exact-match custom field and permits updates to its `docs:` IDs.
+The integration has no delete permission. Both options are unset by default.

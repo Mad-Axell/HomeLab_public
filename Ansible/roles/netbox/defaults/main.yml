@@ -165,6 +165,14 @@ netbox_api_automation_user: null
 # Список строк. Типы app_label.model, доступные сервисной учётной записи для чтения.
 netbox_api_automation_models: []
 
+# List of strings. Models where the integration can add or change tagged records.
+# Список строк. Модели, где интеграция может создавать и изменять отмеченные записи.
+netbox_api_automation_write_models: []
+
+# String or null. Managed custom field for the integration's durable record IDs.
+# Строка или null. Поле для устойчивых идентификаторов записей интеграции.
+netbox_api_automation_record_field: null
+
 # List of strings. Client source CIDRs for the automation token.
 # Список строк. CIDR адресов клиентов, допущенных к сервисному токену.
 netbox_api_automation_sources: []

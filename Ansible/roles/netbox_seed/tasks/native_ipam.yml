@@ -1,0 +1,52 @@
+---
+# Validate the scoped token and the generated IPAM inputs before using the live API.
+# Проверяем ограниченный токен и сгенерированные данные IPAM перед обращением к API.
+- name: Validate the NetBox native IPAM configuration
+  ansible.builtin.assert:
+    that:
+      - netbox_seed_api_url is string
+      - netbox_seed_api_token_var is string
+      - lookup('ansible.builtin.vars', netbox_seed_api_token_var, default='') | length > 0
+      - netbox_seed_native_id_field is match('^[a-z][a-z0-9_]+$')
+      - netbox_seed_native_vlan_group_name is string
+      - netbox_seed_native_vlan_group_slug is match('^[a-z][a-z0-9-]+$')
+      - netbox_seed_native_ipam.vlans is mapping
+      - netbox_seed_native_ipam.prefixes is mapping
+      - netbox_seed_native_ipam.carrier_prefixes is mapping
+  no_log: true
+
+# Compare or update only records owned by this projection.
+# Сверяем или обновляем только записи этой проекции.
+- name: Reconcile the canonical NetBox IPAM records
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [ansible_playbook_python, '-c', lookup('ansible.builtin.file', 'netbox_native_ipam.py'),
+         netbox_seed_api_url, netbox_seed_native_id_field, netbox_seed_native_vlan_group_name,
+         netbox_seed_native_vlan_group_slug]
+        + (['--check'] if ansible_check_mode else [])
+      }}
+    stdin: "{{ netbox_seed_native_ipam | to_json }}"
+  environment:
+    NETBOX_TOKEN: "{{ lookup('ansible.builtin.vars', netbox_seed_api_token_var) }}"
+  register: netbox_seed_native_ipam_result
+  check_mode: false
+  changed_when: >-
+    netbox_seed_native_ipam_result.rc == 0
+    and ((netbox_seed_native_ipam_result.stdout | from_json).created > 0
+      or (netbox_seed_native_ipam_result.stdout | from_json).updated > 0)
+  no_log: true
+
+# Show only aggregate reconciliation counts for changed records.
+# Показываем только суммарные количества изменённых записей.
+- name: Display NetBox native IPAM changes
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} NetBox IPAM
+      {{ netbox_seed_native_ipam_result.stdout }}
+  when:
+    - netbox_seed_debug_mode | bool
+    - netbox_seed_native_ipam_result is defined
+    - netbox_seed_native_ipam_result.changed
+  tags:
+    - debug

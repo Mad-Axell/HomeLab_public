@@ -22,6 +22,14 @@
           and netbox_api_automation_sources | length > 0
           and not netbox_api_self_service_tokens | bool
         )
+      - >-
+        netbox_api_automation_write_models | length == 0 or
+        (
+          netbox_api_automation_user is not none
+          and netbox_api_automation_record_field is string
+          and netbox_api_automation_record_field is match('^[a-z][a-z0-9_]+$')
+          and netbox_api_automation_write_models | difference(netbox_api_automation_models) | length == 0
+        )
     fail_msg: >-
       netbox requires Debian, a version, at least one allowed host, a secret key and a
       database password, and two different Redis database numbers.
