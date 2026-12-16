@@ -12,6 +12,8 @@ domain/root_url, встроенный администратор, подключ
 
 APT проверяет репозиторий Grafana по отдельному ключу подписи. Пакет устанавливается без автоматического запуска до применения конфигурации роли.
 
+При включении TLS передай закрытый ключ в `vault_grafana_tls_private_key`. Роль проверяет оба файла до перезапуска Grafana. На новом хосте check mode пропускает установку файлов, пока прогнозируется установка пакета.
+
 ## Что делает
 
 - Проверяет платформу Debian, структуру входных списков, имена секретных
@@ -95,6 +97,11 @@ APT проверяет репозиторий Grafana по отдельному 
 | `grafana_config_path` | string | no | `"/etc/grafana/grafana.ini"` | Путь основного конфигурационного файла. |
 | `grafana_http_port` | integer | no | `3000` | HTTP-порт Grafana. |
 | `grafana_http_address` | string | no | `""` | Адрес HTTP-прослушивания. Пустое значение сохраняет привязку Grafana по умолчанию. |
+| `grafana_tls_enabled` | boolean | no | `false` | Включить HTTPS |
+| `grafana_tls_certificate` | string | when TLS enabled | `""` | Цепочка сертификата сервера в PEM |
+| `grafana_tls_certificate_path` | string | no | `"/etc/grafana/server.crt"` | Путь сертификата |
+| `grafana_tls_key_path` | string | no | `"/etc/grafana/server.key"` | Путь закрытого ключа |
+| `grafana_secure_cookie` | boolean | no | `false` | Установить Secure для cookie аутентификации |
 | `grafana_manage_datasources` | boolean | no | `true` | Записывать файл источников во время установки. |
 | `grafana_domain` | string | no | `"localhost"` | Публичное доменное имя инстанса (`domain` в grafana.ini). |
 | `grafana_root_url` | string или null | no | `null` | Полный root URL для ссылок; при `null` Grafana вычисляет его из protocol/domain/http_port. |

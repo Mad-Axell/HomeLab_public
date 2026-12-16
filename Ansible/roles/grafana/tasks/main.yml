@@ -10,6 +10,12 @@
     that:
       - ansible_facts.os_family == "Debian"
       - grafana_http_address is string
+      - grafana_tls_enabled is boolean
+      - grafana_secure_cookie is boolean
+      - >-
+        not grafana_tls_enabled
+        or (grafana_tls_certificate | length > 0
+            and vault_grafana_tls_private_key | default('') | length > 0)
       - grafana_manage_datasources is boolean
       - grafana_datasources is sequence
       - grafana_datasources is not string
@@ -207,6 +213,33 @@
 # показывается в diff; пароли попадают только в файл. Файл пишется до первого
 # запуска сервиса ниже, что и позволяет этому запуску подхватить пароль
 # администратора при создании учётной записи.
+# Install validated HTTPS material before rendering the service configuration.
+# Устанавливаем проверенный комплект HTTPS до записи конфигурации сервиса.
+- name: Install Grafana HTTPS certificate and key
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.path }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+    validate: "{{ item.validator }}"
+  loop:
+    - content: "{{ grafana_tls_certificate }}"
+      path: "{{ grafana_tls_certificate_path }}"
+      validator: "/usr/bin/openssl x509 -in %s -noout"
+    - content: "{{ vault_grafana_tls_private_key | default('') }}"
+      path: "{{ grafana_tls_key_path }}"
+      validator: "/usr/bin/openssl pkey -in %s -check -noout"
+  when:
+    - grafana_tls_enabled
+    - not ansible_check_mode or not (grafana_package_result.changed | default(false))
+  no_log: true
+  diff: false
+  notify: Restart Grafana server
+  register: grafana_tls_result
+
+# Render Grafana settings once the TLS material, if requested, is available.
+# Записываем настройки Grafana после установки комплекта TLS при его использовании.
 - name: Configure Grafana
   ansible.builtin.template:
     src: "grafana.ini.j2"
@@ -379,6 +412,7 @@
       or (grafana_database_packages_result is defined and (grafana_database_packages_result.changed | default(false) | bool))
       or (grafana_db_role_result is defined and (grafana_db_role_result.changed | default(false) | bool))
       or (grafana_db_result is defined and (grafana_db_result.changed | default(false) | bool))
+      or (grafana_tls_result is defined and (grafana_tls_result.changed | default(false) | bool))
       or (grafana_config_result is defined and (grafana_config_result.changed | default(false) | bool))
       or (grafana_datasources_result is defined and (grafana_datasources_result.changed | default(false) | bool))
       or (grafana_provider_result is defined and (grafana_provider_result.changed | default(false) | bool))

@@ -10,7 +10,8 @@ PostgreSQL (базу и роль создаёт сама при `grafana_databas
 Сценарий `dashboard_templates` отдельно публикует шаблоны через уже
 настроенный файловый провайдер. Сценарий `datasources` обновляет источники
 установленной Grafana. HTTP-интерфейс можно привязать к loopback, а файл
-источников можно настраивать отдельным сценарием. В check mode можно проверить новый хост до установки пакета.
+источников можно настраивать отдельным сценарием. Роль поддерживает HTTPS
+с сертификатом, переданным плейбуком. В check mode можно проверить новый хост до установки пакета.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
@@ -24,7 +25,8 @@ declaratively, and installs plugins via `grafana-cli`.
 The `dashboard_templates` entry point publishes templates through an
 existing file provider. The `datasources` entry point updates an installed
 Grafana server's datasources. The HTTP listener can be restricted to loopback,
-and the datasource file can be managed separately from installation. Check mode
+and the datasource file can be managed separately from installation.
+The role supports HTTPS using a caller-supplied certificate. Check mode
 can preview a fresh host before package installation.
 
 Full documentation: [README_ENG.md](README_ENG.md)
