@@ -20,7 +20,8 @@ must contain trusted local read-only commands.
 
 A profile names the `service` and supplies `probes` or `mounts`. A probe has
 `signal`, `argv`, optional `subject`, `environment` and a list of regexes
-`expect` that must all match stdout. Set `check: false` for measurements.
+`expect` that must all match stdout. Optional `stdin` supplies protected
+input to the process without putting its contents in the command line. Set `check: false` for measurements.
 `observations` use a first capture group and an optional `factor`.
 `prometheus_families` copies only the named families from trusted local
 Prometheus text returned by the command, including counter and histogram

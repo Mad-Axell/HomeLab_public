@@ -11,12 +11,13 @@ import tempfile
 import time
 
 
-def run(argv, environment=None):
+def run(argv, environment=None, stdin=None):
     try:
         process = subprocess.run(
             argv,
             env=os.environ | (environment or {}),
             check=False,
+            input=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             timeout=9,
@@ -52,7 +53,7 @@ def values_from_json(stdout, spec):
 
 
 def evaluate_probe(probe, base):
-    passed, stdout = run(probe["argv"], probe.get("environment"))
+    passed, stdout = run(probe["argv"], probe.get("environment"), probe.get("stdin"))
     passed = passed and all(re.search(pattern, stdout, re.MULTILINE) for pattern in probe.get("expect", []))
     readings, results = [], []
     subject = probe.get("subject", "local")
