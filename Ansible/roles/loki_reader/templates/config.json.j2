@@ -1,0 +1,8 @@
+{{ {
+  "issuer": loki_reader_issuer,
+  "audience": loki_reader_audience,
+  "client": loki_reader_oauth_client,
+  "admin_group": loki_reader_admin_group,
+  "auth_port": loki_reader_auth_port,
+  "ca_file": loki_reader_ca_file
+} | to_nice_json }}

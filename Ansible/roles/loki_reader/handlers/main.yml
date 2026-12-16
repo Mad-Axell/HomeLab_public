@@ -1,0 +1,28 @@
+---
+# Reload the unit registry and restart the token verifier.
+# Перечитываем реестр юнитов и перезапускаем проверку токенов.
+- name: Restart Loki reader auth verifier
+  ansible.builtin.systemd_service:
+    name: loki-reader-auth
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode
+  listen: Restart Loki reader verifier
+
+# Validate the complete nginx configuration before loading the reader site.
+# Проверяем полную конфигурацию nginx перед загрузкой читателя.
+- name: Validate nginx for Loki reader
+  ansible.builtin.command:
+    argv: ["/usr/sbin/nginx", "-t", "-q"]
+  changed_when: false
+  when: not ansible_check_mode
+  listen: Reload Loki reader nginx
+
+# Reload the proxy after the syntax check passed.
+# Перечитываем конфигурацию прокси после проверки синтаксиса.
+- name: Reload nginx for Loki reader
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  when: not ansible_check_mode
+  listen: Reload Loki reader nginx

@@ -1,0 +1,148 @@
+---
+# Validate the scoped listener and identity settings before enabling a route.
+# Проверяем адресный доступ и параметры идентичности перед включением маршрута.
+- name: Validate the Loki reader settings
+  ansible.builtin.assert:
+    that:
+      - loki_reader_address is string and loki_reader_address is match('^[0-9.]+$')
+      - loki_reader_client_address is string and loki_reader_client_address is match('^[0-9.]+$')
+      - loki_reader_port is integer and loki_reader_port > 0 and loki_reader_port < 65536
+      - loki_reader_auth_port is integer and loki_reader_auth_port > 0 and loki_reader_auth_port < 65536
+      - loki_reader_issuer is string and loki_reader_issuer is match('^https://[^/]+/realms/[^/?#]+$')
+      - loki_reader_audience is string and loki_reader_audience | length > 0
+      - loki_reader_oauth_client is string and loki_reader_oauth_client | length > 0
+      - loki_reader_admin_group is string and loki_reader_admin_group | length > 0
+      - loki_reader_operations_tenant is string and loki_reader_operations_tenant is match('^[a-zA-Z0-9_-]+$')
+      - loki_reader_audit_tenant is string and loki_reader_audit_tenant is match('^[a-zA-Z0-9_-]+$')
+      - loki_reader_operations_tenant != loki_reader_audit_tenant
+      - loki_reader_certificate is string and loki_reader_certificate | length > 0
+      - vault_loki_reader_tls_key | default('') | length > 0
+    quiet: true
+  no_log: true
+
+# Install dependencies without starting the default nginx site.
+# Устанавливаем зависимости без запуска стандартного nginx-сайта.
+- name: Install Loki reader dependencies
+  ansible.builtin.apt:
+    name: ["nginx", "python3-jwt", "python3-cryptography"]
+    state: present
+    policy_rc_d: 101
+  register: loki_reader_packages
+
+# Prepare a dedicated directory for configuration and issued material.
+# Подготавливаем отдельный каталог для конфигурации и сертификата.
+- name: Create the Loki reader configuration directory
+  ansible.builtin.file:
+    path: /etc/loki-reader
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  register: loki_reader_directory
+
+# Install the token verifier without user credentials.
+# Устанавливаем проверку токенов без учётных данных.
+- name: Install the Loki reader token verifier
+  ansible.builtin.copy:
+    src: loki_reader_auth.py
+    dest: /usr/local/lib/loki_reader_auth.py
+    owner: root
+    group: root
+    mode: "0644"
+  register: loki_reader_code
+  notify: Restart Loki reader verifier
+
+# Write the verifier settings and the unit that listens on loopback.
+# Записываем параметры проверки и юнит слушателя loopback.
+- name: Configure the Loki reader verifier
+  ansible.builtin.template:
+    src: "{{ loki_reader_file.src }}"
+    dest: "{{ loki_reader_file.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: config.json.j2, dest: /etc/loki-reader/config.json}
+    - {src: loki-reader-auth.service.j2, dest: /etc/systemd/system/loki-reader-auth.service}
+  loop_control:
+    loop_var: loki_reader_file
+  when: not ansible_check_mode or not loki_reader_directory.changed
+  register: loki_reader_config
+  notify: Restart Loki reader verifier
+
+# Install the issued TLS material with root-only file permissions.
+# Устанавливаем TLS-комплект с доступом к файлам только владельцу root.
+- name: Install Loki reader TLS material
+  ansible.builtin.copy:
+    content: "{{ loki_reader_file.content }}"
+    dest: "/etc/loki-reader/server.{{ loki_reader_file.ext }}"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "{{ loki_reader_file.validate }}"
+  loop:
+    - ext: "crt"
+      content: "{{ loki_reader_certificate }}"
+      validate: "/usr/bin/openssl x509 -in %s -noout"
+    - ext: "key"
+      content: "{{ vault_loki_reader_tls_key }}"
+      validate: "/usr/bin/openssl pkey -in %s -check -noout"
+  loop_control:
+    loop_var: loki_reader_file
+  when: not ansible_check_mode or not loki_reader_directory.changed
+  no_log: true
+  diff: false
+  register: loki_reader_tls
+  notify: Reload Loki reader nginx
+
+# Disable the packaged welcome site on the dedicated collector.
+# Отключаем стандартный сайт пакета на выделенном сборщике.
+- name: Disable the packaged Loki nginx welcome site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Loki reader nginx
+
+# Publish read-only routes with fixed tenant selection.
+# Публикуем маршруты только для чтения с закреплёнными tenant.
+- name: Install the Loki reader HTTPS site
+  ansible.builtin.template:
+    src: loki-reader.conf.j2
+    dest: /etc/nginx/conf.d/loki-reader.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode or not loki_reader_packages.changed
+  register: loki_reader_site
+  notify: Reload Loki reader nginx
+
+# Start the active configuration before the caller verifies it.
+# Запускаем применённую конфигурацию до проверки вызывающим сценарием.
+- name: Apply pending Loki reader handlers
+  ansible.builtin.meta: flush_handlers
+
+# Ensure both listeners are enabled after a reboot.
+# Обеспечиваем автозапуск обоих слушателей после перезагрузки.
+- name: Enable the Loki reader services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: ["loki-reader-auth", "nginx"]
+  when: not ansible_check_mode
+  register: loki_reader_services
+
+# Report whether the configuration changed without logging tokens or keys.
+# Сообщаем об изменениях конфигурации без вывода токенов и ключей.
+- name: Report Loki reader changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Loki reader gateway."
+  when:
+    - loki_reader_debug_mode
+    - >-
+      (loki_reader_code is defined and loki_reader_code.changed)
+      or (loki_reader_config is defined and loki_reader_config.changed)
+      or (loki_reader_site is defined and loki_reader_site.changed)
+      or (loki_reader_tls is defined and loki_reader_tls.changed)
+      or (loki_reader_services is defined and loki_reader_services.changed)
+  tags: [debug]

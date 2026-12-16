@@ -1,0 +1,52 @@
+---
+# String or null. IPv4 address of the external HTTPS reader.
+# Строка или null. IPv4 сетевого HTTPS-слушателя.
+loki_reader_address: null
+
+# Integer. Port of the HTTPS reader and existing loopback Loki.
+# Целое число. Порт HTTPS-слушателя и локального Loki.
+loki_reader_port: 3100
+
+# Integer. Local-only port of the token verifier.
+# Целое число. Порт проверки токена на loopback.
+loki_reader_auth_port: 13100
+
+# String or null. IPv4 address of the allowed Grafana instance.
+# Строка или null. IPv4 допущенного экземпляра Grafana.
+loki_reader_client_address: null
+
+# String or null. Exact HTTPS OpenID Connect issuer.
+# Строка или null. Точный HTTPS issuer OpenID Connect.
+loki_reader_issuer: null
+
+# String or null. Dedicated audience of reader access tokens.
+# Строка или null. Выделенная audience токенов читателя.
+loki_reader_audience: null
+
+# String or null. OAuth client allowed to obtain reader tokens.
+# Строка или null. OAuth-клиент, которому разрешены токены читателя.
+loki_reader_oauth_client: null
+
+# String or null. Required token group for the audit route.
+# Строка или null. Обязательная группа токена для доступа к аудиту.
+loki_reader_admin_group: null
+
+# String or null. Tenant assigned to the operations route.
+# Строка или null. Tenant для маршрута операционных журналов.
+loki_reader_operations_tenant: null
+
+# String or null. Tenant assigned to the audit route.
+# Строка или null. Tenant для маршрута аудита.
+loki_reader_audit_tenant: null
+
+# String or null. PEM certificate chain presented by nginx.
+# Строка или null. PEM-цепочка сертификатов nginx.
+loki_reader_certificate: null
+
+# String. Public CA file for validating the issuer HTTPS endpoint.
+# Строка. Публичный файл CA для доверия HTTPS issuer.
+loki_reader_ca_file: "/usr/local/share/ca-certificates/internal-ca.crt"
+
+# Boolean. Report applied configuration changes.
+# Логическое значение. Показать изменения конфигурации.
+loki_reader_debug_mode: false

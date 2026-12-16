@@ -1,0 +1,35 @@
+{{ ansible_managed | comment }}
+server {
+    listen {{ loki_reader_address }}:{{ loki_reader_port }} ssl;
+    server_name _;
+    ssl_certificate /etc/loki-reader/server.crt;
+    ssl_certificate_key /etc/loki-reader/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    error_log /var/log/nginx/loki-reader-error.log warn;
+
+    allow {{ loki_reader_client_address }};
+    deny all;
+
+{% for route, tenant in {"operations": loki_reader_operations_tenant, "audit": loki_reader_audit_tenant}.items() %}
+    location ~ ^/{{ route }}(/loki/api/v1/(query|query_range|series|labels|label/[a-zA-Z_][a-zA-Z0-9_]*/values|index/stats|status/buildinfo))$ {
+        limit_except GET POST { deny all; }
+        auth_request /_loki_{{ route }}_auth;
+        set $loki_query_path $1;
+        proxy_set_header Authorization "";
+        proxy_set_header X-ID-Token "";
+        proxy_set_header X-Scope-OrgID "{{ tenant }}";
+        proxy_pass http://127.0.0.1:{{ loki_reader_port }}$loki_query_path$is_args$args;
+    }
+
+    location = /_loki_{{ route }}_auth {
+        internal;
+        proxy_pass http://127.0.0.1:{{ loki_reader_auth_port }}/{{ route }};
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Authorization $http_authorization;
+    }
+{% endfor %}
+
+    location / { return 404; }
+}
