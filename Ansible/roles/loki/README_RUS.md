@@ -56,7 +56,7 @@ systemd-сервис. Пакета `loki` в репозиториях Debian н�
 | `loki_repository_key_url` | string | no | `"https://apt.grafana.com/gpg-full.key"` | URL ASCII-armored ключа подписи. |
 | `loki_keyring_directory` | string | no | `"/etc/apt/keyrings"` | Каталог ключа подписи. |
 | `loki_keyring_file` | string | no | `"grafana.asc"` | Имя файла ключа подписи. |
-| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt"]` | Пакеты, нужные до подключения репозитория. |
+| `loki_prerequisite_packages` | list | no | `["ca-certificates", "python3-apt", "gpg"]` | Пакеты, нужные до подключения репозитория. |
 | `loki_packages` | list | no | `["loki"]` | Пакеты из репозитория Grafana. |
 | `loki_auth_enabled` | boolean | no | `false` | Аутентификация арендаторов. |
 | `loki_http_listen_address` | string | no | `"0.0.0.0"` | Адрес HTTP API. |

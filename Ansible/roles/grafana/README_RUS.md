@@ -10,6 +10,8 @@ domain/root_url, встроенный администратор, подключ
 приходят из внешних секретов по имени переменной; SSO через Keycloak -
 осознанно следующий этап и в эту роль не входит.
 
+Для APT на Debian 13 используется gpg. Пакет устанавливается без автоматического запуска до применения конфигурации роли.
+
 ## Что делает
 
 - Проверяет платформу Debian, структуру входных списков, имена секретных
@@ -92,6 +94,8 @@ domain/root_url, встроенный администратор, подключ
 | `grafana_packages` | list | no | `["grafana"]` | Устанавливаемые пакеты. |
 | `grafana_config_path` | string | no | `"/etc/grafana/grafana.ini"` | Путь основного конфигурационного файла. |
 | `grafana_http_port` | integer | no | `3000` | HTTP-порт Grafana. |
+| `grafana_http_address` | string | no | `""` | Адрес HTTP-прослушивания. Пустое значение сохраняет привязку Grafana по умолчанию. |
+| `grafana_manage_datasources` | boolean | no | `true` | Записывать файл источников во время установки. |
 | `grafana_domain` | string | no | `"localhost"` | Публичное доменное имя инстанса (`domain` в grafana.ini). |
 | `grafana_root_url` | string или null | no | `null` | Полный root URL для ссылок; при `null` Grafana вычисляет его из protocol/domain/http_port. |
 | `grafana_admin_user` | string | no | `"admin"` | Логин встроенного администратора. |

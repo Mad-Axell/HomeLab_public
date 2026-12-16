@@ -9,7 +9,8 @@ PostgreSQL (базу и роль создаёт сама при `grafana_databas
 плагины через `grafana-cli`.
 Сценарий `dashboard_templates` отдельно публикует шаблоны через уже
 настроенный файловый провайдер. Сценарий `datasources` обновляет источники
-установленной Grafana.
+установленной Grafana. HTTP-интерфейс можно привязать к loopback, а файл
+источников можно настраивать отдельным сценарием.
 
 Полная документация: [README_RUS.md](README_RUS.md)
 
@@ -22,6 +23,7 @@ PostgreSQL connection (creating the database and role itself when
 declaratively, and installs plugins via `grafana-cli`.
 The `dashboard_templates` entry point publishes templates through an
 existing file provider. The `datasources` entry point updates an installed
-Grafana server's datasources.
+Grafana server's datasources. The HTTP listener can be restricted to loopback,
+and the datasource file can be managed separately from installation.
 
 Full documentation: [README_ENG.md](README_ENG.md)

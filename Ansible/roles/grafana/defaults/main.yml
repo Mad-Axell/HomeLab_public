@@ -59,6 +59,10 @@ grafana_config_path: "/etc/grafana/grafana.ini"
 # Целое число. HTTP-порт, который слушает Grafana.
 grafana_http_port: 3000
 
+# String. HTTP listen address; an empty string uses Grafana's default bind.
+# Строка. Адрес HTTP-прослушивания; пустая строка сохраняет привязку Grafana по умолчанию.
+grafana_http_address: ""
+
 # String. Public domain name of this instance, written to grafana.ini;
 # "localhost" is Grafana's own default.
 # Строка. Публичное доменное имя инстанса, записываемое в grafana.ini;
@@ -176,6 +180,10 @@ grafana_datasources_config_path: "/etc/grafana/provisioning/datasources/datasour
 # access ("proxy"), is_default (false), uid, json_data и secure_json_data.
 # Строковая карта secure_json_data принимает секреты из внешних переменных.
 grafana_datasources: []
+
+# Boolean. Write the datasource provisioning file during installation.
+# Логическое значение. Записывать файл источников данных при установке.
+grafana_manage_datasources: true
 
 # String. Path of the dashboards provider file.
 # Строка. Путь файла провайдера дашбордов.

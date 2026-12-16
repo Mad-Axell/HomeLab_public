@@ -51,6 +51,7 @@ loki_keyring_file: "grafana.asc"
 loki_prerequisite_packages:
   - "ca-certificates"
   - "python3-apt"
+  - "gpg"
 
 # List of strings. Packages installed from the Grafana repository
 # Список строк. Пакеты, устанавливаемые из репозитория Grafana

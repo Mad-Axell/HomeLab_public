@@ -3,6 +3,9 @@
 # Принадлежит роли Ansible grafana.
 
 [server]
+{% if grafana_http_address | length > 0 %}
+http_addr = {{ grafana_http_address }}
+{% endif %}
 http_port = {{ grafana_http_port }}
 domain = {{ grafana_domain }}
 {% if grafana_root_url is not none and (grafana_root_url | string | trim | length) > 0 %}

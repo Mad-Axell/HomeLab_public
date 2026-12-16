@@ -1,6 +1,10 @@
 # loki
 
-The package is installed with auto-start suppressed so configuration is applied before the first listener starts.
+Зависимость gpg поддерживает настройку подписанного APT-репозитория на Debian 13.
+Пакет запускается после применения конфигурации роли.
+
+The gpg dependency supports signed APT repository configuration on Debian 13.
+The package starts after the role applies its configuration.
 
 ## Русский
 

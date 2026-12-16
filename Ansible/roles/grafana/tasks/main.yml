@@ -9,6 +9,8 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.os_family == "Debian"
+      - grafana_http_address is string
+      - grafana_manage_datasources is boolean
       - grafana_datasources is sequence
       - grafana_datasources is not string
       - grafana_dashboards is sequence
@@ -89,6 +91,7 @@
     name:
       - "ca-certificates"
       - "python3-apt"
+      - "gpg"
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -139,6 +142,7 @@
   ansible.builtin.apt:
     name: "{{ grafana_packages }}"
     state: present
+    policy_rc_d: 101
     update_cache: true
   when: >-
     not ansible_check_mode
@@ -221,6 +225,7 @@
 # Использование общего шаблона файла источников при начальной установке.
 - name: Apply initial Grafana datasource file
   ansible.builtin.import_tasks: datasource_file.yml
+  when: grafana_manage_datasources
 
 # Render the file-dashboards provider; Grafana reads provider files only at
 # startup, hence the restart notification.
