@@ -65,3 +65,19 @@ Use `tasks_from: datasets` with `pve_storage_zfs_apply: true` and explicit
 point discovers available pools without creating a pool or changing its settings.
 The caller verifies pool identity and mountpoint admission. Check mode previews
 dataset changes through the ZFS module.
+
+## Verified recursive read-only views
+
+Use `tasks_from: readonly_view`. Set the view’s name, source mountpoint and
+path under `/run` in `pve_storage_zfs_ro_view_name`,
+`pve_storage_zfs_ro_view_source` and `pve_storage_zfs_ro_view_path`. The
+defaults are `null`. Add the exact source records and observed GUIDs to
+`pve_storage_zfs_ro_view_datasets` as `name`, `mountpoint` and `guid`
+maps. That list defaults to empty.
+
+The role installs a helper and an enabled oneshot service. The helper requires
+the entire source tree to match before creating a private recursive read-only
+bind, then checks every destination mount. It uses util-linux recursive mount
+attributes and needs host mount privileges. Existing source datasets retain
+their ordinary write access. Check mode verifies the source and previews the
+files. The real run starts the service and verifies the view.

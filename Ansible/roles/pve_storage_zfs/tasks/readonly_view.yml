@@ -1,0 +1,81 @@
+---
+# Validate the view name and the exact list of source mounts.
+# Проверяем имя представления и точный список исходных точек монтирования.
+- name: Validate the recursive ZFS view declaration
+  ansible.builtin.assert:
+    that:
+      - pve_storage_zfs_ro_view_name is match('^[a-z0-9-]+$')
+      - pve_storage_zfs_ro_view_source is match('^/[a-zA-Z0-9/_-]+$')
+      - pve_storage_zfs_ro_view_path is match('^/run/[a-zA-Z0-9/_-]+$')
+      - pve_storage_zfs_ro_view_datasets | length > 0
+      - pve_storage_zfs_ro_view_source in (pve_storage_zfs_ro_view_datasets | map(attribute='mountpoint') | list)
+
+# Verify the source mount tree and GUIDs before installing anything.
+# Проверяем исходное дерево монтирования и GUID перед установкой.
+- name: Validate source mounts for the recursive ZFS view
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.template', 'readonly-view.py.j2') }}"
+      - "check-source"
+  check_mode: false
+  changed_when: false
+
+# Install the dataset verifier and namespace-safe read-only mount helper.
+# Устанавливаем проверку датасетов и скрипт безопасного RO-монтирования.
+- name: Install the recursive ZFS view helper
+  ansible.builtin.template:
+    src: "readonly-view.py.j2"
+    dest: "/usr/local/sbin/pve-zfs-view-{{ pve_storage_zfs_ro_view_name }}"
+    owner: root
+    group: root
+    mode: "0750"
+
+# Install the view service ordered after ZFS mounting and before Proxmox guests.
+# Устанавливаем службу после монтирования ZFS и до запуска гостей Proxmox.
+- name: Install the recursive ZFS view service
+  ansible.builtin.template:
+    src: "readonly-view.service.j2"
+    dest: "/etc/systemd/system/pve-zfs-view-{{ pve_storage_zfs_ro_view_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload ZFS view units
+
+# Load the new unit before managing it.
+# Загружаем новый unit перед управлением службой.
+- name: Load the recursive ZFS view service
+  ansible.builtin.meta: flush_handlers
+
+# Establish the persistent read-only view after a real apply.
+# Создаём постоянное RO-представление при реальном применении.
+- name: Start the recursive ZFS view
+  ansible.builtin.systemd_service:
+    name: "pve-zfs-view-{{ pve_storage_zfs_ro_view_name }}.service"
+    enabled: true
+    state: started
+  register: pve_storage_zfs_ro_view_result
+  when: not ansible_check_mode
+
+# Require every mounted descendant to be read-only and use the expected backing.
+# Проверяем RO и точный источник каждого вложенного монтирования.
+- name: Verify the active recursive ZFS view
+  ansible.builtin.command:
+    argv:
+      - "/usr/local/sbin/pve-zfs-view-{{ pve_storage_zfs_ro_view_name }}"
+      - "check"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Report a newly activated view without exposing mount data.
+# Сообщаем об активации представления без вывода данных монтирования.
+- name: Display recursive ZFS view state changes
+  ansible.builtin.debug:
+    msg: "CHANGED read-only ZFS view {{ pve_storage_zfs_ro_view_name }}."
+  when:
+    - pve_storage_zfs_debug_mode | bool
+    - pve_storage_zfs_ro_view_result is defined
+    - pve_storage_zfs_ro_view_result.changed
+  tags:
+    - debug

@@ -1,0 +1,16 @@
+[Unit]
+Description=Verified ZFS read-only view {{ pve_storage_zfs_ro_view_name }}
+After=zfs-mount.service
+Before=pve-guests.service
+RequiresMountsFor={{ pve_storage_zfs_ro_view_source }}
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=90
+TimeoutStopSec=30
+ExecStart=/usr/local/sbin/pve-zfs-view-{{ pve_storage_zfs_ro_view_name }} start
+ExecStop=/usr/local/sbin/pve-zfs-view-{{ pve_storage_zfs_ro_view_name }} stop
+
+[Install]
+WantedBy=multi-user.target

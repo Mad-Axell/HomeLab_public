@@ -21,3 +21,19 @@ pve_storage_zfs_packages:
   - zfsutils-linux
 pve_storage_zfs_zed_enabled: true
 pve_storage_zfs_debug_mode: false
+
+# String or null. Name used for the read-only view's helper and systemd service.
+# Строка или null. Имя скрипта и службы представления только для чтения.
+pve_storage_zfs_ro_view_name: null
+
+# String or null. Absolute mountpoint of the existing source dataset tree.
+# Строка или null. Абсолютная точка монтирования исходного дерева датасетов.
+pve_storage_zfs_ro_view_source: null
+
+# String or null. Unused path under /run for the recursive read-only bind.
+# Строка или null. Свободный путь под /run для рекурсивного bind только для чтения.
+pve_storage_zfs_ro_view_path: null
+
+# List of maps. Exact source dataset names, GUIDs and mountpoints.
+# Список словарей. Точные имена, GUID и точки монтирования исходных датасетов.
+pve_storage_zfs_ro_view_datasets: []
