@@ -50,6 +50,11 @@
       - proxmox_host_firewall_controller_address is string
       - proxmox_host_firewall_controller_address is match(proxmox_host_firewall_ipv4_pattern)
       - proxmox_host_firewall_address != proxmox_host_firewall_controller_address
+      - >-
+        proxmox_host_firewall_https_proxy_address is none or
+        (proxmox_host_firewall_https_proxy_address is string and
+        proxmox_host_firewall_https_proxy_address is match(proxmox_host_firewall_ipv4_pattern) and
+        proxmox_host_firewall_https_proxy_address != proxmox_host_firewall_address)
       - proxmox_host_firewall_admin_sources | type_debug == 'list'
       - proxmox_host_firewall_admin_sources | reject('string') | list | length == 0
       - proxmox_host_firewall_admin_sources | reject('match', proxmox_host_firewall_ipv4_pattern) | list | length == 0

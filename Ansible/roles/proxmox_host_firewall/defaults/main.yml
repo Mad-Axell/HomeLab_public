@@ -7,6 +7,16 @@ proxmox_host_firewall_address: null
 # Строка или null. IPv4-адрес контроллера с разрешением на SSH и API.
 proxmox_host_firewall_controller_address: null
 
+# String or null. Exact IPv4 address of the proxy approved for TCP 8006.
+# Строка или null. Точный IPv4-адрес прокси с разрешением на TCP 8006.
+proxmox_host_firewall_https_proxy_address: null
+
+# String. Native node rule shared by the full policy and targeted update.
+# Строка. Нативное правило узла для полного профиля и точечного обновления.
+proxmox_host_firewall_https_proxy_rule: >-
+  IN ACCEPT -source {{ proxmox_host_firewall_https_proxy_address }}/32
+  -dest {{ proxmox_host_firewall_address }}/32 -p tcp -dport 8006
+
 # List of strings. Independently verified administrative IPv4 sources.
 # Список строк. Независимо подтверждённые административные IPv4-источники.
 proxmox_host_firewall_admin_sources: []

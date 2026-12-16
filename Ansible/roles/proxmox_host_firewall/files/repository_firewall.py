@@ -3,6 +3,7 @@
 
 import difflib
 import fcntl
+import hashlib
 import ipaddress
 import json
 import re
@@ -131,7 +132,7 @@ def publish(path, current, desired, backup=False):
     print("CHANGED")
 
 
-def main(mode, node=None):
+def main(mode, node=None, expected_host_sha256=None):
     if mode == "resolve":
         print(render_block(json.load(sys.stdin)))
         return
@@ -157,6 +158,9 @@ def main(mode, node=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         current = owned_contents(path)
         desired = sys.stdin.read() if mode == "publish" else refreshed_policy(current)
+        if expected_host_sha256 is not None and current != desired:
+            if hashlib.sha256(current.encode("utf-8")).hexdigest() != expected_host_sha256:
+                raise ValueError("Host firewall changed after candidate compilation")
         if (mode == "publish" or desired) and not desired.startswith(OWNER + "\n"):
             raise ValueError("Candidate firewall policy lacks the role ownership marker")
         publish(path, current, desired, backup=mode == "publish")

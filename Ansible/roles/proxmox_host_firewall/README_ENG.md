@@ -25,6 +25,7 @@ The role manages `/etc/pve/firewall/cluster.fw` and `/etc/pve/nodes/<node>/host.
 |---|---|---|---|
 | `proxmox_host_firewall_address` | string or null | `null` | Required host IPv4 |
 | `proxmox_host_firewall_controller_address` | string or null | `null` | Required controller IPv4 |
+| `proxmox_host_firewall_https_proxy_address` | string or null | `null` | Exact proxy IPv4 for incoming TCP 8006 to the node's management address |
 | `proxmox_host_firewall_admin_sources` | list[string] | `[]` | Verified IPv4 sources required for publication |
 | `proxmox_host_firewall_rules` | list[dict] | `[]` | `direction` IN/OUT, IPv4 `address`, `protocol` tcp/udp, integer `port`. Additional inbound rules cannot grant reserved management ports |
 | `proxmox_host_firewall_repositories` | list[dict] | `[]` | Approved `fqdn` and `port` (80 or 443) pairs |
@@ -57,3 +58,8 @@ The role manages `/etc/pve/firewall/cluster.fw` and `/etc/pve/nodes/<node>/host.
 By default the role validates without publication, including under `--check`. To preview the native file diff in check mode, supply the whole policy and set `proxmox_host_firewall_apply: true`. A real run requires an approved window with verified recovery. The role backs up existing owned files before changes. The native PVE service consumes the written configuration. The role keeps its service state unchanged.
 
 Compilation checks syntax, deny placement, and repository set bindings to the exact ports. Compilation and diff previews in check mode do not start the timer. Publication uses the native PVE file writer for both files in pmxcfs and keeps prior versions under `/var/backups/proxmox-host-firewall`. Allowed and denied source connectivity, service health and vNIC policy have separate acceptance checks.
+
+The `https_proxy` task file compiles the live policy with only that incoming rule added.
+It publishes the host file using the same backup and lock, and checks for a concurrent
+change to the original host file before writing. The full policy includes the same rule
+when the proxy address is set.

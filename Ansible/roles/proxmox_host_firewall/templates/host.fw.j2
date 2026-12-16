@@ -12,6 +12,9 @@ IN ACCEPT -source {{ proxmox_host_firewall_controller_address }}/32 -dest local_
 {% for proxmox_host_firewall_rule in proxmox_host_firewall_rules | selectattr('direction', 'equalto', 'IN') %}
 IN ACCEPT -source {{ proxmox_host_firewall_rule.address }}/32 -dest local_network -p {{ proxmox_host_firewall_rule.protocol }} -dport {{ proxmox_host_firewall_rule.port }}
 {% endfor %}
+{% if proxmox_host_firewall_https_proxy_address is not none %}
+{{ proxmox_host_firewall_https_proxy_rule }}
+{% endif %}
 IN DROP
 {% for proxmox_host_firewall_rule in proxmox_host_firewall_rules | selectattr('direction', 'equalto', 'OUT') %}
 OUT ACCEPT -source local_network -dest {{ proxmox_host_firewall_rule.address }}/32 -p {{ proxmox_host_firewall_rule.protocol }} -dport {{ proxmox_host_firewall_rule.port }}

@@ -1,0 +1,126 @@
+---
+# Validate the exact source and destination of the approved HTTPS flow.
+# Проверяем точные адреса источника и назначения для разрешённого HTTPS.
+- name: Validate Proxmox HTTPS proxy rule inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - proxmox_host_firewall_apply is boolean
+      - proxmox_host_firewall_https_proxy_address is string
+      - proxmox_host_firewall_https_proxy_address is match(proxmox_host_firewall_ipv4_pattern)
+      - proxmox_host_firewall_address is string
+      - proxmox_host_firewall_address is match(proxmox_host_firewall_ipv4_pattern)
+      - proxmox_host_firewall_address != proxmox_host_firewall_https_proxy_address
+    quiet: true
+
+# Read the live files needed to compile the single-rule candidate.
+# Читаем действующие файлы для компиляции кандидата с одним правилом.
+- name: Read current Proxmox firewall files
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop:
+    - "/etc/pve/firewall/cluster.fw"
+    - "/etc/pve/local/host.fw"
+  register: proxmox_host_firewall_proxy_files
+
+# Ensure the live host policy is owned by this role and has one inbound deny.
+# Проверяем владельца политики узла и наличие одного завершающего запрета.
+- name: Validate the current Proxmox host policy
+  ansible.builtin.assert:
+    that:
+      - proxmox_host_firewall_proxy_live_host.startswith(proxmox_host_firewall_marker ~ '\n')
+      - proxmox_host_firewall_proxy_live_host | regex_findall('(?m)^IN DROP$') | length == 1
+      - proxmox_host_firewall_proxy_live_host | regex_findall('(?m)^' ~ (proxmox_host_firewall_https_proxy_rule | regex_escape) ~ '$') | length <= 1
+    quiet: true
+  vars:
+    proxmox_host_firewall_proxy_live_host: "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode }}"
+
+# Render the current host policy with the one requested rule.
+# Формируем действующую политику узла с одним согласованным правилом.
+- name: Resolve the targeted Proxmox HTTPS rule candidate
+  ansible.builtin.set_fact:
+    proxmox_host_firewall_proxy_candidate: >-
+      {{ proxmox_host_firewall_proxy_live_host
+         if (proxmox_host_firewall_https_proxy_rule ~ '\n') in proxmox_host_firewall_proxy_live_host
+         else proxmox_host_firewall_proxy_live_host | replace('IN DROP\n', proxmox_host_firewall_https_proxy_rule ~ '\nIN DROP\n') }}
+  vars:
+    proxmox_host_firewall_proxy_live_host: "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode }}"
+
+# Verify the specific TCP tuple is compiled before the terminal deny.
+# Проверяем, что точная TCP-пара скомпилирована до завершающего запрета.
+- name: Compile the targeted Proxmox HTTPS rule before publication
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - "/usr/bin/perl"
+      - "-MFile::Temp=tempdir"
+      - "-MJSON::PP=decode_json"
+      - "-MPVE::Firewall"
+      - "-e"
+      - |
+        local $SIG{__WARN__} = sub { die @_ };
+        my $data = decode_json(do { local $/; <STDIN> });
+        my $dir = tempdir(CLEANUP => 1);
+        for my $name ('cluster', 'host') {
+            open(my $file, '>', "$dir/$name.fw") or die "open candidate: $!";
+            print $file $data->{$name} or die "write candidate: $!";
+            close $file or die "close candidate: $!";
+        }
+        my ($v4) = PVE::Firewall::compile(
+            undef, undef, {testdir => $dir, qemu => {}, lxc => {}}, undef
+        );
+        my @rules = @{ $v4->{filter}->{"PVEFW-HOST-IN"} || [] };
+        my ($drop) = grep { $rules[$_] =~ /^-A PVEFW-HOST-IN\s+-j DROP$/ } 0 .. $#rules;
+        die "missing terminal incoming deny" unless defined($drop);
+        my ($from, $to) = map { quotemeta($data->{$_}) } qw(source destination);
+        die "missing TCP 8006 proxy allow before the deny" unless grep {
+            /-s $from(?:\/32)?\s/ && /-d $to(?:\/32)?\s/ && /--dport 8006\s/ && /-j ACCEPT\b/
+        } @rules[0 .. $drop - 1];
+        print "Proxmox HTTPS proxy rule compiled before the terminal deny\n";
+    stdin: >-
+      {{ {'cluster': proxmox_host_firewall_proxy_files.results[0].content | b64decode,
+          'host': proxmox_host_firewall_proxy_candidate,
+          'source': proxmox_host_firewall_https_proxy_address,
+          'destination': proxmox_host_firewall_address} | to_json }}
+  changed_when: false
+  check_mode: false
+
+# Preview or publish the candidate with the native locked writer and backup.
+# Проверяем diff или записываем кандидат штатным writer с блокировкой и копией.
+- name: Keep the exact Proxmox HTTPS proxy rule
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/repository_firewall.py') }}"
+      - "{{ 'preview-host' if ansible_check_mode else 'publish-host' }}"
+      - "{{ ansible_facts.hostname }}"
+      - "{{ proxmox_host_firewall_proxy_files.results[1].content | b64decode | hash('sha256') }}"
+    stdin: "{{ proxmox_host_firewall_proxy_candidate }}"
+    stdin_add_newline: false
+  register: proxmox_host_firewall_proxy_rule_result
+  check_mode: false
+  changed_when: proxmox_host_firewall_proxy_rule_result.stdout_lines | first | default('') == 'CHANGED'
+  when: proxmox_host_firewall_apply
+
+# Show the one-rule preview when the operator explicitly requests diff output.
+# Показываем diff одного правила при явном запросе результата сравнения.
+- name: Show the Proxmox HTTPS proxy rule diff
+  ansible.builtin.debug:
+    msg: "{{ proxmox_host_firewall_proxy_rule_result.stdout_lines[1:] | join('\n') }}"
+  when:
+    - ansible_check_mode and ansible_diff_mode
+    - proxmox_host_firewall_proxy_rule_result is changed
+  tags: [debug]
+
+# Report the single rule change without dumping other policy details.
+# Сообщаем об изменении одного правила без вывода остальной политики.
+- name: Report the Proxmox HTTPS proxy rule change
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'Changed' }} the Proxmox TCP 8006 allow rule for the HTTPS proxy."
+  when:
+    - proxmox_host_firewall_debug_mode | bool
+    - proxmox_host_firewall_proxy_rule_result is defined
+    - proxmox_host_firewall_proxy_rule_result.changed
+  tags: [debug]
