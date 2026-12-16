@@ -22,6 +22,7 @@
       image_url: "{{ proxmox_vm_target.proxmox_vm_image_url | default(proxmox_vm_image_url) }}"
       image_checksum: "{{ proxmox_vm_target.proxmox_vm_image_checksum | default(proxmox_vm_image_checksum) }}"
       disk_image_sha256: "{{ proxmox_vm_target.proxmox_vm_disk_image_sha256 | default(proxmox_vm_disk_image_sha256) }}"
+      protect_bootstrap: "{{ proxmox_vm_target.proxmox_vm_protect_bootstrap | default(proxmox_vm_protect_bootstrap) }}"
       image_dir: "{{ proxmox_vm_target.proxmox_vm_image_dir | default(proxmox_vm_image_dir) }}"
       bios: "{{ proxmox_vm_target.proxmox_vm_bios | default(proxmox_vm_bios) }}"
       machine: "{{ proxmox_vm_target.proxmox_vm_machine | default(proxmox_vm_machine) }}"
@@ -49,6 +50,7 @@
       - proxmox_vm_settings.image_url | length > 0
       - proxmox_vm_settings.image_checksum is none or proxmox_vm_settings.image_checksum is match('^sha256:[a-f0-9]{64}$')
       - proxmox_vm_settings.disk_image_sha256 is none or proxmox_vm_settings.disk_image_sha256 is match('^[a-f0-9]{64}$')
+      - not proxmox_vm_settings.protect_bootstrap or proxmox_vm_target.network.firewall is true
       - proxmox_vm_target.proxmox.type == 'vm'
       - proxmox_vm_target.proxmox.node == inventory_hostname
       - proxmox_vm_target.proxmox.vmid | int > 0
@@ -63,6 +65,39 @@
       proxmox_vm_target_host must name an inventory host with
       proxmox.type 'vm' on this node, an image URL, a MAC and a bridge.
     quiet: true
+
+# Require the host firewall before preparing a protected appliance.
+# Проверяем активность файрвола узла перед подготовкой защищённого гостя.
+- name: Read Proxmox firewall status for bootstrap
+  ansible.builtin.command:
+    argv: ["/usr/sbin/pve-firewall", "status"]
+  changed_when: false
+  check_mode: false
+  register: proxmox_vm_bootstrap_firewall_status
+  when: proxmox_vm_settings.protect_bootstrap
+
+# Verify the guest's ingress policy can actually be enforced.
+# Проверяем, что входящая политика гостя будет применена.
+- name: Require an active Proxmox firewall for enrollment
+  ansible.builtin.assert:
+    that: "'enabled/running' in proxmox_vm_bootstrap_firewall_status.stdout"
+    quiet: true
+  when: proxmox_vm_settings.protect_bootstrap
+
+# Close inbound access on the guest before it can boot.
+# Закрываем вход к гостю до первой загрузки.
+- name: Install the appliance bootstrap firewall
+  ansible.builtin.copy:
+    dest: "/etc/pve/firewall/{{ proxmox_vm_target.proxmox.vmid }}.fw"
+    content: |
+      [OPTIONS]
+      enable: 1
+      policy_in: DROP
+      policy_out: ACCEPT
+      dhcp: 1
+    unsafe_writes: true
+  when: proxmox_vm_settings.protect_bootstrap
+  register: proxmox_vm_bootstrap_firewall_result
 
 # Name the files the image download produces; a .xz archive decompresses to
 # the same name without the suffix
@@ -183,7 +218,7 @@
       --machine {{ proxmox_vm_settings.machine }}
       --scsihw {{ proxmox_vm_settings.scsihw }}
       --agent enabled={{ 1 if proxmox_vm_settings.agent_enabled | bool else 0 }}
-      --net0 "virtio={{ proxmox_vm_target.network.mac }},bridge={{ proxmox_vm_target.network.bridge }}{{ _proxmox_vm_vlan }}"
+      --net0 "virtio={{ proxmox_vm_target.network.mac }},bridge={{ proxmox_vm_target.network.bridge }}{{ _proxmox_vm_vlan }}{{ ',firewall=1' if proxmox_vm_target.network.firewall | default(false) else '' }}"
       {{ _proxmox_vm_efidisk }} {{ _proxmox_vm_serial }}
       --onboot {{ 1 if proxmox_vm_settings.onboot | bool else 0 }}
       {{ _proxmox_vm_notes }}
@@ -373,5 +408,7 @@
       and (proxmox_vm_set_result.changed | default(false) | bool))
       or (proxmox_vm_start_result is defined
       and (proxmox_vm_start_result.changed | default(false) | bool))
+      or (proxmox_vm_bootstrap_firewall_result is defined
+      and (proxmox_vm_bootstrap_firewall_result.changed | default(false) | bool))
   tags:
     - debug

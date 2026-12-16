@@ -50,6 +50,7 @@ the Proxmox node — the same convention `proxmox_lxc` uses.
 | `proxmox_vm_image_url` | string | yes | `null` | `.qcow2`/`.qcow2.xz` image URL. |
 | `proxmox_vm_image_checksum` | string or null | no | `null` | Published download checksum in `sha256:<hex>` form. |
 | `proxmox_vm_disk_image_sha256` | string or null | no | `null` | Expected SHA-256 of the prepared QCOW2. Applies to a cached file as well. |
+| `proxmox_vm_protect_bootstrap` | bool | no | `false` | Require active Proxmox filtering and install a guest ingress DROP policy before boot. |
 | `proxmox_vm_image_dir` | string | no | `"/var/lib/vz/template/iso"` | Download directory on the node. |
 | `proxmox_vm_bios` | string | no | `"ovmf"` | BIOS type. |
 | `proxmox_vm_machine` | string | no | `"q35"` | Machine type. |

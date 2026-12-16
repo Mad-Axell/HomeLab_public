@@ -73,6 +73,10 @@ proxmox_vm_disk_image_sha256: null
 # Словарь или null. ID, имя, путь к диску, SHA-256 и ожидаемый выпуск ОС для автономной проверки.
 proxmox_vm_offline_fixture: null
 
+# Boolean. Require Proxmox filtering and block inbound connections during appliance enrollment.
+# Логическое значение. Требовать фильтрацию Proxmox и закрывать входящие подключения при настройке гостя.
+proxmox_vm_protect_bootstrap: false
+
 # String. Directory on the node holding the downloaded image
 # Строка. Каталог на ноде для скачанного образа
 proxmox_vm_image_dir: "/var/lib/vz/template/iso"

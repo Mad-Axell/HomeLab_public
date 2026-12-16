@@ -49,6 +49,7 @@
 | `proxmox_vm_image_url` | string | да | `null` | URL образа `.qcow2`/`.qcow2.xz`. |
 | `proxmox_vm_image_checksum` | string или null | нет | `null` | Опубликованная сумма загрузки в формате `sha256:<hex>`. |
 | `proxmox_vm_disk_image_sha256` | string или null | нет | `null` | Ожидаемый SHA-256 готового QCOW2, в том числе файла из кэша. |
+| `proxmox_vm_protect_bootstrap` | bool | нет | `false` | Проверить фильтрацию Proxmox и задать политику DROP для входа в гостя до загрузки. |
 | `proxmox_vm_image_dir` | string | нет | `"/var/lib/vz/template/iso"` | Каталог загрузки на ноде. |
 | `proxmox_vm_bios` | string | нет | `"ovmf"` | Тип BIOS. |
 | `proxmox_vm_machine` | string | нет | `"q35"` | Тип машины. |
