@@ -1,0 +1,68 @@
+---
+# Require an explicit listener and its clients before installing the proxy.
+# Проверяем адрес слушателя и его клиентов до установки прокси.
+- name: Validate Prometheus query listener inputs
+  ansible.builtin.assert:
+    that:
+      - prometheus_query_address is string and prometheus_query_address is match('^[0-9.]+$')
+      - prometheus_query_port is integer and prometheus_query_port > 0 and prometheus_query_port < 65536
+      - prometheus_query_clients | length > 0
+      - prometheus_query_clients | reject('match', '^[0-9.]+$') | length == 0
+    quiet: true
+
+# Install nginx with its package service held until the query site is in place.
+# Устанавливаем nginx и не запускаем службу из пакета до настройки сайта.
+- name: Install nginx for Prometheus queries
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    policy_rc_d: 101
+  register: prometheus_query_package
+
+# Remove the packaged welcome site on the dedicated collector.
+# Отключаем стандартный сайт пакета на выделенном сборщике.
+- name: Disable the packaged nginx welcome site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Prometheus query proxy
+
+# Install the restricted query site before starting nginx.
+# Устанавливаем сайт с ограниченным API до запуска nginx.
+- name: Install the Prometheus query site
+  ansible.builtin.template:
+    src: prometheus-query.conf.j2
+    dest: /etc/nginx/conf.d/prometheus-query.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode or not prometheus_query_package.changed
+  register: prometheus_query_site
+  notify: Reload Prometheus query proxy
+
+# Check the final site and ensure it is active.
+# Проверяем итоговую конфигурацию и запускаем службу.
+- name: Apply pending Prometheus query proxy changes
+  ansible.builtin.meta: flush_handlers
+
+# Enable the proxy after its configuration is in place.
+# Включаем прокси после установки его конфигурации.
+- name: Enable the Prometheus query proxy
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+  register: prometheus_query_service
+
+# Summarize changes without printing request data.
+# Показываем результат изменений без вывода запросов.
+- name: Report Prometheus query site changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} Prometheus query site."
+  when:
+    - prometheus_query_debug_mode
+    - >-
+      (prometheus_query_site is defined and prometheus_query_site.changed)
+      or (prometheus_query_service is defined and prometheus_query_service.changed)
+  tags: [debug]

@@ -1,0 +1,16 @@
+---
+# String or null. Local IP for the Grafana-facing query listener.
+# Строка или null. Локальный IP слушателя запросов Grafana.
+prometheus_query_address: null
+
+# Integer. TCP port of the query listener and the loopback Prometheus API.
+# Целое число. TCP-порт слушателя запросов и loopback API Prometheus.
+prometheus_query_port: 9090
+
+# List of strings. IPv4 addresses allowed to query Prometheus.
+# Список строк. IPv4-адреса, которым разрешены запросы к Prometheus.
+prometheus_query_clients: []
+
+# Boolean. Report applied configuration changes.
+# Логическое значение. Показать изменения конфигурации.
+prometheus_query_debug_mode: false
