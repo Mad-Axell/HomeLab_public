@@ -109,3 +109,10 @@ writes preserve unmanaged objects, fail on identity collisions and avoid delete.
 Changes are reported as counts. TLS verification follows the standard Python
 certificate store for HTTPS endpoints. The documented direct Ansible API endpoint
 can also be passed as an HTTP URL.
+
+Supply `netbox_seed_native_inventory` to apply sites, rooms, racks, manufacturers,
+device types, device roles, physical devices, device bays and VMs. It defaults
+to `null`, which selects IPAM. The adapter keeps the recorded placement and
+holds devices with unresolved rack heights or compute placement. VM
+device references use the installed NetBox API directly. The scoped token must
+have ownership-restricted write access for the additional models.
