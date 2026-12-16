@@ -7,3 +7,5 @@ and health validation on a Proxmox VE host.
 - [Русская документация](README_RUS.md)
 
 Dataset-only entry point / только датасеты: `tasks_from: datasets`.
+
+Verified recursive read-only views / проверенные рекурсивные RO-представления — `tasks_from: readonly_view`.

@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""Verify and manage a separate recursive read-only view of mounted ZFS datasets."""
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+SOURCE = Path({{ pve_storage_zfs_ro_view_source | to_json }})
+VIEW = Path({{ pve_storage_zfs_ro_view_path | to_json }})
+DATASETS = {{ pve_storage_zfs_ro_view_datasets | to_json }}
+
+
+def command(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=20).stdout
+
+
+def rows(entries):
+    for entry in entries:
+        yield entry
+        yield from rows(entry.get("children", ()))
+
+
+def mount_tree(path):
+    raw = command("findmnt", "--json", "--submounts", "--mountpoint", str(path),
+                  "--output", "TARGET,SOURCE,FSTYPE,VFS-OPTIONS")
+    return {entry["target"]: entry for entry in rows(json.loads(raw)["filesystems"])}
+
+
+def verify_tree(root, read_only):
+    discovered = mount_tree(root)
+    expected = {
+        str(root / Path(item["mountpoint"]).relative_to(SOURCE)): item["name"]
+        for item in DATASETS
+    }
+    if discovered.keys() != expected.keys():
+        raise RuntimeError(f"Unexpected mount tree at {root}")
+    required = "ro" if read_only else "rw"
+    for target, name in expected.items():
+        entry = discovered[target]
+        if entry["source"] != name or entry["fstype"] != "zfs":
+            raise RuntimeError(f"Unexpected source for {target}")
+        if required not in entry["vfs-options"].split(","):
+            raise RuntimeError(f"Expected {required} mount at {target}")
+
+
+def verify_source():
+    if SOURCE.resolve(strict=True) != SOURCE:
+        raise RuntimeError("The ZFS source must be a physical mount path")
+    for item in DATASETS:
+        values = command("zfs", "get", "-Hp", "-o", "value", "guid,mountpoint,mounted,readonly", item["name"])
+        if values.splitlines() != [str(item["guid"]), item["mountpoint"], "yes", "off"]:
+            raise RuntimeError(f"ZFS identity mismatch for {item['name']}")
+    verify_tree(SOURCE, read_only=False)
+
+
+def mounted():
+    result = subprocess.run(
+        ["findmnt", "-rn", "--mountpoint", str(VIEW), "-o", "TARGET"],
+        capture_output=True, text=True, timeout=10,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(f"Cannot determine mount state for {VIEW}")
+    return result.returncode == 0
+
+
+def start():
+    verify_source()
+    if VIEW.resolve() != VIEW:
+        raise RuntimeError("The read-only view path contains a symbolic link")
+    if mounted():
+        verify_tree(VIEW, read_only=True)
+        return
+    VIEW.mkdir(parents=True, exist_ok=True, mode=0o750)
+    if next(iter(VIEW.iterdir()), None) is not None:
+        raise RuntimeError("The read-only view would cover a nonempty directory")
+    try:
+        command("mount", "-o", "rbind,ro=recursive,nosuid=recursive,nodev=recursive,noexec=recursive",
+                str(SOURCE), str(VIEW))
+        command("mount", "--make-rprivate", str(VIEW))
+        verify_tree(VIEW, read_only=True)
+    except Exception:
+        if mounted():
+            command("umount", "--recursive", str(VIEW))
+        raise
+
+
+def stop():
+    if mounted():
+        verify_tree(VIEW, read_only=True)
+        command("umount", "--recursive", str(VIEW))
+
+
+def check():
+    verify_source()
+    verify_tree(VIEW, read_only=True)
+
+
+if __name__ == "__main__":
+    operation = sys.argv[1]
+    {"start": start, "stop": stop, "check": check, "check-source": verify_source}[operation]()
