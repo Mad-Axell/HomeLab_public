@@ -83,3 +83,15 @@ The package list includes ACL tools for tasks executed as the NetBox system acco
 The restart and reload handlers only run on a real apply.
 
 On an installed release, check mode can forecast the Nginx symlink before the template is written.
+
+## Scoped API reader
+
+With `netbox_api_automation_user` set, the role creates a passwordless account and
+a read-only v2 token sourced from the configured secret. Set
+`netbox_api_automation_models` to the permitted `app_label.model` names and
+`netbox_api_automation_sources` to exact CIDRs. Both lists are required for
+this mode and are empty by default. The account name defaults to `null`.
+`netbox_api_self_service_tokens` defaults to `true` for standard deployments.
+Set it to `false` for a source-restricted account so it cannot issue another
+token. The role then trusts only the peer IP header set by its own Nginx.
+A token key owned by another user and a privileged existing account cause a failure.

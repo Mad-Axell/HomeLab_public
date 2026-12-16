@@ -13,6 +13,15 @@
       - netbox_redis_tasks_database != netbox_redis_cache_database
       - netbox_database_sslmode in ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
       - netbox_database_sslrootcert is none or netbox_database_sslrootcert is match("^/")
+      - >-
+        netbox_api_automation_user is none or
+        (
+          netbox_api_automation_user is match('^[a-z][a-z0-9_-]+$')
+          and netbox_api_token_var is not none
+          and netbox_api_automation_models | length > 0
+          and netbox_api_automation_sources | length > 0
+          and not netbox_api_self_service_tokens | bool
+        )
     fail_msg: >-
       netbox requires Debian, a version, at least one allowed host, a secret key and a
       database password, and two different Redis database numbers.
@@ -38,10 +47,10 @@
   ansible.builtin.assert:
     that:
       - netbox_api_token_value is match('^nbt_[A-Za-z0-9]+\\.[A-Za-z0-9]{16,}$')
-      - netbox_superuser_name_var is not none
+      - netbox_api_automation_user is not none or netbox_superuser_name_var is not none
     fail_msg: >-
       netbox_api_token must look like 'nbt_<key>.<plaintext>' with a plaintext of at
-      least 16 characters, and netbox_superuser_name_var must be set to own it.
+      least 16 characters and an account configured to own it.
   vars:
     netbox_api_token_value: "{{ lookup('ansible.builtin.vars', netbox_api_token_var) }}"
   no_log: true
@@ -364,10 +373,10 @@
     NETBOX_API_TOKEN_VALUE: "{{ lookup('ansible.builtin.vars', netbox_api_token_var) }}"
   become: true
   become_user: "{{ netbox_system_user }}"
-  changed_when: "'created' in netbox_api_token_result.stdout"
+  changed_when: netbox_api_token_result.stdout_lines[-1] | default('') == 'changed'
   failed_when: >-
-    'exists' not in netbox_api_token_result.stdout
-    and 'created' not in netbox_api_token_result.stdout
+    netbox_api_token_result.rc != 0
+    or netbox_api_token_result.stdout_lines[-1] | default('') not in ['unchanged', 'changed']
   register: netbox_api_token_result
   no_log: true
   when:

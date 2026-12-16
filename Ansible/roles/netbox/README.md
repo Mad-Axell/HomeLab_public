@@ -15,3 +15,5 @@ Check mode skips handlers. Обработчики пропускаются в ch
 A planned Nginx symlink appears in the dry run once Nginx is installed. В check mode можно увидеть план ссылки Nginx после установки пакета.
 
 NetBox 4.6.10 docs / справка NetBox 4.6.10: `pymdown-extensions<12.2`.
+
+Optional scoped API reader / опциональный ограниченный API-читатель: `netbox_api_automation_user`.
