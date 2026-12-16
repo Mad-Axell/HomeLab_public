@@ -14,6 +14,8 @@ from urllib.parse import unquote
 HOSTNAME = "immich-native-fixture"
 GUEST_PATH = "/opt/immich-fixture"
 PACKAGES = ("docker-ce.deb", "docker-ce-cli.deb", "containerd.io.deb", "docker-compose-plugin.deb", "SHA256SUMS")
+IMAGES = ("immich-server.tar", "immich-machine-learning.tar", "immich-fixture-postgres.tar",
+          "immich-fixture-valkey.tar", "SHA256SUMS")
 
 
 def command(*args, check=True, timeout=40):
@@ -86,8 +88,17 @@ def test_guest(args, staging):
             command("pct", "push", args.vmid, str(staging / name), f"{GUEST_PATH}/packages/{name}", timeout=90)
         command("pct", "push", args.vmid, str(staging / "native_fixture_guest.py"), f"{GUEST_PATH}/test.py")
         command("pct", "push", args.vmid, str(staging / "storage_controller.py"), f"{GUEST_PATH}/storage_controller.py")
+        flags = []
+        if args.application:
+            command("pct", "push", args.vmid, str(staging / "native_fixture_application.py"),
+                    f"{GUEST_PATH}/native_fixture_application.py")
+            command("pct", "exec", args.vmid, "--", "mkdir", "-p", f"{GUEST_PATH}/images")
+            for name in IMAGES:
+                command("pct", "push", args.vmid, str(staging / "images" / name),
+                        f"{GUEST_PATH}/images/{name}", timeout=160)
+            flags.append("--application")
         check = command("pct", "exec", args.vmid, "--", "/usr/bin/python3", "-u",
-                        f"{GUEST_PATH}/test.py", check=False, timeout=360)
+                        f"{GUEST_PATH}/test.py", *flags, check=False, timeout=600 if flags else 360)
         print(check.stdout, end="", flush=True)
         require(check.returncode == 0, check.stderr or "The isolated Docker fixture failed")
     finally:
@@ -102,6 +113,7 @@ def main():
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--ttl", type=int, required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--application", action="store_true")
     args = parser.parse_args()
     require(args.vmid.isdecimal(), "Invalid fixture VMID")
     require(483 <= int(args.vmid) <= 499, "Use a temporary VMID reserved for the sandbox")
@@ -129,7 +141,20 @@ def main():
     if not current:
         make_guest(args, data)
         verify_guest(args, config(args.vmid), data)
-    test_guest(args, staging)
+    if not args.application:
+        test_guest(args, staging)
+        return
+    subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=staging / "images", check=True, timeout=90)
+    current = config(args.vmid)
+    original = current["memory"]
+    available = int(next(line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
+                         if line.startswith("MemAvailable:")))
+    require(available > 12 * 1024 * 1024, "The offline application fixture needs 12 GiB available on the host")
+    command("pct", "set", args.vmid, "--memory", "4096")
+    try:
+        test_guest(args, staging)
+    finally:
+        command("pct", "set", args.vmid, "--memory", original)
 
 
 if __name__ == "__main__":

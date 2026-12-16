@@ -13,6 +13,7 @@
       - immich_native_fixture.owner is match('^[a-zA-Z0-9_-]+$')
       - immich_native_fixture.ttl is integer and immich_native_fixture.ttl >= 1 and immich_native_fixture.ttl <= 24
       - immich_fixture_package_source is string and immich_fixture_package_source.startswith('/')
+      - immich_fixture_image_source is none or (immich_fixture_image_source is string and immich_fixture_image_source.startswith('/'))
 
 # Prepare a protected directory for vendor packages and synthetic storage.
 # Готовим защищённый каталог пакетов поставщика и синтетического хранилища.
@@ -38,6 +39,35 @@
   when: not ansible_check_mode
   register: immich_fixture_package_result
 
+# Keep vendor images separate from all synthetic and production media.
+# Храним образы поставщика отдельно от тестовых и рабочих медиаданных.
+- name: Create the offline image directory
+  ansible.builtin.file:
+    path: "{{ immich_native_fixture.staging }}/images"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when:
+    - immich_fixture_image_source is not none
+    - not ansible_check_mode
+  register: immich_fixture_image_directory_result
+
+# Stage the four verified archives and their manifest for the native application run.
+# Передаём четыре проверенных архива и их манифест для прогона реального приложения.
+- name: Stage the matched OCI fixture images
+  ansible.builtin.copy:
+    src: "{{ immich_fixture_image_source }}/{{ item }}"
+    dest: "{{ immich_native_fixture.staging }}/images/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ immich_fixture_image_files }}"
+  when:
+    - immich_fixture_image_source is not none
+    - not ansible_check_mode
+  register: immich_fixture_image_result
+
 # Transfer the test entry point and Compose controller from the checked-out role.
 # Передаём точку входа проверки и контроллер Compose из проверяемой версии роли.
 - name: Stage the nested Docker test
@@ -47,7 +77,7 @@
     owner: root
     group: root
     mode: "0600"
-  loop: [native_fixture_guest.py, storage_controller.py]
+  loop: [native_fixture_guest.py, storage_controller.py, native_fixture_application.py]
   when: not ansible_check_mode
   register: immich_fixture_script_result
 
@@ -64,6 +94,7 @@
       --staging {{ immich_native_fixture.staging | quote }}
       --owner {{ immich_native_fixture.owner | quote }}
       --ttl {{ immich_native_fixture.ttl | string | quote }}
+      {{ '--application' if immich_fixture_image_source is not none else '' }}
       {{ '--check' if ansible_check_mode else '' }}
     executable: /usr/bin/python3
   check_mode: false

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -210,6 +211,11 @@ def main():
         try:
             print(command("docker", "version", "--format", "{{.Server.Version}}", env=env).stdout.strip(), flush=True)
             print(command("docker", "compose", "version", env=env).stdout.strip(), flush=True)
+            if "--application" in sys.argv:
+                from native_fixture_application import prove_application
+
+                prove_application(env, directory)
+                return
             command("docker", "import", str(build_rootfs(directory)), "homelab-fixture:local", env=env)
             base = prove_compose(env, directory)
         finally:

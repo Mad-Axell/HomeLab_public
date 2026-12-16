@@ -4,6 +4,8 @@
 The `native_fixture` entry point checks nested Docker in a separate LXC with synthetic storage.
 На стенде проверяется остановка и повторное создание Compose-процесса при изменении метки носителя.
 The fixture exercises stopping and recreating the Compose writer when its backing marker changes.
+Отдельный прогон стенда проверяет API реального приложения с синтетическими изображениями.
+An optional fixture run exercises the released application API with synthetic images.
 
 Защищённый профиль запускает Immich через один контроллер и проверяет CIFS внутри контейнера.
 The guarded profile uses one Compose controller and verifies CIFS inside the container.

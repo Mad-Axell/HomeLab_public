@@ -206,3 +206,16 @@ immich_redis_database: null
 # необязательно. При null ожидается, что сервер принимает соединения без
 # пароля, и REDIS_PASSWORD не пишется в .env.
 immich_redis_password_var: null
+
+# String or null. Controller directory with verified OCI test archives.
+# Строка или null. Каталог Ansible-контроллера с проверенными OCI-архивами стенда.
+immich_fixture_image_source: null
+
+# List of strings. OCI archives and their checksum manifest for the fixture.
+# Список строк. OCI-архивы стенда и ведомость их контрольных сумм.
+immich_fixture_image_files:
+  - "immich-server.tar"
+  - "immich-machine-learning.tar"
+  - "immich-fixture-postgres.tar"
+  - "immich-fixture-valkey.tar"
+  - "SHA256SUMS"
