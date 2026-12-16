@@ -84,21 +84,6 @@
     quiet: true
   when: proxmox_vm_settings.protect_bootstrap
 
-# Close inbound access on the guest before it can boot.
-# Закрываем вход к гостю до первой загрузки.
-- name: Install the appliance bootstrap firewall
-  ansible.builtin.copy:
-    dest: "/etc/pve/firewall/{{ proxmox_vm_target.proxmox.vmid }}.fw"
-    content: |
-      [OPTIONS]
-      enable: 1
-      policy_in: DROP
-      policy_out: ACCEPT
-      dhcp: 1
-    unsafe_writes: true
-  when: proxmox_vm_settings.protect_bootstrap
-  register: proxmox_vm_bootstrap_firewall_result
-
 # Name the files the image download produces; a .xz archive decompresses to
 # the same name without the suffix
 # Имена файлов, которые даёт загрузка образа; архив .xz распаковывается в то же
@@ -220,7 +205,7 @@
       --agent enabled={{ 1 if proxmox_vm_settings.agent_enabled | bool else 0 }}
       --net0 "virtio={{ proxmox_vm_target.network.mac }},bridge={{ proxmox_vm_target.network.bridge }}{{ _proxmox_vm_vlan }}{{ ',firewall=1' if proxmox_vm_target.network.firewall | default(false) else '' }}"
       {{ _proxmox_vm_efidisk }} {{ _proxmox_vm_serial }}
-      --onboot {{ 1 if proxmox_vm_settings.onboot | bool else 0 }}
+      --onboot {{ 1 if proxmox_vm_settings.onboot and not proxmox_vm_settings.protect_bootstrap else 0 }}
       {{ _proxmox_vm_notes }}
   when: proxmox_vm_status_result.rc != 0
 
@@ -231,17 +216,6 @@
     cmd: "{{ proxmox_vm_create_cmd }}"
   register: proxmox_vm_create_result
   changed_when: proxmox_vm_create_result.rc == 0
-  when: proxmox_vm_status_result.rc != 0
-
-# Import the image as an unused disk; the output carries the target volid
-# Импорт образа как неиспользуемого диска; вывод несёт целевой volid
-- name: Import the disk image
-  ansible.builtin.command:
-    cmd: >-
-      qm importdisk {{ proxmox_vm_target.proxmox.vmid }}
-      {{ proxmox_vm_image_file }} {{ proxmox_vm_settings.disk_storage }} --format qcow2
-  register: proxmox_vm_import_result
-  changed_when: proxmox_vm_import_result.rc == 0
   when: proxmox_vm_status_result.rc != 0
 
 # Read the current config once; the imported volume id, the resize check and
@@ -260,12 +234,88 @@
   failed_when: false
   check_mode: false
 
+# Ensure the NIC can be filtered before configuring the guest firewall.
+# ????????? ?????????? ?????????? ?? ????????? ???????? ?????.
+- name: Require a filtered appliance NIC
+  ansible.builtin.assert:
+    that: proxmox_vm_config_result.stdout is search('(?m)^net0: .*[, ]firewall=1(?:,|$)')
+    quiet: true
+  when: proxmox_vm_settings.protect_bootstrap and (not ansible_check_mode or proxmox_vm_status_result.rc == 0)
+
+# Read the current policy and digest through the Proxmox guest API.
+# ?????? ??????? ???????? ? ?? ??????????? ????? ????? API Proxmox.
+- name: Read the appliance bootstrap policy
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ inventory_hostname }}/qemu/{{ proxmox_vm_target.proxmox.vmid }}/firewall/options"
+      - --output-format
+      - json
+  changed_when: false
+  check_mode: false
+  register: proxmox_vm_bootstrap_policy_result
+  when: proxmox_vm_settings.protect_bootstrap and (not ansible_check_mode or proxmox_vm_status_result.rc == 0)
+
+# Close inbound access while preserving established connections and DHCP replies.
+# ????????? ???? ? ????? ? ??????????? ????????????? ?????????? ? ??????? DHCP.
+- name: Apply the appliance bootstrap policy before start
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - set
+      - "/nodes/{{ inventory_hostname }}/qemu/{{ proxmox_vm_target.proxmox.vmid }}/firewall/options"
+      - --digest
+      - "{{ proxmox_vm_bootstrap_policy.digest }}"
+      - --enable
+      - "1"
+      - --policy_in
+      - DROP
+      - --policy_out
+      - ACCEPT
+      - --dhcp
+      - "1"
+  vars:
+    proxmox_vm_bootstrap_policy: "{{ proxmox_vm_bootstrap_policy_result.stdout | from_json }}"
+  register: proxmox_vm_bootstrap_firewall_result
+  changed_when: proxmox_vm_bootstrap_firewall_result.rc == 0
+  when:
+    - proxmox_vm_bootstrap_policy_result is not skipped
+    - >-
+      not proxmox_vm_bootstrap_policy.enable | default(false) | bool
+      or proxmox_vm_bootstrap_policy.policy_in | default('') != 'DROP'
+      or proxmox_vm_bootstrap_policy.policy_out | default('') != 'ACCEPT'
+      or not proxmox_vm_bootstrap_policy.dhcp | default(false) | bool
+
+# Import the image as an unused disk; the output carries the target volid
+# Импорт образа как неиспользуемого диска; вывод несёт целевой volid
+- name: Import the disk image
+  ansible.builtin.command:
+    cmd: >-
+      qm importdisk {{ proxmox_vm_target.proxmox.vmid }}
+      {{ proxmox_vm_image_file }} {{ proxmox_vm_settings.disk_storage }} --format qcow2
+  register: proxmox_vm_import_result
+  changed_when: proxmox_vm_import_result.rc == 0
+  when:
+    - proxmox_vm_config_result.rc == 0
+    - proxmox_vm_config_result.stdout is not search('(?m)^(scsi0|unused[0-9]+):')
+    - proxmox_vm_status_result.rc != 0 or proxmox_vm_status_result.stdout == 'status: stopped'
+
+# Locate the newly imported volume in the guest config.
+# ?????? ????????????? ?????? ??? ???????????????? ???? ? ?????????? ?????.
+- name: Read the VM configuration after import
+  ansible.builtin.command:
+    cmd: "qm config {{ proxmox_vm_target.proxmox.vmid }}"
+  register: proxmox_vm_config_import_result
+  changed_when: false
+  when: proxmox_vm_import_result.changed | default(false)
+
 # The unused disk line carries the imported volume as `unused0: <volid>`
 # Строка unused-диска несёт импортированный том как `unused0: <volid>`
 - name: Resolve the imported disk volume
   ansible.builtin.set_fact:
     proxmox_vm_disk_volid: >-
-      {{ proxmox_vm_config_result.stdout | default('')
+      {{ proxmox_vm_config_import_result.stdout | default(proxmox_vm_config_result.stdout | default(''))
         | regex_findall('^unused\d+: (.+)$', multiline=true) | first | default('') }}
   when: proxmox_vm_status_result.rc == 0 or proxmox_vm_import_result is not skipped
 
@@ -360,7 +410,7 @@
       {% endif %}
       {% endfor %}
       {{ ns.args | join(' ') }}
-  when: proxmox_vm_status_result.rc == 0
+  when: proxmox_vm_config_result.rc == 0
 
 # Apply only when at least one scalar parameter drifted
 # Применение только когда хотя бы один скалярный параметр разошёлся
@@ -372,7 +422,7 @@
   register: proxmox_vm_set_result
   changed_when: proxmox_vm_set_result.rc == 0
   when:
-    - proxmox_vm_status_result.rc == 0
+    - proxmox_vm_set_args is defined
     - proxmox_vm_set_args | default('') | trim | length > 0
 
 # Start the VM when asked and it is not already running; the status probe
@@ -406,6 +456,8 @@
       and (proxmox_vm_import_result.changed | default(false) | bool))
       or (proxmox_vm_set_result is defined
       and (proxmox_vm_set_result.changed | default(false) | bool))
+      or (proxmox_vm_bootstrap_firewall_result is defined
+      and (proxmox_vm_bootstrap_firewall_result.changed | default(false) | bool))
       or (proxmox_vm_start_result is defined
       and (proxmox_vm_start_result.changed | default(false) | bool))
       or (proxmox_vm_bootstrap_firewall_result is defined
