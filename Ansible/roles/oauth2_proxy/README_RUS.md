@@ -38,7 +38,10 @@ forwardAuth. Секреты (client secret, cookie secret) пишутся в ф�
 ## Переменные
 
 См. таблицу в [README_ENG.md](README_ENG.md); состав и типы полностью
-совпадают.
+совпадают. Для локального upstream можно включить передачу access token
+(`oauth2_proxy_pass_access_token`) и отключить его выдачу через auth endpoint
+(`oauth2_proxy_set_xauthrequest`). Сроки обновления и хранения cookie задают
+`oauth2_proxy_cookie_refresh` и `oauth2_proxy_cookie_expire`.
 
 ## Секретные внешние входы
 

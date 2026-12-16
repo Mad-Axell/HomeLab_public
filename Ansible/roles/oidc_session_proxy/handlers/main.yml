@@ -1,0 +1,9 @@
+---
+# Restart only after a new binary or configuration has been installed.
+# Перезапускаем службу после обновления бинарного файла или конфигурации.
+- name: Restart OIDC session proxy
+  ansible.builtin.systemd_service:
+    name: "{{ oidc_session_proxy_service }}"
+    daemon_reload: true
+    state: restarted
+  when: not ansible_check_mode

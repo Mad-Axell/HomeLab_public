@@ -1,0 +1,189 @@
+---
+# Validate required public inputs and the confidential OIDC credential.
+# Проверяем обязательные параметры и секрет конфиденциального OIDC-клиента.
+- name: Validate OIDC session proxy inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == "Debian"
+      - oidc_session_proxy_issuer is string and oidc_session_proxy_issuer is match('^https://')
+      - oidc_session_proxy_upstream is string and oidc_session_proxy_upstream is match('^https://')
+      - oidc_session_proxy_issuer_ca is string and oidc_session_proxy_issuer_ca is match('^/')
+      - oidc_session_proxy_upstream_ca is string and oidc_session_proxy_upstream_ca is match('^/')
+      - oidc_session_proxy_client_id is string and oidc_session_proxy_client_id | length > 0
+      - oidc_session_proxy_group is string and oidc_session_proxy_group | length > 0
+      - vault_oidc_session_proxy_client_secret is defined and vault_oidc_session_proxy_client_secret | length > 0
+    quiet: true
+  no_log: true
+
+# Install the Debian Go toolchain used to build the standard-library executable.
+# Устанавливаем Go из Debian для сборки приложения со стандартной библиотекой.
+- name: Install the Go toolchain
+  ansible.builtin.apt:
+    name: "golang-go"
+    state: present
+
+# Reserve a unique service group for access to the OIDC credential.
+# Создаём отдельную группу для доступа к секрету OIDC.
+- name: Create the OIDC session proxy group
+  ansible.builtin.group:
+    name: "{{ oidc_session_proxy_service }}"
+    system: true
+  register: oidc_session_proxy_group_result
+
+# Run the HTTP proxy under a dedicated unprivileged user.
+# Запускаем HTTP-прокси от выделенного непривилегированного пользователя.
+- name: Create the OIDC session proxy user
+  ansible.builtin.user:
+    name: "{{ oidc_session_proxy_service }}"
+    group: "{{ oidc_session_proxy_service }}"
+    shell: "/usr/sbin/nologin"
+    system: true
+    create_home: false
+
+# Create the root-owned directories used to build and configure the service.
+# Создаём каталоги root для сборки и настройки службы.
+- name: Create OIDC session proxy directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop:
+    - "{{ oidc_session_proxy_config_dir }}"
+    - "{{ oidc_session_proxy_install_dir }}"
+    - "{{ oidc_session_proxy_cache_dir }}"
+
+# Install the build source from the role.
+# Устанавливаем исходник для сборки из файлов роли.
+- name: Install the OIDC session proxy source
+  ansible.builtin.copy:
+    src: "oidc_session_proxy.go"
+    dest: "{{ oidc_session_proxy_install_dir }}/proxy.go"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+
+# Check the installed executable so an interrupted installation is retried.
+# Проверяем установленный бинарный файл для повторения прерванной установки.
+- name: Check for the installed OIDC session proxy binary
+  ansible.builtin.stat:
+    path: "{{ oidc_session_proxy_install_dir }}/proxy"
+  register: oidc_session_proxy_binary
+
+# Detect the marker that follows a successful executable installation.
+# Ищем маркер последней успешной установки бинарного файла.
+- name: Check for the installed source fingerprint
+  ansible.builtin.stat:
+    path: "{{ oidc_session_proxy_install_dir }}/source.sha256"
+  register: oidc_session_proxy_marker
+
+# Read the fingerprint only when both the marker and executable exist.
+# Читаем отпечаток, если существуют маркер и бинарный файл.
+- name: Read the last installed OIDC session proxy source hash
+  ansible.builtin.slurp:
+    src: "{{ oidc_session_proxy_install_dir }}/source.sha256"
+  when:
+    - oidc_session_proxy_binary.stat.exists
+    - oidc_session_proxy_marker.stat.exists
+  register: oidc_session_proxy_previous_source
+
+# Build from local source whenever the installed source fingerprint differs.
+# Собираем локальный исходник, если отпечаток установленной сборки отличается.
+- name: Build the OIDC session proxy
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/go"
+      - "build"
+      - "-trimpath"
+      - "-o"
+      - "{{ oidc_session_proxy_install_dir }}/proxy.next"
+      - "{{ oidc_session_proxy_install_dir }}/proxy.go"
+  environment:
+    CGO_ENABLED: "0"
+    GO111MODULE: "off"
+    GOTOOLCHAIN: "local"
+    GOCACHE: "{{ oidc_session_proxy_cache_dir }}"
+  when:
+    - not ansible_check_mode
+    - >-
+      (oidc_session_proxy_previous_source.content | default('') | b64decode | trim)
+      != oidc_session_proxy_source_sha
+  changed_when: true
+  register: oidc_session_proxy_build
+
+# Install the completed build with an atomic rename.
+# Устанавливаем готовую сборку атомарным переименованием.
+- name: Activate the new OIDC session proxy binary
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/mv"
+      - "-T"
+      - "{{ oidc_session_proxy_install_dir }}/proxy.next"
+      - "{{ oidc_session_proxy_install_dir }}/proxy"
+  when: oidc_session_proxy_build.changed | default(false)
+  changed_when: true
+  notify: Restart OIDC session proxy
+
+# Mark only a successfully installed build as current.
+# Записываем отпечаток только успешно установленной сборки.
+- name: Record the installed source fingerprint
+  ansible.builtin.copy:
+    content: "{{ oidc_session_proxy_source_sha ~ '\n' }}"
+    dest: "{{ oidc_session_proxy_install_dir }}/source.sha256"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  when: oidc_session_proxy_build.changed | default(false)
+
+# Install settings without showing the confidential client credential.
+# Сохраняем настройки без вывода секрета конфиденциального клиента.
+- name: Configure the OIDC session proxy
+  ansible.builtin.template:
+    src: "config.json.j2"
+    dest: "{{ oidc_session_proxy_config_dir }}/config.json"
+    owner: "root"
+    group: "{{ oidc_session_proxy_service }}"
+    mode: "0640"
+  no_log: true
+  diff: false
+  register: oidc_session_proxy_config
+  when: not ansible_check_mode or not oidc_session_proxy_group_result.changed
+  notify: Restart OIDC session proxy
+
+# Install the systemd unit with a local-only HTTP listener.
+# Устанавливаем unit systemd для локального HTTP-listener.
+- name: Install the OIDC session proxy unit
+  ansible.builtin.template:
+    src: "oidc-session-proxy.service.j2"
+    dest: "/etc/systemd/system/{{ oidc_session_proxy_service }}.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  register: oidc_session_proxy_unit
+  notify: Restart OIDC session proxy
+
+# Enable and start the service after its configuration and binary exist.
+# Включаем и запускаем службу после установки настроек и бинарного файла.
+- name: Start the OIDC session proxy service
+  ansible.builtin.systemd_service:
+    name: "{{ oidc_session_proxy_service }}"
+    daemon_reload: "{{ oidc_session_proxy_unit.changed | bool }}"
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+# Display only safe status information for applied or predicted changes.
+# Выводим только безопасные сведения о выполненных или ожидаемых изменениях.
+- name: Display the OIDC session proxy change summary
+  ansible.builtin.debug:
+    msg: "OIDC session proxy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
+  when:
+    - oidc_session_proxy_debug_mode | bool
+    - oidc_session_proxy_config is defined
+    - >-
+      (oidc_session_proxy_config.changed | default(false))
+      or (oidc_session_proxy_unit.changed | default(false))
+      or (oidc_session_proxy_build.changed | default(false))
+  tags:
+    - debug

@@ -1,0 +1,21 @@
+[Unit]
+Description=OIDC session validation and TLS reverse proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User={{ oidc_session_proxy_service }}
+Group={{ oidc_session_proxy_service }}
+ExecStart={{ oidc_session_proxy_install_dir }}/proxy {{ oidc_session_proxy_config_dir }}/config.json
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

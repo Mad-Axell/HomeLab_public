@@ -1,0 +1,41 @@
+---
+# Boolean. Report applied configuration changes.
+# Логическое значение. Сообщать о применённых изменениях конфигурации.
+oidc_session_proxy_debug_mode: false
+
+# String. Local HTTP listen address.
+# Строка. Локальный адрес HTTP-listener.
+oidc_session_proxy_listen: "127.0.0.1:4181"
+
+# String or null. HTTPS issuer URL and trusted PEM CA.
+# Строка или null. HTTPS URL issuer и путь к доверенному PEM CA.
+oidc_session_proxy_issuer: null
+oidc_session_proxy_issuer_ca: null
+
+# String or null. HTTPS reverse proxy target and trusted PEM CA.
+# Строка или null. HTTPS-цель прокси и путь к доверенному PEM CA.
+oidc_session_proxy_upstream: null
+oidc_session_proxy_upstream_ca: null
+
+# String or null. OIDC client identifier and exact required groups claim value.
+# Строка или null. Идентификатор OIDC-клиента и точное значение группы из claims.
+oidc_session_proxy_client_id: null
+oidc_session_proxy_group: null
+
+# String. Cookie removed before forwarding to the upstream.
+# Строка. Cookie, который исключается из запросов к upstream.
+oidc_session_proxy_cookie_name: "_oauth2_proxy"
+
+# String. Dedicated Linux user, group and systemd service name.
+# Строка. Выделенные пользователь, группа и имя службы systemd.
+oidc_session_proxy_service: "oidc-session-proxy"
+
+# String. System paths for service configuration, installation and build cache.
+# Строка. Пути конфигурации, установки службы и кэша компилятора.
+oidc_session_proxy_config_dir: "/etc/oidc-session-proxy"
+oidc_session_proxy_install_dir: "/opt/oidc-session-proxy"
+oidc_session_proxy_cache_dir: "/var/cache/oidc-session-proxy"
+
+# String. SHA-256 of the current role source, recorded after installation.
+# Строка. SHA-256 исходника роли, записывается после установки бинарного файла.
+oidc_session_proxy_source_sha: "{{ lookup('ansible.builtin.file', role_path ~ '/files/oidc_session_proxy.go') | hash('sha256') }}"

@@ -58,6 +58,10 @@ referenced by variable name only.
 | `oauth2_proxy_groups_claim` | string | no | `"groups"` | Group membership claim. |
 | `oauth2_proxy_allowed_groups` | list | no | `[]` | Allowed realm groups; empty = any authenticated user. |
 | `oauth2_proxy_scope` | string | no | `"openid profile email"` | OIDC scope. |
+| `oauth2_proxy_pass_access_token` | boolean | no | `false` | Forward the authenticated access token to the upstream. |
+| `oauth2_proxy_set_xauthrequest` | boolean | no | `true` | Return identity headers from the auth endpoint. Disable it for private access-token forwarding. |
+| `oauth2_proxy_cookie_refresh` | string | no | `null` | Refresh interval with an explicit duration unit. |
+| `oauth2_proxy_cookie_expire` | string | no | `null` | Browser cookie lifetime with an explicit duration unit. |
 | `oauth2_proxy_service_name` | string | no | `"oauth2-proxy"` | systemd unit name. |
 | `oauth2_proxy_service_state` | string | no | `"started"` | Steady service state. |
 | `oauth2_proxy_debug_mode` | boolean | no | `false` | Debug change messages. |

@@ -22,11 +22,19 @@ reverse_proxy = true
 trusted_proxy_ips = {{ oauth2_proxy_trusted_proxy_ips | to_json }}
 {% endif -%}
 pass_host_header = true
-set_xauthrequest = true
+set_xauthrequest = {{ "true" if oauth2_proxy_set_xauthrequest | bool else "false" }}
+pass_access_token = {{ "true" if oauth2_proxy_pass_access_token | bool else "false" }}
+skip_auth_strip_headers = true
 {% if oauth2_proxy_ssl_upstream_insecure_skip_verify | bool -%}
 ssl_upstream_insecure_skip_verify = true
 {% endif -%}
 
+{% if oauth2_proxy_cookie_refresh is not none -%}
+cookie_refresh = {{ oauth2_proxy_cookie_refresh | to_json }}
+{% endif -%}
+{% if oauth2_proxy_cookie_expire is not none -%}
+cookie_expire = {{ oauth2_proxy_cookie_expire | to_json }}
+{% endif -%}
 cookie_secure = true
 cookie_httponly = true
 cookie_domains = ["{{ oauth2_proxy_cookie_domain }}"]

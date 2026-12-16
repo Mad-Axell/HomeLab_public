@@ -135,6 +135,22 @@ oauth2_proxy_allowed_groups: []
 # Строка. Запрашиваемый при входе OIDC scope.
 oauth2_proxy_scope: "openid profile email"
 
+# Boolean. Forward the authenticated access token to the configured upstream.
+# Логическое значение. Передавать access token после аутентификации к upstream.
+oauth2_proxy_pass_access_token: false
+
+# Boolean. Include identity headers in responses from the auth endpoint.
+# Логическое значение. Возвращать заголовки идентичности в ответах auth endpoint.
+oauth2_proxy_set_xauthrequest: true
+
+# String or null. Refresh interval below the issuer access-token lifetime.
+# Строка или null. Интервал обновления короче срока access token в IdP.
+oauth2_proxy_cookie_refresh: null
+
+# String or null. Cookie lifetime reported to the browser.
+# Строка или null. Срок cookie, передаваемый браузеру.
+oauth2_proxy_cookie_expire: null
+
 # Boolean. Skip the intermediate "sign in" button page and redirect the
 # browser straight to the OIDC provider; there is exactly one provider.
 # Логическое значение. Пропускать промежуточную страницу кнопки входа и

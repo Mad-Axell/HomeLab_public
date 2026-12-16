@@ -1,0 +1,11 @@
+{
+  "listen": {{ oidc_session_proxy_listen | to_json }},
+  "issuer": {{ oidc_session_proxy_issuer | to_json }},
+  "issuer_ca": {{ oidc_session_proxy_issuer_ca | to_json }},
+  "upstream": {{ oidc_session_proxy_upstream | to_json }},
+  "upstream_ca": {{ oidc_session_proxy_upstream_ca | to_json }},
+  "client_id": {{ oidc_session_proxy_client_id | to_json }},
+  "client_secret": {{ vault_oidc_session_proxy_client_secret | to_json }},
+  "group": {{ oidc_session_proxy_group | to_json }},
+  "cookie_name": {{ oidc_session_proxy_cookie_name | to_json }}
+}
