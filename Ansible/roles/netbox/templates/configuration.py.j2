@@ -4,7 +4,9 @@
 
 ALLOWED_HOSTS = {{ netbox_allowed_hosts | to_json }}
 
-DATABASE = {
+# Keep the connection definition compatible with releases that use DATABASE.
+# Сохраняем совместимость параметров соединения с выпусками, использующими DATABASE.
+_netbox_database = {
     'ENGINE': 'django.db.backends.postgresql',
     'NAME': {{ netbox_database_name | to_json }},
     'USER': {{ netbox_database_user | to_json }},
@@ -12,7 +14,20 @@ DATABASE = {
     'HOST': {{ netbox_database_host | to_json }},
     'PORT': {{ netbox_database_port }},
     'CONN_MAX_AGE': 300,
+{% if netbox_database_sslmode != 'prefer' or netbox_database_sslrootcert is not none %}
+    'OPTIONS': {
+        'sslmode': {{ netbox_database_sslmode | to_json }},
+{% if netbox_database_sslrootcert is not none %}
+        'sslrootcert': {{ netbox_database_sslrootcert | to_json }},
+{% endif %}
+    },
+{% endif %}
 }
+{% if netbox_version is version('4.6', '>=') %}
+DATABASES = {'default': _netbox_database}
+{% else %}
+DATABASE = _netbox_database
+{% endif %}
 
 # NetBox needs two separate Redis databases and does not share one. The task queue and the
 # cache have different lifetimes: clearing the cache would discard queued jobs if they sat

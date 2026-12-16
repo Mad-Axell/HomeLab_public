@@ -1,4 +1,6 @@
 ---
+# Validate the supported database and runtime options.
+# Проверяем поддерживаемые параметры базы и среды выполнения.
 - name: Validate NetBox configuration
   ansible.builtin.assert:
     that:
@@ -9,6 +11,8 @@
       - netbox_secret_key_var is not none
       - netbox_database_password_var is not none
       - netbox_redis_tasks_database != netbox_redis_cache_database
+      - netbox_database_sslmode in ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]
+      - netbox_database_sslrootcert is none or netbox_database_sslrootcert is match("^/")
     fail_msg: >-
       netbox requires Debian, a version, at least one allowed host, a secret key and a
       database password, and two different Redis database numbers.
@@ -111,6 +115,8 @@
     login_port: "{{ netbox_database_port }}"
     login_user: "{{ netbox_database_admin_user }}"
     login_password: "{{ lookup('ansible.builtin.vars', netbox_database_admin_password_var) }}"
+    ssl_mode: "{{ netbox_database_sslmode }}"
+    ca_cert: "{{ netbox_database_sslrootcert if netbox_database_sslrootcert is not none else omit }}"
     login_db: "postgres"
     state: present
   when: netbox_manage_database | bool
@@ -123,6 +129,8 @@
     owner: "{{ netbox_database_user }}"
     encoding: "UTF-8"
     template: "template0"
+    ssl_mode: "{{ netbox_database_sslmode }}"
+    ca_cert: "{{ netbox_database_sslrootcert if netbox_database_sslrootcert is not none else omit }}"
     login_host: "{{ netbox_database_host }}"
     login_port: "{{ netbox_database_port }}"
     login_user: "{{ netbox_database_admin_user }}"
@@ -152,20 +160,37 @@
     group: "{{ netbox_system_user }}"
     mode: "0750"
 
+# Find the selected release locally before planning the install.
+# Проверяем наличие выбранного выпуска перед планированием установки.
 - name: Check whether this NetBox release is already unpacked
   ansible.builtin.stat:
     path: "/opt/netbox-{{ netbox_version }}/netbox/manage.py"
   register: netbox_release_stat
 
-- name: Download and unpack NetBox
+# Download and verify the release archive when a checksum is supplied.
+# Загружаем и проверяем архив выпуска, если задана контрольная сумма.
+- name: Download the verified NetBox archive
+  ansible.builtin.get_url:
+    url: "{{ netbox_download_url }}"
+    dest: "/var/cache/netbox-{{ netbox_version }}.tar.gz"
+    mode: "0644"
+    checksum: "{{ netbox_download_checksum }}"
+  when:
+    - netbox_download_checksum is not none
+    - not netbox_release_stat.stat.exists
+
+# Unpack the selected release into its versioned directory.
+# Распаковываем выпуск в каталог с номером версии.
+- name: Unpack NetBox
   ansible.builtin.unarchive:
-    src: "{{ netbox_download_url }}"
+    src: "{{ '/var/cache/netbox-' ~ netbox_version ~ '.tar.gz' if netbox_download_checksum is not none else netbox_download_url }}"
     dest: "/opt"
     remote_src: true
     owner: "{{ netbox_system_user }}"
     group: "{{ netbox_system_user }}"
     creates: "/opt/netbox-{{ netbox_version }}/netbox/manage.py"
   register: netbox_unarchive_result
+  when: not ansible_check_mode
 
 # The install root is a symlink to the versioned directory. An upgrade then swaps one
 # symlink, and so does a rollback; nothing has to be moved or deleted to get back.
@@ -184,13 +209,18 @@
     cmd: "/usr/bin/python3 -m venv {{ netbox_install_root }}/venv"
     creates: "{{ netbox_install_root }}/venv/bin/python"
 
+# Install the release dependencies in the NetBox virtual environment.
+# Устанавливаем зависимости выпуска в виртуальное окружение NetBox.
 - name: Install the NetBox Python dependencies
   ansible.builtin.pip:
     requirements: "{{ netbox_install_root }}/requirements.txt"
     virtualenv: "{{ netbox_install_root }}/venv"
     extra_args: "--upgrade {{ netbox_pip_extra_requirements | join(' ') }}"
   register: netbox_pip_result
+  when: not ansible_check_mode
 
+# Render the application configuration with private database credentials.
+# Формируем конфигурацию приложения с закрытыми учётными данными базы.
 - name: Configure NetBox
   ansible.builtin.template:
     src: "configuration.py.j2"
@@ -204,7 +234,10 @@
     - Restart NetBox
     - Restart NetBox worker
   register: netbox_configuration_result
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
+# Render the Gunicorn runtime settings.
+# Формируем настройки Gunicorn.
 - name: Configure gunicorn
   ansible.builtin.template:
     src: "gunicorn.py.j2"
@@ -214,6 +247,7 @@
     mode: "0644"
   notify: Restart NetBox
   register: netbox_gunicorn_result
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
 # Two units, not one. The web process serves requests; the worker runs the background
 # queue - webhooks, scripts, housekeeping. Without the worker the site looks entirely
@@ -239,7 +273,9 @@
 - name: Reload systemd
   ansible.builtin.systemd:
     daemon_reload: true
-  when: netbox_unit_result.changed
+  when:
+    - not ansible_check_mode
+    - netbox_unit_result.changed
 
 - name: Apply the NetBox database migrations
   ansible.builtin.command:
@@ -286,7 +322,9 @@
   register: netbox_superuser_stat
   changed_when: false
   check_mode: false
-  when: netbox_superuser_name_var is not none
+  when:
+    - not ansible_check_mode
+    - netbox_superuser_name_var is not none
 
 - name: Create the NetBox superuser
   ansible.builtin.command:
@@ -329,7 +367,9 @@
     and 'created' not in netbox_api_token_result.stdout
   register: netbox_api_token_result
   no_log: true
-  when: netbox_api_token_var is not none
+  when:
+    - not ansible_check_mode
+    - netbox_api_token_var is not none
 
 # Written without validate: the file is a bare server block, and nginx -t on it alone
 # fails because a server block outside an http context is not a configuration. The whole
@@ -346,6 +386,7 @@
     mode: "0644"
   notify: Reload nginx
   register: netbox_nginx_result
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
 - name: Enable the nginx site
   ansible.builtin.file:
@@ -353,6 +394,7 @@
     dest: "/etc/nginx/sites-enabled/netbox"
     state: link
   notify: Reload nginx
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
 # The distribution ships a default site that also listens on port 80. Left in place it
 # answers first and NetBox is never reached.
@@ -385,9 +427,11 @@
     - "netbox-rq"
     - "nginx"
   register: netbox_service_result
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
 - name: Apply pending NetBox restarts
   ansible.builtin.meta: flush_handlers
+  when: not ansible_check_mode or netbox_release_stat.stat.exists
 
 - name: Display NetBox change summary
   ansible.builtin.debug:

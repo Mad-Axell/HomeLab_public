@@ -28,6 +28,10 @@ netbox_version: "4.6.10"
 # Строка. Откуда забирается архив выпуска.
 netbox_download_url: "https://github.com/netbox-community/netbox/archive/refs/tags/v{{ netbox_version }}.tar.gz"
 
+# String or null. Optional checksum in algorithm:value format for the release archive.
+# Строка или null. Контрольная сумма архива выпуска в формате алгоритм:значение.
+netbox_download_checksum: null
+
 # String. Minimum Python version this release accepts.
 # Строка. Минимальная версия Python, которую принимает этот выпуск.
 netbox_minimum_python: "3.12"
@@ -163,6 +167,17 @@ netbox_api_token_write_enabled: true
 
 netbox_database_host: "127.0.0.1"
 netbox_database_port: 5432
+
+# String. libpq TLS mode for both application and optional database administration.
+# Строка. Режим TLS libpq для приложения и опционального управления базой.
+netbox_database_sslmode: "prefer"
+
+# String or null. Absolute path to the CA bundle on the NetBox host.
+# Строка или null. Абсолютный путь к комплекту CA на хосте NetBox.
+netbox_database_sslrootcert: null
+
+# String and string. NetBox database name and login role.
+# Строка и строка. Имя базы NetBox и роль для подключения.
 netbox_database_name: "netbox"
 netbox_database_user: "netbox"
 

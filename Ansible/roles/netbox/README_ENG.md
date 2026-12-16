@@ -65,3 +65,20 @@ playbooks that talk to the REST API.
 A request whose `Host` header is not listed is rejected by Django. The symptom is a site
 that appears broken rather than an error that points at configuration, so list every name
 and address the instance will be reached by, including the bare IP.
+
+## Database TLS and installation checks
+
+Use a DNS name in `netbox_database_host`, set `netbox_database_sslmode: "verify-full"`
+and provide the absolute `netbox_database_sslrootcert` path to verify the server
+name and certificate chain. The CA must already be readable on the managed host.
+The default mode is `prefer`, and the CA path defaults to `null`. These settings
+also apply to the optional database provisioning tasks.
+
+Set `netbox_download_checksum` to an `algorithm:value` checksum to validate the
+release archive before unpacking it. The verified archive is cached under
+`/var/cache/netbox-<version>.tar.gz`. The default `null` uses the release URL directly.
+
+Check mode plans system changes. It skips source extraction, Python dependency
+installation, migrations and account creation. Templates with paths inside a
+missing release or Nginx installation are rendered when installed. Settings
+that contain credentials suppress diff output.
