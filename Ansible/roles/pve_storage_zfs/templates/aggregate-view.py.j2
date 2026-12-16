@@ -28,7 +28,7 @@ def verify_dataset(dataset):
 
 
 def verify_mount(path, dataset):
-    raw = command("findmnt", "--json", "--target", str(path),
+    raw = command("findmnt", "--json", "--uniq", "--target", str(path),
                   "--output", "TARGET,SOURCE,FSTYPE,VFS-OPTIONS")
     (mount,) = json.loads(raw)["filesystems"]
     if (mount["target"], mount["source"], mount["fstype"]) != (str(path), dataset, "zfs"):
