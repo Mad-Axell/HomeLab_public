@@ -63,6 +63,26 @@ grafana_http_port: 3000
 # Строка. Адрес HTTP-прослушивания; пустая строка сохраняет привязку Grafana по умолчанию.
 grafana_http_address: ""
 
+# Boolean. Enable HTTPS using caller-supplied certificate material.
+# Логическое значение. Включить HTTPS с сертификатом, переданным сценарием.
+grafana_tls_enabled: false
+
+# String. PEM server certificate and issuing intermediate chain.
+# Строка. PEM-сертификат сервера и цепочка промежуточного CA.
+grafana_tls_certificate: ""
+
+# String. Destination of the HTTPS certificate chain.
+# Строка. Путь назначения цепочки HTTPS-сертификата.
+grafana_tls_certificate_path: "/etc/grafana/server.crt"
+
+# String. Destination of the private HTTPS key.
+# Строка. Путь назначения закрытого HTTPS-ключа.
+grafana_tls_key_path: "/etc/grafana/server.key"
+
+# Boolean. Set the Secure attribute on the Grafana session cookie.
+# Логическое значение. Устанавливать атрибут Secure для cookie Grafana.
+grafana_secure_cookie: false
+
 # String. Public domain name of this instance, written to grafana.ini;
 # "localhost" is Grafana's own default.
 # Строка. Публичное доменное имя инстанса, записываемое в grafana.ini;

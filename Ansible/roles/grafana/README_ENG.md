@@ -13,6 +13,8 @@ of this role.
 
 APT verifies the Grafana repository using its dedicated signing key. The package is installed with auto-start suppressed until the role applies its configuration.
 
+When TLS is enabled, pass the private key in `vault_grafana_tls_private_key`. The role validates and installs both files before restarting Grafana. On a fresh host, check mode skips file installation while the package is being forecast.
+
 ## What it does
 
 - Validates the Debian platform, the structure of the input lists and the
@@ -98,6 +100,11 @@ APT verifies the Grafana repository using its dedicated signing key. The package
 | `grafana_config_path` | string | no | `"/etc/grafana/grafana.ini"` | Path of the main configuration file. |
 | `grafana_http_port` | integer | no | `3000` | HTTP port Grafana listens on. |
 | `grafana_http_address` | string | no | `""` | HTTP listen address. Empty uses the Grafana default bind. |
+| `grafana_tls_enabled` | boolean | no | `false` | Serve HTTPS |
+| `grafana_tls_certificate` | string | when TLS enabled | `""` | Server certificate chain in PEM format |
+| `grafana_tls_certificate_path` | string | no | `"/etc/grafana/server.crt"` | Certificate path |
+| `grafana_tls_key_path` | string | no | `"/etc/grafana/server.key"` | Private key path |
+| `grafana_secure_cookie` | boolean | no | `false` | Set Secure on authentication cookies |
 | `grafana_manage_datasources` | boolean | no | `true` | Write the initial datasource file during installation. |
 | `grafana_domain` | string | no | `"localhost"` | Public domain name of the instance (`domain` in grafana.ini). |
 | `grafana_root_url` | string or null | no | `null` | Full root URL used in generated links; `null` lets Grafana derive it from protocol/domain/http_port. |

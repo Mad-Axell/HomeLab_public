@@ -7,12 +7,20 @@
 http_addr = {{ grafana_http_address }}
 {% endif %}
 http_port = {{ grafana_http_port }}
+{% if grafana_tls_enabled %}
+protocol = https
+cert_file = {{ grafana_tls_certificate_path }}
+cert_key = {{ grafana_tls_key_path }}
+{% endif %}
 domain = {{ grafana_domain }}
 {% if grafana_root_url is not none and (grafana_root_url | string | trim | length) > 0 %}
 root_url = {{ grafana_root_url }}
 {% endif %}
 
 [security]
+{% if grafana_secure_cookie %}
+cookie_secure = true
+{% endif %}
 # The password is applied once, when Grafana creates the admin account on
 # first start; changing it here later does not update the existing account.
 # Пароль применяется один раз, когда Grafana создаёт учётную запись при
