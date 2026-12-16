@@ -17,3 +17,7 @@ Protected bootstrap applies the guest firewall before appliance enrollment.
 
 - [English documentation](README_ENG.md)
 - [Русская документация](README_RUS.md)
+
+`haos_http` configures the native enrollment port and permits one admin source.
+
+`haos_http` задаёт штатный порт HAOS и разрешает один административный источник.

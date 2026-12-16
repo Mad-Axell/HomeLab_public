@@ -1,0 +1,153 @@
+---
+# Resolve the appliance and validate the scoped administrative access.
+# Определяем appliance и проверяем границы административного доступа.
+- name: Validate protected appliance access inputs
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_http_target.proxmox.type == 'vm'
+      - proxmox_vm_http_target.proxmox.node == inventory_hostname
+      - proxmox_vm_http_target.network.firewall is true
+      - proxmox_vm_haos_http_port | int >= 1024 and proxmox_vm_haos_http_port | int <= 65535
+      - proxmox_vm_haos_http_admin is match('^[0-9.]+$')
+    quiet: true
+
+# Require a default-deny firewall on the selected VM.
+# Проверяем политику запрета входящих соединений на выбранной VM.
+- name: Read the HAOS guest firewall options
+  ansible.builtin.command:
+    argv: [pvesh, get, "{{ proxmox_vm_http_firewall }}/options", --output-format, json]
+  register: proxmox_vm_http_firewall_options
+  changed_when: false
+  check_mode: false
+
+# Leave the existing firewall closed until both owner and configured app port are verified.
+# Сохраняем вход закрытым до проверки владельца и настроенного порта приложения.
+- name: Require HAOS bootstrap firewall protection
+  ansible.builtin.assert:
+    that:
+      - (proxmox_vm_http_firewall_options.stdout | from_json).enable | bool
+      - (proxmox_vm_http_firewall_options.stdout | from_json).policy_in == 'DROP'
+    quiet: true
+
+# Set the documented port in the Core configuration while preserving the original file.
+# Задаём порт в конфигурации Core с сохранением исходного содержимого файла.
+- name: Configure the HAOS Core listener through the guest agent
+  ansible.builtin.command:
+    argv:
+      - qm
+      - guest
+      - exec
+      - "{{ proxmox_vm_http_target.proxmox.vmid }}"
+      - --timeout
+      - "20"
+      - --
+      - docker
+      - exec
+      - homeassistant
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/haos_http.py') }}"
+      - "{{ proxmox_vm_haos_http_port }}"
+  register: proxmox_vm_haos_http_configured
+  changed_when: >-
+    proxmox_vm_haos_http_configured.rc == 0
+    and 'CONFIG_UPDATED' in (proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default('')
+  failed_when: >-
+    proxmox_vm_haos_http_configured.rc != 0
+    or ((proxmox_vm_haos_http_configured.stdout | from_json).exitcode | default(1)) != 0
+  when: not ansible_check_mode
+
+# Check whether the documented port is already serving before requesting a restart.
+# Проверяем работу требуемого порта перед запросом перезапуска.
+- name: Check the HAOS Core listener before restart
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "10", --,
+           curl, --silent, --show-error, --max-time, "6", --output, /dev/null, --write-out, "%{http_code}",
+           "http://127.0.0.1:{{ proxmox_vm_haos_http_port }}/auth/providers"]
+  register: proxmox_vm_haos_http_preflight
+  changed_when: false
+  when: not ansible_check_mode
+
+# Use Supervisor's configuration check before restarting Core.
+# Проверяем конфигурацию через Supervisor до перезапуска Core.
+- name: Validate the HAOS Core configuration
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "75", --, ha, core, check]
+  register: proxmox_vm_haos_config_check
+  failed_when: proxmox_vm_haos_config_check.rc != 0 or (proxmox_vm_haos_config_check.stdout | from_json).exitcode | default(1) != 0
+  when:
+    - not ansible_check_mode
+    - (proxmox_vm_haos_http_preflight.stdout | from_json)['out-data'] | default('') != '200'
+  notify: Restart HAOS Core after applying the listener
+  changed_when: true
+
+# Run the pending Core restart before probing the new port.
+# Выполняем запланированный перезапуск Core до проверки нового порта.
+- name: Apply the pending HAOS handler
+  ansible.builtin.meta: flush_handlers
+
+# Wait for Core to return the enrolled user's auth-provider list on the configured port.
+# Ждём, пока Core вернёт список способов входа владельца на заданном порту.
+- name: Verify the enrolled HAOS Core listener
+  ansible.builtin.command:
+    argv: [qm, guest, exec, "{{ proxmox_vm_http_target.proxmox.vmid }}", --timeout, "10", --,
+           curl, --silent, --show-error, --max-time, "6", --output, /dev/null, --write-out, "%{http_code}",
+           "http://127.0.0.1:{{ proxmox_vm_haos_http_port }}/auth/providers"]
+  register: proxmox_vm_haos_http_verified
+  changed_when: false
+  retries: 22
+  delay: 5
+  until: >-
+    proxmox_vm_haos_http_verified.rc == 0
+    and (proxmox_vm_haos_http_verified.stdout | from_json)['out-data'] | default('') == '200'
+  when: not ansible_check_mode
+
+# Read the selected guest's firewall rules without changing them.
+# Читаем правила одобренной VM без изменений.
+- name: Read the HAOS guest ingress rules
+  ansible.builtin.command:
+    argv: [pvesh, get, "{{ proxmox_vm_http_firewall }}/rules", --output-format, json]
+  register: proxmox_vm_haos_http_rules
+  changed_when: false
+  check_mode: false
+
+# Require an empty ruleset or the exact administrative enrollment rule.
+# Допускаем пустой набор либо точное правило административной регистрации.
+- name: Verify the HAOS enrollment ruleset
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_haos_http_list | length <= 1
+      - >-
+        proxmox_vm_haos_http_list | length == 0
+        or (proxmox_vm_haos_http_list[0].comment == 'Ansible HAOS native enrollment'
+        and proxmox_vm_haos_http_list[0].action == 'ACCEPT'
+        and proxmox_vm_haos_http_list[0].type == 'in'
+        and proxmox_vm_haos_http_list[0].proto in ['tcp', '6']
+        and proxmox_vm_haos_http_list[0].source in [proxmox_vm_haos_http_admin, proxmox_vm_haos_http_admin ~ '/32']
+        and proxmox_vm_haos_http_list[0].dport | int == proxmox_vm_haos_http_port | int
+        and proxmox_vm_haos_http_list[0].enable | bool
+        and proxmox_vm_haos_http_list[0].iface == 'net0')
+    quiet: true
+
+# Open the enrolled native UI to the approved administrator for MFA setup.
+# Открываем штатный вход только подтверждённому администратору для настройки MFA.
+- name: Permit HAOS enrollment from the approved administrator
+  ansible.builtin.command:
+    argv: [pvesh, create, "{{ proxmox_vm_http_firewall }}/rules",
+           --type, in, --action, ACCEPT, --enable, "1", --iface, net0, --proto, tcp,
+           --source, "{{ proxmox_vm_haos_http_admin }}/32", --dport, "{{ proxmox_vm_haos_http_port }}",
+           --comment, "Ansible HAOS native enrollment"]
+  register: proxmox_vm_haos_http_allowed
+  changed_when: proxmox_vm_haos_http_allowed.rc == 0
+  when: proxmox_vm_haos_http_list | length == 0
+
+# Report when the narrow enrollment rule is created.
+# Сообщаем о создании правила для регистрации второго фактора.
+- name: Report the HAOS administrative enrollment rule
+  ansible.builtin.debug:
+    msg: "CHANGED: HAOS enrollment UI permitted from the configured administrator."
+  when:
+    - proxmox_vm_debug_mode
+    - proxmox_vm_haos_http_allowed is defined
+    - proxmox_vm_haos_http_allowed.changed
+  tags: [debug]
