@@ -333,6 +333,7 @@
       )
     }}
   changed_when: true
+  when: grafana_cli_stat.stat.exists or not ansible_check_mode
   notify: Restart Grafana server
   register: grafana_plugins_install_result
 
