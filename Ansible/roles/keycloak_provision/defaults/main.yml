@@ -1,4 +1,8 @@
 ---
+# Boolean. Enable recovery code enrollment and the browser recovery factor.
+# Логическое значение. Включить выпуск резервных кодов и вход с ними через browser flow.
+keycloak_provision_recovery_codes_enabled: false
+
 # Keycloak realm provisioning (REST API)
 # Провижининг realm Keycloak (REST API)
 

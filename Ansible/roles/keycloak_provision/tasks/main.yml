@@ -67,30 +67,8 @@
   register: keycloak_provision_realm_result
   no_log: true
 
-# Keep the declared top-level groups present; memberships are attached when
-# users are managed below.
-# Поддержание объявленных групп верхнего уровня; членство назначается ниже
-# при управлении пользователями.
-- name: Manage the realm groups
-  community.general.keycloak_group:
-    auth_keycloak_url: "{{ keycloak_provision_url }}"
-    auth_realm: "{{ keycloak_provision_auth_realm }}"
-    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
-    auth_username: "{{ keycloak_provision_auth_user }}"
-    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
-    validate_certs: "{{ keycloak_provision_validate_certs }}"
-    realm: "{{ keycloak_provision_realm }}"
-    name: "{{ item.name }}"
-    state: present
-  register: keycloak_provision_groups_result
-  loop: "{{ keycloak_provision_groups }}"
-  no_log: true
-  when: keycloak_provision_groups | length > 0
-
-# Request one admin token for the read-only user-state lookups below; the
-# keycloak_* modules manage their own tokens internally.
-# Запрос единого admin-токена для read-only проверок ниже; модули keycloak_*
-# управляют своими токенами самостоятельно.
+# Request an administrator token for inspections and required actions.
+# Запрашиваем токен администратора для проверок и required actions.
 - name: Request an admin token for user-state checks
   ansible.builtin.uri:
     url: >-
@@ -109,7 +87,50 @@
   register: keycloak_provision_token_result
   no_log: true
   changed_when: false
-  when: keycloak_provision_users | length > 0
+  check_mode: false
+
+# Read the realm even in check mode so dependent operations can skip a predicted creation.
+# Читаем realm в check mode, чтобы пропустить зависимые операции при прогнозе создания.
+- name: Read current target realm
+  ansible.builtin.uri:
+    url: "{{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode }}"
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    status_code: [200, 404]
+  register: keycloak_provision_current_realm
+  check_mode: false
+  no_log: true
+
+# Apply the native recovery factor policy when requested for this realm.
+# Применяем штатный резервный фактор, если он предусмотрен для realm.
+- name: Configure recovery authentication codes
+  ansible.builtin.include_tasks: recovery_codes.yml
+  when:
+    - keycloak_provision_recovery_codes_enabled | bool
+    - keycloak_provision_current_realm.status == 200
+
+# Keep the declared top-level groups present; memberships are attached when
+# users are managed below.
+# Поддержание объявленных групп верхнего уровня; членство назначается ниже
+# при управлении пользователями.
+- name: Manage the realm groups
+  community.general.keycloak_group:
+    auth_keycloak_url: "{{ keycloak_provision_url }}"
+    auth_realm: "{{ keycloak_provision_auth_realm }}"
+    auth_client_id: "{{ keycloak_provision_auth_client_id }}"
+    auth_username: "{{ keycloak_provision_auth_user }}"
+    auth_password: "{{ lookup('vars', keycloak_provision_auth_password_var) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    realm: "{{ keycloak_provision_realm }}"
+    name: "{{ item.name }}"
+    state: present
+  register: keycloak_provision_groups_result
+  loop: "{{ keycloak_provision_groups }}"
+  no_log: true
+  when:
+    - keycloak_provision_groups | length > 0
+    - keycloak_provision_current_realm.status == 200
 
 # Fetch the records of declared users that already exist in the realm; the
 # user representation carries the "totp" flag used below.
@@ -130,7 +151,10 @@
   loop: "{{ keycloak_provision_users }}"
   no_log: true
   changed_when: false
-  when: keycloak_provision_users | length > 0
+  check_mode: false
+  when:
+    - keycloak_provision_users | length > 0
+    - keycloak_provision_current_realm.status == 200
 
 # Collect the usernames that already own an OTP credential; for them the
 # bootstrap CONFIGURE_TOTP required action is fulfilled and must not be
@@ -148,7 +172,25 @@
          | selectattr('totp', 'true')
          | map(attribute='username')
          | list }}
-  when: keycloak_provision_users | length > 0
+  when: keycloak_provision_current_realm.status == 200 and keycloak_provision_users | length > 0
+
+# Read credential types for users who may already have their recovery codes.
+# Проверяем типы факторов пользователей с уже выпущенными резервными кодами.
+- name: Read current user credential types
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode
+      }}/users/{{ item.json[0].id }}/credentials
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+  loop: "{{ keycloak_provision_existing_users.results | default([]) }}"
+  check_mode: false
+  no_log: true
+  register: keycloak_provision_recovery_credentials
+  when:
+    - item.json | default([]) | length > 0
+    - "'CONFIGURE_RECOVERY_AUTHN_CODES' in (item.item.required_actions | default([]))"
 
 # Reconcile the declared realm users: existence, enabled flag, group
 # membership, required actions and, when password_var is given, the password
@@ -180,6 +222,14 @@
               | difference(['CONFIGURE_TOTP']
                            if item.username in
                               (keycloak_provision_otp_users | default([]))
+                           else [])
+              | difference(['CONFIGURE_RECOVERY_AUTHN_CODES']
+                           if (keycloak_provision_recovery_credentials.results | default([])
+                               | selectattr('json', 'defined')
+                               | selectattr('item.item.username', 'equalto', item.username)
+                               | map(attribute='json') | flatten
+                               | selectattr('type', 'equalto', 'recovery-authn-codes')
+                               | list | length > 0)
                            else []) }}
     credentials: >-
       {{ [{'type': 'password',
@@ -190,7 +240,10 @@
   register: keycloak_provision_users_result
   loop: "{{ keycloak_provision_users }}"
   no_log: true
-  when: keycloak_provision_users | length > 0
+  when:
+    - not ansible_check_mode
+    - keycloak_provision_users | length > 0
+    - keycloak_provision_current_realm.status == 200
 
 # Reconcile the declared confidential OIDC clients including redirect URIs,
 # web origins, post-logout redirects, the client secret and protocol mappers.
@@ -226,7 +279,9 @@
   register: keycloak_provision_clients_result
   loop: "{{ keycloak_provision_clients }}"
   no_log: true
-  when: keycloak_provision_clients | length > 0
+  when:
+    - keycloak_provision_clients | length > 0
+    - keycloak_provision_current_realm.status == 200
 
 # Summarize the provisioning outcome without exposing secret material.
 # Сводка результата провижининга без раскрытия секретного материала.

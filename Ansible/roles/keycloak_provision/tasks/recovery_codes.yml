@@ -1,0 +1,78 @@
+---
+# Read the built-in browser execution list from the target realm.
+# Читаем список шагов встроенного browser flow целевого realm.
+- name: Read browser authentication executions
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode
+      }}/authentication/flows/browser/executions
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+  check_mode: false
+  no_log: true
+  register: keycloak_provision_browser_executions
+
+# Select exactly the installed recovery code authenticator.
+# Выбираем установленный authenticator для резервных кодов.
+- name: Resolve the recovery authentication execution
+  ansible.builtin.set_fact:
+    keycloak_provision_recovery_execution: >-
+      {{ keycloak_provision_browser_executions.json
+         | selectattr('providerId', 'defined')
+         | selectattr('providerId', 'equalto', 'auth-recovery-authn-code-form')
+         | list | first }}
+
+# Enable recovery as a second-factor alternative to OTP.
+# Включаем резервные коды как альтернативный второй фактор наряду с OTP.
+- name: Enable the recovery browser execution
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode
+      }}/authentication/flows/browser/executions
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    body_format: json
+    body: "{{ keycloak_provision_recovery_execution | combine({'requirement': 'ALTERNATIVE'}) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    status_code: 204
+  no_log: true
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - keycloak_provision_recovery_execution.requirement != 'ALTERNATIVE'
+
+# Read the required action's current enrollment policy.
+# Читаем текущую политику выпуска резервных кодов.
+- name: Read the recovery enrollment action
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode
+      }}/authentication/required-actions/CONFIGURE_RECOVERY_AUTHN_CODES
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+  check_mode: false
+  no_log: true
+  register: keycloak_provision_recovery_action
+
+# Require first-login recovery enrollment for users created in this realm.
+# Требуем выпуск резервных кодов при первом входе для новых пользователей realm.
+- name: Enable default recovery enrollment
+  ansible.builtin.uri:
+    url: >-
+      {{ keycloak_provision_url }}/admin/realms/{{ keycloak_provision_realm | urlencode
+      }}/authentication/required-actions/CONFIGURE_RECOVERY_AUTHN_CODES
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ keycloak_provision_token_result.json.access_token }}"
+    body_format: json
+    body: "{{ keycloak_provision_recovery_action.json | combine({'enabled': true, 'defaultAction': true}) }}"
+    validate_certs: "{{ keycloak_provision_validate_certs }}"
+    status_code: 204
+  no_log: true
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - not (keycloak_provision_recovery_action.json.enabled and keycloak_provision_recovery_action.json.defaultAction)

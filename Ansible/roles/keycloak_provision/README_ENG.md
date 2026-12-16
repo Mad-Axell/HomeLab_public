@@ -55,6 +55,7 @@ controller-side work: it targets whatever host runs the play, usually
 | `keycloak_provision_users` | list | no | `[]` | Items with `username`, optional `email`, `first_name`, `last_name`, `enabled`, `groups` (dicts with `name`), `required_actions`, `password_var`. |
 | `keycloak_provision_clients` | list | no | `[]` | Items with `client_id`, optional `name`, `secret_var`, `redirect_uris`, `web_origins`, `post_logout_redirect_uris`, `protocol_mappers`, `direct_access_grants_enabled`, `service_accounts_enabled`. |
 | `keycloak_provision_debug_mode` | boolean | no | `false` | Debug change messages. |
+| `keycloak_provision_recovery_codes_enabled` | boolean | no | `false` | Enables recovery enrollment for new users and adds the recovery authenticator as an alternative second factor in the realm's built-in browser flow. |
 
 ## Secret external inputs
 
@@ -111,7 +112,7 @@ All API calls run under `no_log`.
 ## Limitations
 
 - Realm management is limited to presence, display name and the enabled
-  flag plus `keycloak_provision_realm_options`; the role does not model
+  flag plus `keycloak_provision_realm_options`; apart from recovery codes the role does not model
   flows, themes or SMTP.
 - Check mode reports changes the modules can predict; client secret
   reconciliation is reported by the API, not by value comparison.
