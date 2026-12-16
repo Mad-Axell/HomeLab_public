@@ -1,0 +1,47 @@
+---
+# Read the current interface settings without including unrelated guest data in logs.
+# Прочитать действующие сетевые параметры без вывода остальных данных гостя.
+- name: Read current Proxmox LXC interface settings
+  ansible.builtin.command:
+    argv: ["/usr/sbin/pct", "config", "{{ proxmox_lxc_firewall_vmid }}", "--current"]
+  register: proxmox_lxc_firewall_config
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+# Extract network settings for the one interface that can be guarded.
+# Извлечь параметры единственного интерфейса, для которого предусмотрена защита.
+- name: Extract the Proxmox LXC interface profile
+  ansible.builtin.set_fact:
+    proxmox_lxc_firewall_interfaces: "{{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net[0-9]+: ') | list }}"
+    proxmox_lxc_firewall_net0: >-
+      {{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net0: ')
+         | first | default('net0: ') | regex_replace('^net0: ', '') }}
+
+# Refuse to publish through a stale interface binding or a missing firewall flag.
+# Отклонить применение при устаревшей привязке интерфейса или отсутствующем флаге firewall.
+- name: Require matching static net0 before preparing LXC firewall
+  ansible.builtin.assert:
+    that:
+      - proxmox_lxc_firewall_interfaces | length == 1
+      - "('ip=' ~ proxmox_lxc_firewall_cidr) in proxmox_lxc_firewall_net0.split(',')"
+      - "('hwaddr=' ~ (proxmox_lxc_firewall_mac | lower)) in (proxmox_lxc_firewall_net0 | lower).split(',')"
+      - "('bridge=' ~ proxmox_lxc_firewall_bridge) in proxmox_lxc_firewall_net0.split(',')"
+      - not proxmox_lxc_firewall_apply or 'firewall=1' in proxmox_lxc_firewall_net0.split(',')
+    fail_msg: "The running net0 identity must match inventory; publication requires its native firewall flag."
+
+# Detect the host backend as part of the compilation preflight.
+# Определить механизм фильтрации хоста перед компиляцией.
+- name: Read Proxmox host firewall backend for LXC
+  ansible.builtin.command:
+    argv: ["/usr/bin/pvesh", "get", "/nodes/{{ ansible_facts.hostname }}/firewall/options", "--output-format", "json"]
+  register: proxmox_lxc_firewall_backend
+  changed_when: false
+  check_mode: false
+
+# Check whether the classic native compiler applies to this node.
+# Проверить, применим ли классический компилятор на этом узле.
+- name: Require the classic firewall backend for LXC
+  ansible.builtin.assert:
+    that:
+      - not ((proxmox_lxc_firewall_backend.stdout | from_json).nftables | default(false) | bool)

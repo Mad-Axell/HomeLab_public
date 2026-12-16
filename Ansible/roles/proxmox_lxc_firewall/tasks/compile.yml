@@ -1,0 +1,53 @@
+---
+# Compile the candidate without touching the actual container or its interface.
+# Скомпилировать кандидата без изменения действующего контейнера и интерфейса.
+- name: Compile isolated Proxmox LXC firewall candidate
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - "/usr/bin/perl"
+      - "-MFile::Temp=tempdir"
+      - "-MJSON::PP=decode_json"
+      - "-MPVE::Firewall"
+      - "-e"
+      - |
+        local $SIG{__WARN__} = sub { die @_ };
+        my $data = decode_json(do { local $/; <STDIN> });
+        my $dir = tempdir(CLEANUP => 1);
+        my $vmid = $data->{vmid};
+        my %files = (
+            'cluster.fw' => "[OPTIONS]\nenable: 1\npolicy_in: DROP\npolicy_out: DROP\n\n[ALIASES]\nlocal_network 127.0.0.1/32\n",
+            'host.fw' => "[OPTIONS]\nenable: 1\nndp: 0\n",
+            "$vmid.fw" => $data->{guest},
+        );
+        for my $name (keys %files) {
+            open(my $file, '>', "$dir/$name") or die "open candidate: $!";
+            print $file $files{$name} or die "write candidate: $!";
+            close $file or die "close candidate: $!";
+        }
+        my $net = join(',', grep { !/^firewall=/ } split(',', $data->{net0})) . ',firewall=1';
+        my ($v4, $sets, $v6) = PVE::Firewall::compile(undef, undef, {
+            testdir => $dir, qemu => {}, lxc => { $vmid => {net0 => $net} }
+        }, undef);
+        my $prefix = 'veth' . $vmid . 'i0-';
+        my $ipset = "PVEFW-$vmid-ipfilter-net0-v4";
+        my $ip = quotemeta($data->{ipv4});
+        my @out = @{ $v4->{filter}->{$prefix . 'OUT'} || [] };
+        die "missing anti-spoof rules" unless
+            (grep { /--mac-source/ && /-j DROP/ } @out) &&
+            (grep { /\Q$ipset\E src -j DROP/ } @out) &&
+            (grep { /^add \Q$ipset\E $ip(?:\/32)?$/ } @{ $sets->{$ipset} || [] });
+        for my $rules ($v4, $v6) {
+            for my $direction ('IN', 'OUT') {
+                my $chain = $prefix . $direction;
+                die "missing explicit deny in $chain" unless
+                    grep { /^-A \Q$chain\E\s+-j DROP$/ } @{ $rules->{filter}->{$chain} || [] };
+            }
+        }
+        print "Native Proxmox LXC source guards and deny rules compiled\n";
+    stdin: >-
+      {{ {'vmid': proxmox_lxc_firewall_vmid, 'net0': proxmox_lxc_firewall_net0,
+          'ipv4': proxmox_lxc_firewall_cidr.split('/')[0], 'guest': proxmox_lxc_firewall_rendered} | to_json }}
+  register: proxmox_lxc_firewall_compile
+  changed_when: false
+  check_mode: false

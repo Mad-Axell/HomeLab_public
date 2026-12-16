@@ -42,7 +42,7 @@
         vpn_adguard_gateway_policy.forward_sources, vpn_adguard_gateway_policy.tunnel_tcp,
         vpn_adguard_gateway_policy.tunnel_tcp_any_ports,
         vpn_adguard_gateway_policy.management_tcp,
-        vpn_adguard_lan_subnets
+        vpn_adguard_lan_subnets, vpn_adguard_uplink_tcp
       ]
     }}
   loop_control:
@@ -76,7 +76,7 @@
   loop: >-
     {{
       vpn_adguard_gateway_policy.forward_tcp + vpn_adguard_gateway_policy.tunnel_tcp
-      + vpn_adguard_gateway_policy.management_tcp
+      + vpn_adguard_gateway_policy.management_tcp + vpn_adguard_uplink_tcp
     }}
   loop_control:
     loop_var: vpn_adguard_tuple

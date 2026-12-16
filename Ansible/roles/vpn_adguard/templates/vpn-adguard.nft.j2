@@ -40,6 +40,9 @@ table inet {{ vpn_adguard_guard_table }} {
 {% for tuple in vpn_adguard_gateway_policy.tunnel_tcp %}
         oifname "{{ vpn_adguard_tunnel_interface }}" ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} counter accept
 {% endfor %}
+{% for tuple in vpn_adguard_uplink_tcp %}
+        oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ tuple.address }} tcp dport {{ tuple.port }} ct direction original ct state new,established counter accept
+{% endfor %}
 {% for tuple in vpn_adguard_gateway_policy.management_tcp %}
         oifname "{{ vpn_adguard_gateway_policy.uplink }}" ip daddr {{ tuple.address }} tcp sport {{ tuple.port }} ct direction reply ct state established counter accept
 {% endfor %}

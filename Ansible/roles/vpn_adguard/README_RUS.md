@@ -115,6 +115,7 @@ VPN-сервер и не принимает входящие подключен�
 | `vpn_adguard_service_state` | string | no | `"started"` | Устойчивое состояние сервиса: `started` или `stopped`. |
 | `vpn_adguard_service_enabled` | boolean | no | `true` | Запускать сервис туннеля при загрузке. |
 | `vpn_adguard_gateway_enabled` | boolean | no | `true` | Готовить контейнер к работе шлюзом. |
+| `vpn_adguard_uplink_tcp` | list | no | `[]` | Точные пары IPv4 и TCP-порта `{address, port}` для соединений самого шлюза через uplink. |
 | `vpn_adguard_gateway_policy` | mapping or null | yes при включённом шлюзе | `null` | Подтверждённые IPv4-пары и uplink. Формат описан ниже. |
 | `vpn_adguard_lan_subnets` | list of strings | yes при включённом шлюзе | `[]` | Исходные CIDR, чей трафик маскарадится в туннель. Включайте сюда и транзитную подсеть до роутера, а не только клиентские сегменты — см. defaults. |
 | `vpn_adguard_tunnel_interface` | string | no | `"tun0"` | Интерфейс туннеля, создаваемый клиентом. |

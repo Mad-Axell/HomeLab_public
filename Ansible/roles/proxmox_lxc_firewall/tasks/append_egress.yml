@@ -1,0 +1,80 @@
+---
+# Require a literal host and port before opening the managed guest ACL.
+# Проверяем точный адрес и порт перед чтением управляемого ACL гостя.
+- name: Validate the exact Proxmox guest egress rule
+  ansible.builtin.assert:
+    that:
+      - proxmox_lxc_firewall_vmid is integer and proxmox_lxc_firewall_vmid >= 100
+      - proxmox_lxc_firewall_cidr is string
+      - proxmox_lxc_firewall_cidr is match('^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '/([1-9]|[12][0-9]|3[0-2])$')
+      - proxmox_lxc_firewall_egress_address is string
+      - proxmox_lxc_firewall_egress_address is match('^' ~ proxmox_lxc_firewall_ipv4_pattern ~ '$')
+      - proxmox_lxc_firewall_egress_port is integer
+      - proxmox_lxc_firewall_egress_port >= 1 and proxmox_lxc_firewall_egress_port <= 65535
+      - proxmox_lxc_firewall_apply is boolean
+    quiet: true
+
+# Verify the selected interface and native firewall before preparing the rule.
+# Проверяем интерфейс и штатный файрвол до формирования правила.
+- name: Inspect the Proxmox guest firewall prerequisites
+  ansible.builtin.import_tasks: inspect.yml
+
+# Read the current ACL so the rule cannot create or take over a guest firewall.
+# Читаем текущий ACL, чтобы правило не создало и не перехватило файрвол гостя.
+- name: Read the existing managed firewall for the Proxmox guest
+  ansible.builtin.slurp:
+    src: "/etc/pve/firewall/{{ proxmox_lxc_firewall_vmid }}.fw"
+  register: proxmox_lxc_firewall_egress_current
+
+# Confirm file ownership, source address and a usable insertion point.
+# Проверяем принадлежность файла, исходный адрес и точку вставки правила.
+- name: Require the managed source filter and an outbound drop
+  ansible.builtin.assert:
+    that:
+      - proxmox_lxc_firewall_egress_content.startswith(proxmox_lxc_firewall_marker ~ '\n')
+      - >-
+        ('[IPSET ipfilter-net0]\n' ~ proxmox_lxc_firewall_cidr.split('/')[0] ~ '/32\n')
+        in proxmox_lxc_firewall_egress_content
+      - proxmox_lxc_firewall_egress_content.splitlines() | select('match', '^OUT DROP( |$)') | list | length > 0
+    quiet: true
+  vars:
+    proxmox_lxc_firewall_egress_content: "{{ proxmox_lxc_firewall_egress_current.content | b64decode }}"
+
+# Render the existing policy with one exact allow before its first outbound drop.
+# Формируем действующую политику с точным разрешением перед первым исходящим DROP.
+- name: Render the Proxmox LXC firewall egress candidate
+  ansible.builtin.set_fact:
+    proxmox_lxc_firewall_rendered: >-
+      {{ proxmox_lxc_firewall_egress_content
+         | regex_replace('(?m)^' ~ (proxmox_lxc_firewall_egress_line | regex_escape) ~ '\n', '')
+         | regex_replace('(?m)^OUT DROP(?= |$)', proxmox_lxc_firewall_egress_line ~ '\nOUT DROP', count=1) }}
+    proxmox_lxc_firewall_expected_digest: "{{ proxmox_lxc_firewall_egress_content | hash('sha256') }}"
+  vars:
+    proxmox_lxc_firewall_egress_content: "{{ proxmox_lxc_firewall_egress_current.content | b64decode }}"
+    proxmox_lxc_firewall_egress_line: >-
+      OUT ACCEPT -i net0 -source {{ proxmox_lxc_firewall_cidr.split('/')[0] }}/32
+      -dest {{ proxmox_lxc_firewall_egress_address }}/32 -p tcp -dport {{ proxmox_lxc_firewall_egress_port }}
+
+# Compile the candidate before publishing any change to the live ACL.
+# Компилируем кандидат до применения изменений в действующем ACL.
+- name: Validate the Proxmox LXC firewall egress candidate
+  ansible.builtin.import_tasks: compile.yml
+
+# Publish with the native file writer, rejecting concurrent edits to the source file.
+# Применяем штатным механизмом записи с проверкой параллельных изменений файла.
+- name: Publish the Proxmox LXC firewall egress candidate
+  ansible.builtin.import_tasks: publish.yml
+
+# Report only the explicit TCP pair that was added.
+# Сообщаем только точную TCP-пару, добавленную в список.
+- name: Report the Proxmox guest egress rule change
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode or not proxmox_lxc_firewall_apply else 'CHANGED' }}
+      Proxmox firewall for guest {{ proxmox_lxc_firewall_vmid }}
+      to allow TCP {{ proxmox_lxc_firewall_egress_address }}:{{ proxmox_lxc_firewall_egress_port }}.
+  when:
+    - proxmox_lxc_firewall_debug_mode | bool
+    - proxmox_lxc_firewall_result is defined
+    - proxmox_lxc_firewall_result is changed
+  tags: [debug]

@@ -1,5 +1,8 @@
 # vpn_adguard
 
+Optional TCP destinations for the gateway itself can use the uplink.
+Для собственных TCP-соединений шлюза через uplink можно задать точные назначения.
+
 ## Русский
 
 Роль устанавливает официальный клиент AdGuard VPN CLI в Debian-контейнер,

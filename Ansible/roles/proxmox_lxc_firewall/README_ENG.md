@@ -22,10 +22,14 @@ The role is intended for ordinary LXCs without forwarded traffic.
 | `proxmox_lxc_firewall_bridge` | `null` | Inventory bridge name. |
 | `proxmox_lxc_firewall_rules` | `[]` | List of `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`/`icmp`), and `peer` (IPv4 CIDR). TCP/UDP requires an integer `port`. ICMP permits echo requests and omits `port`. |
 | `proxmox_lxc_firewall_migration_internal_networks` | `[]` | Local IPv4 CIDRs for staged deployment. After explicit outbound allows, the role drops traffic to these networks and preserves egress from the configured IPv4 to other networks. An empty list enforces full default deny. |
+| `proxmox_lxc_firewall_egress_address` | `null` | Exact IPv4 destination for `append_egress`. |
+| `proxmox_lxc_firewall_egress_port` | `null` | Exact TCP destination port for `append_egress`. |
 | `proxmox_lxc_firewall_apply` | `false` | Permit writing the guest file. |
 | `proxmox_lxc_firewall_debug_mode` | `false` | Show a safe summary with the `debug` tag. |
 | `proxmox_lxc_firewall_ipv4_pattern` | regexp | Internal IPv4 validation pattern. |
 | `proxmox_lxc_firewall_marker` | comment | Internal file ownership marker. |
+
+Use `tasks_from: append_egress` and `defaults_from: main` with the VMID, CIDR and TCP destination to insert an exact OUT rule into an existing managed guest ACL. It requires the managed file header, the source IP filter and an outbound drop. `--check --diff` previews the insertion. Keep the same TCP destination in the explicit rules if you regenerate the entire guest ACL with the main entry point.
 
 Example variables for invoking the role on a Proxmox node:
 

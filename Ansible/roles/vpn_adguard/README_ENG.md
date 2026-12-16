@@ -114,6 +114,7 @@ symptom reads as a slow tunnel even though the tunnel is not involved.
 | `vpn_adguard_service_state` | string | no | `"started"` | Steady service state: `started` or `stopped`. |
 | `vpn_adguard_service_enabled` | boolean | no | `true` | Start the tunnel service on boot. |
 | `vpn_adguard_gateway_enabled` | boolean | no | `true` | Prepare the container to act as a gateway. |
+| `vpn_adguard_uplink_tcp` | list | no | `[]` | Exact `{address, port}` IPv4 TCP destinations for connections from the gateway on its uplink. |
 | `vpn_adguard_gateway_policy` | mapping or null | yes in gateway mode | `null` | Verified IPv4 tuples and uplink. See the input format below. |
 | `vpn_adguard_lan_subnets` | list of strings | yes when the gateway is enabled | `[]` | Source CIDRs whose traffic is masqueraded into the tunnel. Include the transit subnet to the router, not just client segments - see defaults. |
 | `vpn_adguard_tunnel_interface` | string | no | `"tun0"` | Tunnel interface created by the client. |

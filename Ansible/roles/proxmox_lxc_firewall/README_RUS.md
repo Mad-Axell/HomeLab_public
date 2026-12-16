@@ -22,10 +22,14 @@ Proxmox VE 9 с классическим backend, один статически�
 | `proxmox_lxc_firewall_bridge` | `null` | Имя моста из inventory. |
 | `proxmox_lxc_firewall_rules` | `[]` | Список `direction` (`IN`/`OUT`), `protocol` (`tcp`/`udp`/`icmp`), `peer` (IPv4 CIDR). Для TCP/UDP требуется целый `port`. ICMP допускает только echo request и записывается без `port`. |
 | `proxmox_lxc_firewall_migration_internal_networks` | `[]` | IPv4 CIDR локальных сетей для поэтапного применения. После точных OUT-разрешений роль блокирует эти назначения и сохраняет выход заданного IPv4 в остальные сети. Пустой список включает полный default deny. |
+| `proxmox_lxc_firewall_egress_address` | `null` | Точный IPv4 назначения для `append_egress`. |
+| `proxmox_lxc_firewall_egress_port` | `null` | Точный TCP-порт назначения для `append_egress`. |
 | `proxmox_lxc_firewall_apply` | `false` | Разрешить запись файла гостя. |
 | `proxmox_lxc_firewall_debug_mode` | `false` | Показать безопасный итог с тегом `debug`. |
 | `proxmox_lxc_firewall_ipv4_pattern` | regexp | Внутренний шаблон проверки IPv4. |
 | `proxmox_lxc_firewall_marker` | комментарий | Внутренний маркер принадлежности файла роли. |
+
+Укажите `tasks_from: append_egress`, `defaults_from: main`, VMID, CIDR и TCP-назначение, чтобы добавить точное правило OUT в действующий управляемый ACL гостя. Роль проверяет заголовок файла, исходный IP-фильтр и наличие исходящего DROP. `--check --diff` показывает добавление. При полной перегенерации ACL стандартной точкой входа включите это назначение в список явных правил.
 
 Пример переменных для вызова роли на узле Proxmox:
 

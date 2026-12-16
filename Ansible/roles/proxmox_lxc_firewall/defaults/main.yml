@@ -27,6 +27,14 @@ proxmox_lxc_firewall_migration_internal_networks: []
 # Логическое значение. Применить проверенный файл гостя в согласованное окно.
 proxmox_lxc_firewall_apply: false
 
+# String or null. Exact destination IPv4 for the append_egress entry point.
+# Строка или null. Точный IPv4 назначения для сценария append_egress.
+proxmox_lxc_firewall_egress_address: null
+
+# Integer or null. TCP destination port for the append_egress entry point.
+# Целое число или null. TCP-порт назначения для сценария append_egress.
+proxmox_lxc_firewall_egress_port: null
+
 # Boolean. Show a short compilation and publication summary.
 # Логическое значение. Показать краткий итог компиляции и применения.
 proxmox_lxc_firewall_debug_mode: false

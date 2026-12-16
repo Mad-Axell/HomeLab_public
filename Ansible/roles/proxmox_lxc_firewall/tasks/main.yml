@@ -47,52 +47,10 @@
         ['IN', 'OUT'] | difference(proxmox_lxc_firewall_rules | map(attribute='direction') | list) | length == 0
     fail_msg: "Provide one ordinary LXC identity and a reviewed rule list in both directions before publication."
 
-# Read the current interface settings without including unrelated guest data in logs.
-# Прочитать действующие сетевые параметры без вывода остальных данных гостя.
-- name: Read current Proxmox LXC interface settings
-  ansible.builtin.command:
-    argv: ["/usr/sbin/pct", "config", "{{ proxmox_lxc_firewall_vmid }}", "--current"]
-  register: proxmox_lxc_firewall_config
-  changed_when: false
-  check_mode: false
-  no_log: true
-
-# Extract network settings for the one interface that can be guarded.
-# Извлечь параметры единственного интерфейса, для которого предусмотрена защита.
-- name: Extract the Proxmox LXC interface profile
-  ansible.builtin.set_fact:
-    proxmox_lxc_firewall_interfaces: "{{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net[0-9]+: ') | list }}"
-    proxmox_lxc_firewall_net0: >-
-      {{ proxmox_lxc_firewall_config.stdout_lines | select('match', '^net0: ')
-         | first | default('net0: ') | regex_replace('^net0: ', '') }}
-
-# Refuse to publish through a stale interface binding or a missing firewall flag.
-# Отклонить применение при устаревшей привязке интерфейса или отсутствующем флаге firewall.
-- name: Require matching static net0 before preparing LXC firewall
-  ansible.builtin.assert:
-    that:
-      - proxmox_lxc_firewall_interfaces | length == 1
-      - "('ip=' ~ proxmox_lxc_firewall_cidr) in proxmox_lxc_firewall_net0.split(',')"
-      - "('hwaddr=' ~ (proxmox_lxc_firewall_mac | lower)) in (proxmox_lxc_firewall_net0 | lower).split(',')"
-      - "('bridge=' ~ proxmox_lxc_firewall_bridge) in proxmox_lxc_firewall_net0.split(',')"
-      - not proxmox_lxc_firewall_apply or 'firewall=1' in proxmox_lxc_firewall_net0.split(',')
-    fail_msg: "The running net0 identity must match inventory; publication requires its native firewall flag."
-
-# Detect the host backend as part of the compilation preflight.
-# Определить механизм фильтрации хоста перед компиляцией.
-- name: Read Proxmox host firewall backend for LXC
-  ansible.builtin.command:
-    argv: ["/usr/bin/pvesh", "get", "/nodes/{{ ansible_facts.hostname }}/firewall/options", "--output-format", "json"]
-  register: proxmox_lxc_firewall_backend
-  changed_when: false
-  check_mode: false
-
-# Check whether the classic native compiler applies to this node.
-# Проверить, применим ли классический компилятор на этом узле.
-- name: Require the classic firewall backend for LXC
-  ansible.builtin.assert:
-    that:
-      - not ((proxmox_lxc_firewall_backend.stdout | from_json).nftables | default(false) | bool)
+# Check the running guest interface and Proxmox firewall backend.
+# Проверяем действующий интерфейс гостя и механизм фильтрации Proxmox.
+- name: Inspect the Proxmox guest firewall prerequisites
+  ansible.builtin.import_tasks: inspect.yml
 
 # Render the guest policy once for the native compiler and publisher.
 # Один раз сформировать политику гостя для компилятора и применения.
@@ -100,58 +58,10 @@
   ansible.builtin.set_fact:
     proxmox_lxc_firewall_rendered: "{{ lookup('ansible.builtin.template', 'guest.fw.j2') }}"
 
-# Compile the candidate without touching the actual container or its interface.
-# Скомпилировать кандидата без изменения действующего контейнера и интерфейса.
-- name: Compile isolated Proxmox LXC firewall candidate
-  ansible.builtin.command:
-    expand_argument_vars: false
-    argv:
-      - "/usr/bin/perl"
-      - "-MFile::Temp=tempdir"
-      - "-MJSON::PP=decode_json"
-      - "-MPVE::Firewall"
-      - "-e"
-      - |
-        local $SIG{__WARN__} = sub { die @_ };
-        my $data = decode_json(do { local $/; <STDIN> });
-        my $dir = tempdir(CLEANUP => 1);
-        my $vmid = $data->{vmid};
-        my %files = (
-            'cluster.fw' => "[OPTIONS]\nenable: 1\npolicy_in: DROP\npolicy_out: DROP\n\n[ALIASES]\nlocal_network 127.0.0.1/32\n",
-            'host.fw' => "[OPTIONS]\nenable: 1\nndp: 0\n",
-            "$vmid.fw" => $data->{guest},
-        );
-        for my $name (keys %files) {
-            open(my $file, '>', "$dir/$name") or die "open candidate: $!";
-            print $file $files{$name} or die "write candidate: $!";
-            close $file or die "close candidate: $!";
-        }
-        my $net = join(',', grep { !/^firewall=/ } split(',', $data->{net0})) . ',firewall=1';
-        my ($v4, $sets, $v6) = PVE::Firewall::compile(undef, undef, {
-            testdir => $dir, qemu => {}, lxc => { $vmid => {net0 => $net} }
-        }, undef);
-        my $prefix = 'veth' . $vmid . 'i0-';
-        my $ipset = "PVEFW-$vmid-ipfilter-net0-v4";
-        my $ip = quotemeta($data->{ipv4});
-        my @out = @{ $v4->{filter}->{$prefix . 'OUT'} || [] };
-        die "missing anti-spoof rules" unless
-            (grep { /--mac-source/ && /-j DROP/ } @out) &&
-            (grep { /\Q$ipset\E src -j DROP/ } @out) &&
-            (grep { /^add \Q$ipset\E $ip(?:\/32)?$/ } @{ $sets->{$ipset} || [] });
-        for my $rules ($v4, $v6) {
-            for my $direction ('IN', 'OUT') {
-                my $chain = $prefix . $direction;
-                die "missing explicit deny in $chain" unless
-                    grep { /^-A \Q$chain\E\s+-j DROP$/ } @{ $rules->{filter}->{$chain} || [] };
-            }
-        }
-        print "Native Proxmox LXC source guards and deny rules compiled\n";
-    stdin: >-
-      {{ {'vmid': proxmox_lxc_firewall_vmid, 'net0': proxmox_lxc_firewall_net0,
-          'ipv4': proxmox_lxc_firewall_cidr.split('/')[0], 'guest': proxmox_lxc_firewall_rendered} | to_json }}
-  register: proxmox_lxc_firewall_compile
-  changed_when: false
-  check_mode: false
+# Validate the rendered ACL using the native compiler.
+# Проверяем подготовленный ACL штатным компилятором.
+- name: Validate the Proxmox LXC firewall candidate
+  ansible.builtin.import_tasks: compile.yml
 
 # Preserve native rules owned by another tool or operator before publication.
 # Сохранить действующие правила другого инструмента или владельца при применении.
@@ -201,81 +111,10 @@
         fail_msg: "Enable the approved host firewall first and review ownership of the guest firewall file."
       no_log: true
 
-    # Publish only the selected guest's file and keep the prior owned version.
-    # Записать файл только выбранного гостя и сохранить предыдущую управляемую версию.
-    - name: Write native Proxmox LXC firewall file
-      ansible.builtin.command:
-        expand_argument_vars: false
-        argv:
-          - "/usr/bin/perl"
-          - "-MFcntl=:flock"
-          - "-MFile::Temp=tempdir,tempfile"
-          - "-MPVE::Tools=file_get_contents,file_set_contents"
-          - "-e"
-          - |
-            my ($vmid, $mode, $show_diff, $marker) = @ARGV;
-            die "invalid VMID" unless $vmid =~ /^[1-9][0-9]{2,8}$/;
-            my $path = "/etc/pve/firewall/$vmid.fw";
-            my $candidate = do { local $/; <STDIN> };
-            die "missing ownership marker" unless index($candidate, "$marker\n") == 0;
-            my $lock;
-            if ($mode eq 'publish') {
-                open($lock, '>>', "/run/proxmox-lxc-firewall-$vmid.lock") or die "open lock: $!";
-                flock($lock, LOCK_EX) or die "lock: $!";
-            }
-            die "unexpected native firewall file type" if -l $path || (-e $path && !-f $path);
-            my $current = -e $path ? file_get_contents($path) : undef;
-            die "existing native rules require ownership review"
-                if defined($current) && index($current, "$marker\n") != 0;
-            if (defined($current) && $current eq $candidate) {
-                print "UNCHANGED\n";
-                exit 0;
-            }
-            if ($mode eq 'preview') {
-                print "CHANGED\n";
-                if ($show_diff eq 'diff') {
-                    my $dir = tempdir(CLEANUP => 1);
-                    file_set_contents("$dir/before", $current // '', 0600);
-                    file_set_contents("$dir/after", $candidate, 0600);
-                    my $rc = system('/usr/bin/diff', '-u', '--label', "$path (current)",
-                        '--label', "$path (candidate)", "$dir/before", "$dir/after");
-                    die "could not produce candidate diff" if $rc != 256;
-                }
-                exit 0;
-            }
-            die "unsupported publication mode" unless $mode eq 'publish';
-            if (defined($current)) {
-                my $dir = '/var/backups/proxmox-lxc-firewall';
-                mkdir($dir, 0700) or die "create backup directory: $!" unless -e $dir;
-                my @meta = stat($dir);
-                die "insecure backup directory" if -l $dir || !-d $dir || $meta[4] != 0 || ($meta[2] & 0077);
-                my ($file) = tempfile("$vmid.fw-XXXXXXXX", DIR => $dir);
-                print $file $current or die "write backup: $!";
-                close($file) or die "close backup: $!";
-            }
-            file_set_contents($path, $candidate, 0640);
-            print "CHANGED\n";
-          - "{{ proxmox_lxc_firewall_vmid }}"
-          - "{{ 'preview' if ansible_check_mode else 'publish' }}"
-          - "{{ 'diff' if ansible_diff_mode else 'summary' }}"
-          - "{{ proxmox_lxc_firewall_marker }}"
-        stdin: "{{ proxmox_lxc_firewall_rendered }}"
-        stdin_add_newline: false
-      register: proxmox_lxc_firewall_result
-      changed_when: "'CHANGED' in proxmox_lxc_firewall_result.stdout_lines"
-      check_mode: false
-
-    # Show the candidate diff produced by the native publication preview.
-    # Показать diff режима моделирования записи штатного файла.
-    - name: Report Proxmox LXC firewall candidate diff
-      ansible.builtin.debug:
-        msg: "{{ proxmox_lxc_firewall_result.stdout_lines | reject('equalto', 'CHANGED') | join('\n') }}"
-      when:
-        - ansible_check_mode and ansible_diff_mode
-        - proxmox_lxc_firewall_result is defined
-        - proxmox_lxc_firewall_result is changed
-      tags:
-        - debug
+    # Publish the candidate through the shared Proxmox file writer.
+    # Применяем кандидат штатным механизмом записи Proxmox.
+    - name: Publish the Proxmox LXC firewall candidate
+      ansible.builtin.import_tasks: publish.yml
 
 # Display a safe summary for the checked target.
 # Показать безопасный итог для проверенного гостя.
