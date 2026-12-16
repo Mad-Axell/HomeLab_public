@@ -7,19 +7,28 @@ oidc_session_proxy_debug_mode: false
 # Строка. Локальный адрес HTTP-listener.
 oidc_session_proxy_listen: "127.0.0.1:4181"
 
-# String or null. HTTPS issuer URL and trusted PEM CA.
-# Строка или null. HTTPS URL issuer и путь к доверенному PEM CA.
+# String or null. HTTPS issuer URL.
+# Строка или null. HTTPS URL issuer.
 oidc_session_proxy_issuer: null
+
+# String or null. Path to the trusted issuer PEM CA.
+# Строка или null. Путь к доверенному PEM CA issuer.
 oidc_session_proxy_issuer_ca: null
 
-# String or null. HTTPS reverse proxy target and trusted PEM CA.
-# Строка или null. HTTPS-цель прокси и путь к доверенному PEM CA.
+# String or null. HTTPS reverse proxy target.
+# Строка или null. HTTPS-цель прокси.
 oidc_session_proxy_upstream: null
+
+# String or null. Path to the trusted upstream PEM CA.
+# Строка или null. Путь к доверенному PEM CA upstream.
 oidc_session_proxy_upstream_ca: null
 
-# String or null. OIDC client identifier and exact required groups claim value.
-# Строка или null. Идентификатор OIDC-клиента и точное значение группы из claims.
+# String or null. Confidential OIDC client identifier.
+# Строка или null. Идентификатор конфиденциального OIDC-клиента.
 oidc_session_proxy_client_id: null
+
+# String or null. Exact group required in introspection claims.
+# Строка или null. Точная группа, обязательная в claims introspection.
 oidc_session_proxy_group: null
 
 # String. Cookie removed before forwarding to the upstream.
@@ -30,10 +39,20 @@ oidc_session_proxy_cookie_name: "_oauth2_proxy"
 # Строка. Выделенные пользователь, группа и имя службы systemd.
 oidc_session_proxy_service: "oidc-session-proxy"
 
-# String. System paths for service configuration, installation and build cache.
-# Строка. Пути конфигурации, установки службы и кэша компилятора.
+# String. Steady service state: started or stopped.
+# Строка. Устойчивое состояние службы: started или stopped.
+oidc_session_proxy_service_state: "started"
+
+# String. Directory containing the service configuration.
+# Строка. Каталог конфигурации службы.
 oidc_session_proxy_config_dir: "/etc/oidc-session-proxy"
+
+# String. Directory containing the source and installed executable.
+# Строка. Каталог исходного и установленного исполняемого файлов.
 oidc_session_proxy_install_dir: "/opt/oidc-session-proxy"
+
+# String. Directory used by the Go build cache.
+# Строка. Каталог кэша сборки Go.
 oidc_session_proxy_cache_dir: "/var/cache/oidc-session-proxy"
 
 # String. SHA-256 of the current role source, recorded after installation.

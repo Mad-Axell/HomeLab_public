@@ -5,6 +5,7 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.os_family == "Debian"
+      - oidc_session_proxy_service_state in ["started", "stopped"]
       - oidc_session_proxy_issuer is string and oidc_session_proxy_issuer is match('^https://')
       - oidc_session_proxy_upstream is string and oidc_session_proxy_upstream is match('^https://')
       - oidc_session_proxy_issuer_ca is string and oidc_session_proxy_issuer_ca is match('^/')
@@ -169,8 +170,8 @@
   ansible.builtin.systemd_service:
     name: "{{ oidc_session_proxy_service }}"
     daemon_reload: "{{ oidc_session_proxy_unit.changed | bool }}"
-    enabled: true
-    state: started
+    enabled: "{{ oidc_session_proxy_service_state == 'started' }}"
+    state: "{{ oidc_session_proxy_service_state }}"
   when: not ansible_check_mode
 
 # Display only safe status information for applied or predicted changes.

@@ -31,6 +31,7 @@ Provide the confidential credential as `vault_oidc_session_proxy_client_secret`.
 | `oidc_session_proxy_group` | string | Required exact group |
 | `oidc_session_proxy_cookie_name` | string | `_oauth2_proxy`, removed with its split chunks |
 | `oidc_session_proxy_service` | string | `oidc-session-proxy`, unit and service account |
+| `oidc_session_proxy_service_state` | string | `started`, stable service and boot state |
 | `oidc_session_proxy_config_dir` | string | `/etc/oidc-session-proxy` |
 | `oidc_session_proxy_install_dir` | string | `/opt/oidc-session-proxy` |
 | `oidc_session_proxy_cache_dir` | string | `/var/cache/oidc-session-proxy` |

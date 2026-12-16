@@ -30,6 +30,7 @@ Debian, systemd, доступ к Go из репозитория Debian, конф
 | `oidc_session_proxy_group` | строка | Обязательная точная группа |
 | `oidc_session_proxy_cookie_name` | строка | `_oauth2_proxy`, исключается вместе с фрагментами |
 | `oidc_session_proxy_service` | строка | `oidc-session-proxy`, учётная запись и unit |
+| `oidc_session_proxy_service_state` | строка | `started`, состояние службы и автозапуска |
 | `oidc_session_proxy_config_dir` | строка | `/etc/oidc-session-proxy` |
 | `oidc_session_proxy_install_dir` | строка | `/opt/oidc-session-proxy` |
 | `oidc_session_proxy_cache_dir` | строка | `/var/cache/oidc-session-proxy` |

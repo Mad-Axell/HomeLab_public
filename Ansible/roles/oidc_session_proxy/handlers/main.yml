@@ -6,4 +6,6 @@
     name: "{{ oidc_session_proxy_service }}"
     daemon_reload: true
     state: restarted
-  when: not ansible_check_mode
+  when:
+    - not ansible_check_mode
+    - oidc_session_proxy_service_state == "started"
