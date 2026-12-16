@@ -32,6 +32,16 @@
     - not ansible_check_mode
     - not jellyfin_owner_startup_state.json.StartupWizardCompleted | bool
   block:
+    # Initialize the first account using the native startup sequence.
+    # Создаём начальную учётную запись в штатной последовательности мастера.
+    - name: Initialize the Jellyfin startup user
+      ansible.builtin.uri:
+        url: "{{ jellyfin_owner_api_url }}/Startup/User"
+        use_proxy: false
+        follow_redirects: none
+        status_code: 200
+      no_log: true
+
     # Set the first administrator using the approved credential variables.
     # Задаём первого администратора из допущенных переменных учётных данных.
     - name: Set the initial Jellyfin administrator
