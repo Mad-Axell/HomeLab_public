@@ -39,6 +39,33 @@
   failed_when: proxmox_vm_haos_http_info.rc != 0 or ((proxmox_vm_haos_http_info.stdout | from_json).exitcode | default(1)) != 0
   when: not ansible_check_mode
 
+# Read the stable port independently from the currently active trial port.
+# Читаем подтверждённый порт отдельно от активного тестового порта.
+- name: Read the confirmed Home Assistant port
+  ansible.builtin.command:
+    argv:
+      - qm
+      - guest
+      - exec
+      - "{{ proxmox_vm_http_target.proxmox.vmid }}"
+      - --timeout
+      - "12"
+      - --
+      - docker
+      - exec
+      - homeassistant
+      - python3
+      - -c
+      - >-
+        import json, pathlib;
+        print(json.loads(pathlib.Path('/config/.storage/http').read_text())['data']['stable']['server_port'])
+  register: proxmox_vm_haos_previous_stable
+  changed_when: false
+  failed_when: >-
+    proxmox_vm_haos_previous_stable.rc != 0
+    or ((proxmox_vm_haos_previous_stable.stdout | from_json).exitcode | default(1)) != 0
+  when: not ansible_check_mode
+
 # Let Core stage, verify and promote its HTTP settings using an ephemeral loopback client.
 # Меняем и подтверждаем HTTP-настройки через временного клиента Core с доступом по loopback.
 - name: Apply and verify the supported HAOS HTTP settings
@@ -88,7 +115,7 @@
     and 'CONFIG_UPDATED' in (proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default('')
   when:
     - not ansible_check_mode
-    - proxmox_vm_haos_http_native.port | int != proxmox_vm_haos_http_port | int
+    - (proxmox_vm_haos_previous_stable.stdout | from_json)['out-data'] | int != proxmox_vm_haos_http_port | int
 
 # Report the last allowlisted stage if native enrollment did not complete.
 # При сбое выводим только имя последнего этапа из разрешённого списка.
@@ -98,7 +125,7 @@
     fail_msg: >-
       Native Core enrollment failed at {{
         ((proxmox_vm_haos_http_configured.stdout | from_json)['out-data'] | default(''))
-        | regex_findall('(?m)^STAGE_(AUTH|ONBOARDING|SETTINGS|BIND|CONFIRM)$')
+        | regex_findall('(?m)^STAGE_(AUTH|ONBOARDING|SETTINGS|BIND|RESTART|CONFIRM)$')
         | last | default('START')
       }}.
     quiet: true

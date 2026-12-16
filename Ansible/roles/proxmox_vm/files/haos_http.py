@@ -107,8 +107,6 @@ async def configure(current_port, wanted_port, credentials):
     current = f"http://127.0.0.1:{current_port}"
     wanted = f"http://127.0.0.1:{wanted_port}"
     async with ClientSession(timeout=ClientTimeout(total=8), trust_env=False) as session:
-        if current == wanted and await healthy(session, wanted):
-            return
         print("STAGE_AUTH", flush=True)
         tokens = await login(session, current, credentials)
         token = tokens["access_token"]
@@ -117,15 +115,22 @@ async def configure(current_port, wanted_port, credentials):
             await finish_initial_setup(session, current, token, wanted_port)
             print("STAGE_SETTINGS", flush=True)
             status = await websocket_call(session, current, token, {"type": "http/config"})
-            if status["pending"] is not None:
-                raise RuntimeError("A separate Core HTTP configuration trial is already pending")
-            # Core includes trial metadata when reporting settings. Its input schema accepts only configuration.
-            metadata = {"created_at", "error", "error_message"}
-            config = {name: value for name, value in (status["stable"] or status["default"]).items()
-                      if name not in metadata}
-            config["server_port"] = wanted_port
-            print("STAGE_BIND", flush=True)
-            await websocket_call(session, current, token, {"type": "http/config/configure", "config": config})
+            pending = status["pending"]
+            if pending is None:
+                # The read API includes trial metadata that the write schema does not accept.
+                metadata = {"created_at", "error", "error_message"}
+                config = {name: value for name, value in (status["stable"] or status["default"]).items()
+                          if name not in metadata}
+                config["server_port"] = wanted_port
+                print("STAGE_BIND", flush=True)
+                try:
+                    await websocket_call(session, current, token, {"type": "http/config/configure", "config": config})
+                except (ClientError, TimeoutError, TypeError):
+                    # Core can close the socket while restarting. Only read-back can confirm that the write applied.
+                    print("STAGE_RESTART", flush=True)
+            elif pending.get("server_port") != wanted_port or pending.get("error"):
+                raise RuntimeError("A separate or failed Core HTTP configuration trial is pending")
+
             for _ in range(24):
                 if await healthy(session, wanted):
                     break
@@ -133,6 +138,9 @@ async def configure(current_port, wanted_port, credentials):
             else:
                 raise RuntimeError("Core did not serve its auth providers on the documented new port")
             print("STAGE_CONFIRM", flush=True)
+            status = await websocket_call(session, wanted, token, {"type": "http/config"})
+            if status["pending"] is None or status["pending"].get("server_port") != wanted_port:
+                raise RuntimeError("The live listener does not match the requested Core configuration trial")
             await websocket_call(session, wanted, token, {"type": "http/config/promote"})
             print("CONFIG_UPDATED", flush=True)
         finally:
