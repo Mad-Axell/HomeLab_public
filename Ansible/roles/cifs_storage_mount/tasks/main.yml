@@ -1,0 +1,176 @@
+---
+# Validate the mount and credential inputs before changing the host.
+# Проверяем параметры монтирования и учётных данных до изменений на хосте.
+- name: Validate the CIFS mount inputs
+  ansible.builtin.assert:
+    that:
+      - cifs_storage_mount_source is string and cifs_storage_mount_source is match('^//[A-Za-z0-9.:-]+/[A-Za-z0-9._-]+$')
+      - cifs_storage_mount_path is string and cifs_storage_mount_path is match('^(/[A-Za-z0-9_.-]+)+$')
+      - cifs_storage_mount_credentials_path is string and cifs_storage_mount_credentials_path is match('^(/[A-Za-z0-9_.-]+)+$')
+      - not cifs_storage_mount_credentials_path.startswith(cifs_storage_mount_path ~ '/')
+      - cifs_storage_mount_credentials_path != cifs_storage_mount_path
+      - cifs_storage_mount_username is string and cifs_storage_mount_username is match('^[A-Za-z0-9._-]+$')
+      - cifs_storage_mount_marker is string and cifs_storage_mount_marker | length > 0
+      - cifs_storage_mount_uid is integer and cifs_storage_mount_uid >= 0
+      - cifs_storage_mount_gid is integer and cifs_storage_mount_gid >= 0
+      - cifs_storage_mount_read_only is boolean
+      - vault_cifs_storage_mount_password is defined and vault_cifs_storage_mount_password is string
+      - vault_cifs_storage_mount_password | length > 0
+      - "'\n' not in vault_cifs_storage_mount_password and '\r' not in vault_cifs_storage_mount_password"
+  no_log: true
+
+# Reject symlinks or traversal in the managed host paths.
+# Отклоняем ссылки и неконечные пути в управляемых каталогах хоста.
+- name: Verify the canonical CIFS paths
+  ansible.builtin.command:
+    argv: [realpath, "--canonicalize-missing", "--", "{{ cifs_storage_mount_path }}", "{{ cifs_storage_mount_credentials_path }}"]
+  changed_when: false
+  check_mode: false
+  register: cifs_storage_mount_canonical
+  failed_when: >-
+    cifs_storage_mount_canonical.rc != 0
+    or cifs_storage_mount_canonical.stdout_lines != [cifs_storage_mount_path, cifs_storage_mount_credentials_path]
+
+# Check both active mounts and fstab before configuring the path.
+# Проверяем действующее монтирование и fstab перед настройкой пути.
+- name: Read existing CIFS mount entries
+  ansible.builtin.command:
+    argv: [findmnt, "-rn", "-o", "SOURCE,FSTYPE", "{{ item }}", "--mountpoint", "{{ cifs_storage_mount_path }}"]
+  loop: ["--kernel", "--fstab"]
+  changed_when: false
+  check_mode: false
+  register: cifs_storage_mount_entries
+  failed_when: >-
+    cifs_storage_mount_entries.rc not in [0, 1]
+    or (cifs_storage_mount_entries.rc == 0
+        and cifs_storage_mount_entries.stdout_lines != [cifs_storage_mount_source ~ ' cifs'])
+
+# Preserve data in a directory that is not currently mounted.
+# Сохраняем данные в каталоге, который сейчас не смонтирован.
+- name: Inspect the unmounted CIFS directory
+  ansible.builtin.stat:
+    path: "{{ cifs_storage_mount_path }}"
+    follow: false
+  register: cifs_storage_mount_underlay
+  when: cifs_storage_mount_entries.results[0].rc == 1
+
+# Refuse to overlay an existing populated directory.
+# Останавливаемся при обнаружении существующего заполненного каталога.
+- name: Verify the CIFS directory is empty
+  ansible.builtin.command:
+    argv: [find, "{{ cifs_storage_mount_path }}", "-mindepth", "1", "-maxdepth", "1", "-printf", ".", "-quit"]
+  changed_when: false
+  check_mode: false
+  register: cifs_storage_mount_contents
+  failed_when: cifs_storage_mount_contents.rc != 0 or cifs_storage_mount_contents.stdout | length > 0
+  when: cifs_storage_mount_underlay.stat is defined and cifs_storage_mount_underlay.stat.exists
+
+# Use the operating system CIFS client.
+# Используем системный клиент CIFS.
+- name: Install CIFS mount support
+  ansible.builtin.apt:
+    name: cifs-utils
+    state: present
+  register: cifs_storage_mount_package
+
+# Protect the host directory below the mounted share.
+# Закрываем каталог хоста под подключаемой шарой.
+- name: Prepare the unmounted CIFS directory
+  ansible.builtin.file:
+    path: "{{ cifs_storage_mount_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  register: cifs_storage_mount_directory
+  when: cifs_storage_mount_entries.results[0].rc == 1
+
+# Save SMB credentials through a root-only file.
+# Сохраняем учётные данные SMB в файле, доступном только root.
+- name: Install the protected CIFS credentials file
+  ansible.builtin.copy:
+    dest: "{{ cifs_storage_mount_credentials_path }}"
+    content: |
+      username={{ cifs_storage_mount_username }}
+      password={{ vault_cifs_storage_mount_password }}
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+  register: cifs_storage_mount_credentials
+
+# Mount the exact share with encryption and persistent boot configuration.
+# Подключаем точную шару с шифрованием и настройкой загрузки.
+- name: Mount the encrypted SMB share
+  ansible.posix.mount:
+    src: "{{ cifs_storage_mount_source }}"
+    path: "{{ cifs_storage_mount_path }}"
+    fstype: cifs
+    opts: >-
+      {{ 'credentials=' ~ cifs_storage_mount_credentials_path
+         ~ ',vers=3.1.1,seal,cache=strict,soft,echo_interval=5,nosuid,nodev,noexec,_netdev,nofail,x-systemd.mount-timeout=12s'
+         ~ ',uid=' ~ cifs_storage_mount_uid ~ ',gid=' ~ cifs_storage_mount_gid ~ ',forceuid,forcegid'
+         ~ (',ro,file_mode=0444,dir_mode=0555' if cifs_storage_mount_read_only else ',rw,file_mode=0600,dir_mode=0700') }}
+    state: mounted
+  register: cifs_storage_mount_result
+
+# Verify the active filesystem before reading the backing marker.
+# Проверяем активную файловую систему перед чтением метки носителя.
+- name: Verify the live SMB mount
+  ansible.builtin.command:
+    argv: [findmnt, "-rn", "-o", "SOURCE,FSTYPE,OPTIONS,ID", "--mountpoint", "{{ cifs_storage_mount_path }}"]
+  changed_when: false
+  register: cifs_storage_mount_live
+  failed_when: >-
+    cifs_storage_mount_live.rc != 0 or cifs_storage_mount_live.stdout_lines | length != 1
+    or cifs_storage_mount_live.stdout.split()[:2] != [cifs_storage_mount_source, 'cifs']
+    or (['vers=3.1.1', 'seal', 'nosuid', 'nodev', 'noexec',
+         ('ro' if cifs_storage_mount_read_only else 'rw'),
+         'uid=' ~ cifs_storage_mount_uid, 'gid=' ~ cifs_storage_mount_gid]
+        | difference(cifs_storage_mount_live.stdout.split()[2].split(','))) | length > 0
+  when: not ansible_check_mode
+
+# Compare the backing label before the share can be handed to the consumer.
+# Сверяем метку носителя перед передачей шары потребителю.
+- name: Verify the expected CIFS backing marker
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - "--kill-after=1"
+      - "5"
+      - python3
+      - "-c"
+      - |
+        import os
+        import stat
+        import sys
+
+        with os.fdopen(os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as marker:
+            if not stat.S_ISREG(os.fstat(marker.fileno()).st_mode):
+                raise SystemExit("Backing marker is not a regular file")
+            with open(f"/proc/self/fdinfo/{marker.fileno()}", encoding="ascii") as info:
+                mount_id = next(line.split()[1] for line in info if line.startswith("mnt_id:"))
+            if mount_id != sys.argv[2]:
+                raise SystemExit("Backing marker is on a different mount")
+            if marker.read(513).decode("utf-8").strip() != sys.argv[3]:
+                raise SystemExit("Backing marker differs from the expected storage identity")
+      - "{{ cifs_storage_mount_path }}/.homelab-storage-id"
+      - "{{ cifs_storage_mount_live.stdout.split()[-1] }}"
+      - "{{ cifs_storage_mount_marker }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+# Report only changed resources without exposing credentials.
+# Сообщаем только об изменениях, без раскрытия учётных данных.
+- name: Display CIFS mount configuration changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} the CIFS mount configuration."
+  when:
+    - cifs_storage_mount_debug_mode
+    - >-
+      (cifs_storage_mount_package is defined and cifs_storage_mount_package.changed)
+      or (cifs_storage_mount_directory is defined and cifs_storage_mount_directory.changed)
+      or (cifs_storage_mount_credentials is defined and cifs_storage_mount_credentials.changed)
+      or (cifs_storage_mount_result is defined and cifs_storage_mount_result.changed)
+  tags: [debug]

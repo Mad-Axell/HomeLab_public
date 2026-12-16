@@ -1,0 +1,36 @@
+---
+# String or null. Exact UNC source of the SMB share.
+# Строка или null. Точный UNC-путь шары SMB.
+cifs_storage_mount_source: null
+
+# String or null. Absolute directory to mount.
+# Строка или null. Абсолютный путь монтирования.
+cifs_storage_mount_path: null
+
+# String or null. SMB user name.
+# Строка или null. Имя пользователя SMB.
+cifs_storage_mount_username: null
+
+# String or null. Credentials file in an existing directory.
+# Строка или null. Файл учётных данных в существующем каталоге.
+cifs_storage_mount_credentials_path: null
+
+# String or null. Expected contents of the backing identity marker.
+# Строка или null. Ожидаемое содержимое метки носителя.
+cifs_storage_mount_marker: null
+
+# Integer. Numeric UID presented by the client.
+# Целое число. Числовой UID файлов на клиенте.
+cifs_storage_mount_uid: 0
+
+# Integer. Numeric GID presented by the client.
+# Целое число. Числовой GID файлов на клиенте.
+cifs_storage_mount_gid: 0
+
+# Boolean. Mount the share read-only.
+# Логическое значение. Монтировать шару только для чтения.
+cifs_storage_mount_read_only: true
+
+# Boolean. Report configuration changes under the debug tag.
+# Логическое значение. Сообщать об изменениях с тегом debug.
+cifs_storage_mount_debug_mode: false
