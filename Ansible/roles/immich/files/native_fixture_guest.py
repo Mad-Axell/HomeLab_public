@@ -139,9 +139,12 @@ def main():
         plugin = directory / "client/cli-plugins/docker-compose"
         plugin.parent.mkdir(parents=True)
         plugin.symlink_to(compose)
+        runtime = directory / "runtime"
+        runtime.mkdir(mode=0o700)
         sock = f"unix://{directory / 'docker.sock'}"
         env = os.environ | {"PATH": f"{binaries / 'usr/bin'}:{os.environ['PATH']}",
-                            "DOCKER_HOST": sock, "DOCKER_CONFIG": str(plugin.parent.parent)}
+                            "DOCKER_HOST": sock, "DOCKER_CONFIG": str(plugin.parent.parent),
+                            "XDG_RUNTIME_DIR": str(runtime)}
         daemon_args = (directory, sock, env, directory / "daemon.log")
         daemon = start_daemon(*daemon_args)
         try:
