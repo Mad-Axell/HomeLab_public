@@ -50,6 +50,9 @@ password = {{ ep.resolved_auth_password }}
 
 [{{ ep.name }}]
 type = aor
+{% if ep.max_contacts is defined %}
+max_contacts = {{ ep.max_contacts }}
+{% endif %}
 {% for contact in ep.aors | default([]) -%}
 contact = {{ contact }}
 {% endfor %}

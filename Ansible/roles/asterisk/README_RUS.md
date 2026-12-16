@@ -2,11 +2,7 @@
 
 Роль устанавливает SIP-сервер Asterisk из репозитория Sangoma FreePBX (в
 Debian пакета `asterisk` нет начиная с bookworm, см. баг 1031046) и минимально
-управляет его конфигурацией через шаблоны. В проекте это LXC `asterisk`
-(`172.30.150.41`) в сети CAM на pve-nvr — SIP-сервер домофона: pfSense
-пробрасывает на него сигнализацию 5060–5061 TCP/UDP и медиа 10000–20000 UDP
-с интерфейса WAN3 (домофон УК), а Asterisk отвечает на вызовы и направляет их
-на внутренние телефоны.
+управляет его конфигурацией через шаблоны.
 
 ## Что делает
 
@@ -29,14 +25,7 @@ Debian пакета `asterisk` нет начиная с bookworm, см. баг 1
 
 ## Ограничения
 
-- Роль **не настраивает NAT и файрвол на pfSense**. Port-forward
-  `5060–5061 TCP/UDP` и `10000–20000 UDP` с WAN3 на `172.30.150.41` и правила
-  WAN3 — обязательное внешнее требование, описанное в
-  `Docs/04_firewall_nat_security.md` (§3 «WAN3», §6 «Port Forward WAN3 →
-  Asterisk»).
-- Роль не поднимает SIP-TLS (5061): сертификаты и транспорт TLS не
-  управляются, проброшенный порт 5061 остаётся неиспользуемым, пока TLS не
-  настроен иначе.
+- Вызывающий сценарий управляет доступом, публикацией и настройками TLS.
 - Роль пишет три файла конфигурации целиком; остальные файлы `/etc/asterisk`
   остаются в состоянии пакета. Прочие секции (`[general]` pjsip, modules.conf
   и т.п.) не управляются.
@@ -51,7 +40,7 @@ Debian пакета `asterisk` нет начиная с bookworm, см. баг 1
 - Права: `become: true`.
 - Секреты: playbook подключает `VARS/secrets.yml` через `vars_files`; роль
   сама файл секретов не загружает.
-- Сеть: pfSense с настроенным port-forward и правилами WAN3 (см. ограничения).
+- Сеть: доступ к репозиторию пакетов и разрешённым абонентам.
 
 ## Изменяемые ресурсы
 
@@ -70,7 +59,7 @@ Debian пакета `asterisk` нет начиная с bookworm, см. баг 1
 | --- | --- | --- | --- | --- |
 | `asterisk_sip_port` | integer | no | `5060` | Порт привязки SIP-транспортов на всех адресах. |
 | `asterisk_transports` | list of strings | no | `["udp", "tcp"]` | Протоколы, для которых пишутся секции транспорта: `udp`, `tcp`. |
-| `asterisk_external_address` | string or null | no | `null` | Адрес, объявляемый в SIP/SDP при работе за NAT; обычно адрес WAN3 на pfSense. |
+| `asterisk_external_address` | string or null | no | `null` | Адрес, объявляемый в SIP/SDP при работе за NAT; обычно внешний адрес шлюза NAT. |
 | `asterisk_local_nets` | list of strings | no | `[]` | Внутренние сети (по одной строке `local_net`), которым отдаётся реальный адрес сервера. |
 | `asterisk_rtp_port_start` | integer | no | `10000` | Первый порт диапазона RTP-медиа. |
 | `asterisk_rtp_port_end` | integer | no | `20000` | Последний порт диапазона RTP-медиа. |
@@ -103,7 +92,8 @@ Debian пакета `asterisk` нет начиная с bookworm, см. баг 1
 | `direct_media` | boolean | no | Прямой обмен медиа между точками. |
 | `auth_username` | string | no | Включает секцию `type = auth` (userpass); требует `auth_password_var`. |
 | `auth_password_var` | string | yes при `auth_username` | Имя переменной с SIP-паролем (по конвенции `vault_asterisk_<endpoint>_password` из `VARS/secrets.yml`). Открытый `auth_password` отвергается `assert`. |
-| `aors` | list of strings | no | Статические `contact` URI; при `auth_username` и пустом списке пишется пустая секция `aor` для регистраций к нам. |
+| `aors` | list of strings | no | Статические URI контактов. |
+| `max_contacts` | positive integer | no | Предел динамически регистрируемых контактов AoR. |
 | `identify_matches` | list of strings | no | IP/CIDR источников, сопоставляемых точке без аутентификации (транк по адресу источника). |
 | `registration` | dict | no | `server_uri`, `client_uri`, опционально `retry_interval` — секция исходящей регистрации. |
 | `extra` | dict | no | Дополнительные опции endpoint, например `force_rport`, `rtp_symmetric`, `rewrite_contact` для работы за NAT. |
@@ -136,14 +126,14 @@ Debian пакета `asterisk` нет начиная с bookworm, см. баг 1
   roles:
     - role: asterisk
       vars:
-        asterisk_external_address: "10.x.x.x"   # адрес WAN3 на pfSense
+        asterisk_external_address: "10.x.x.x"
         asterisk_local_nets:
           - "172.30.150.0/24"
         asterisk_endpoints:
           - name: "doorphone"
             context: "doorphone-in"
             identify_matches:
-              - "10.x.x.x"                      # сеть домофона на WAN3
+              - "10.x.x.x"
             extra:
               force_rport: "yes"
               rtp_symmetric: "yes"
@@ -226,13 +216,7 @@ ansible-playbook playbook.yml --check --diff
 
 ## Примечания
 
-- Порты проекта: SIP `5060–5061` TCP/UDP, RTP `10000–20000` UDP
-  (`Docs/06_services_catalog.md` §4.3, `Docs/04_firewall_nat_security.md` §6).
-- Для endpoint за NAT полезны опции `extra`: `force_rport: "yes"`,
-  `rtp_symmetric: "yes"`, `rewrite_contact: "yes"` — по ситуации на стороне
-  домофона.
-- Без `asterisk_external_address` Asterisk объявляет в SDP свой адрес CAM,
-  недоступный домофону на WAN3; для транка через NAT переменную стоит задать.
+- Для абонента за NAT вызывающий сценарий задаёт объявляемый адрес и опции конечной точки.
 - Валидность синтаксиса шаблонов проверяется первым реальным прогоном
   (`asterisk -rx 'core show config'` или ошибкой сервиса); роль не выполняет
   отдельную валидацию конфигурации.

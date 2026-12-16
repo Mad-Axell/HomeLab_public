@@ -3,11 +3,7 @@
 The role installs the Asterisk SIP server from the Sangoma FreePBX package
 repository (Debian ships no `asterisk` package since bookworm, see Debian bug
 1031046) and
-minimally manages its configuration through templates. In the project this is
-the LXC `asterisk` (`172.30.150.41`) in the CAM network on pve-nvr — the
-doorphone SIP server: pfSense forwards signaling `5060–5061` TCP/UDP and
-media `10000–20000` UDP to it from the WAN3 interface (the doorphone
-provider), and Asterisk answers the calls and routes them to internal phones.
+minimally manages its configuration through templates.
 
 ## What it does
 
@@ -32,14 +28,7 @@ provider), and Asterisk answers the calls and routes them to internal phones.
 
 ## Limitations
 
-- The role **does not configure NAT or the firewall on pfSense**. The
-  `5060–5061 TCP/UDP` and `10000–20000 UDP` port-forward from WAN3 to
-  `172.30.150.41` and the WAN3 rules are a mandatory external requirement
-  described in `Docs/04_firewall_nat_security.md` (§3 "WAN3", §6 "Port
-  Forward WAN3 → Asterisk").
-- The role does not set up SIP-TLS (5061): certificates and the TLS
-  transport are not managed, so the forwarded 5061 port stays unused until
-  TLS is configured otherwise.
+- The caller manages access controls, signaling exposure and any TLS deployment.
 - The role owns three configuration files entirely; the rest of
   `/etc/asterisk` stays at the package state. Other sections (`[general]` of
   pjsip, modules.conf and so on) are not managed.
@@ -54,8 +43,7 @@ provider), and Asterisk answers the calls and routes them to internal phones.
 - Privileges: `become: true`.
 - Secrets: the playbook includes `VARS/secrets.yml` through `vars_files`;
   the role does not load the secrets file itself.
-- Network: pfSense with the port-forward and WAN3 rules configured (see
-  limitations).
+- Network: access to the package repository and authorized subscribers.
 
 ## Managed resources
 
@@ -74,7 +62,7 @@ provider), and Asterisk answers the calls and routes them to internal phones.
 | --- | --- | --- | --- | --- |
 | `asterisk_sip_port` | integer | no | `5060` | Bind port of the SIP transports on all addresses. |
 | `asterisk_transports` | list of strings | no | `["udp", "tcp"]` | Protocols a transport section is rendered for: `udp`, `tcp`. |
-| `asterisk_external_address` | string or null | no | `null` | Address advertised in SIP/SDP when behind NAT; normally the WAN3 address of pfSense. |
+| `asterisk_external_address` | string or null | no | `null` | Address advertised in SIP/SDP when behind NAT; normally the external address of the NAT gateway. |
 | `asterisk_local_nets` | list of strings | no | `[]` | Internal networks (one `local_net` line each) that get the real server address. |
 | `asterisk_rtp_port_start` | integer | no | `10000` | First port of the RTP media range. |
 | `asterisk_rtp_port_end` | integer | no | `20000` | Last port of the RTP media range. |
@@ -107,7 +95,8 @@ provider), and Asterisk answers the calls and routes them to internal phones.
 | `direct_media` | boolean | no | Let endpoints exchange media directly. |
 | `auth_username` | string | no | Enables a `type = auth` section (userpass); requires `auth_password_var`. |
 | `auth_password_var` | string | yes with `auth_username` | Name of the variable holding the SIP secret (conventionally `vault_asterisk_<endpoint>_password` from `VARS/secrets.yml`). A plain `auth_password` is rejected by `assert`. |
-| `aors` | list of strings | no | Static `contact` URIs; with `auth_username` and an empty list an empty `aor` section is written for registrations to this server. |
+| `aors` | list of strings | no | Static contact URIs. |
+| `max_contacts` | positive integer | no | Limit on dynamically registered contacts for an AoR. |
 | `identify_matches` | list of strings | no | IPs/CIDRs whose inbound signaling is matched to this endpoint without auth (trunk by source IP). |
 | `registration` | dict | no | `server_uri`, `client_uri`, optional `retry_interval` — an outbound registration section. |
 | `extra` | dict | no | Additional endpoint options, e.g. `force_rport`, `rtp_symmetric`, `rewrite_contact` for operation behind NAT. |
@@ -140,14 +129,14 @@ in logs, diff or debug output.
   roles:
     - role: asterisk
       vars:
-        asterisk_external_address: "10.x.x.x"   # WAN3 address on pfSense
+        asterisk_external_address: "10.x.x.x"
         asterisk_local_nets:
           - "172.30.150.0/24"
         asterisk_endpoints:
           - name: "doorphone"
             context: "doorphone-in"
             identify_matches:
-              - "10.x.x.x"                      # doorphone network on WAN3
+              - "10.x.x.x"
             extra:
               force_rport: "yes"
               rtp_symmetric: "yes"
@@ -230,15 +219,7 @@ Honest limitations:
 
 ## Notes
 
-- Project ports: SIP `5060–5061` TCP/UDP, RTP `10000–20000` UDP
-  (`Docs/06_services_catalog.md` §4.3, `Docs/04_firewall_nat_security.md`
-  §6).
-- For an endpoint behind NAT the `extra` options are useful:
-  `force_rport: "yes"`, `rtp_symmetric: "yes"`, `rewrite_contact: "yes"` —
-  depending on the doorphone side.
-- Without `asterisk_external_address` Asterisk advertises its CAM address in
-  SDP, which the doorphone on WAN3 cannot reach; set the variable for a trunk
-  behind NAT.
+- For operation behind NAT, the caller supplies the appropriate advertised address and endpoint options.
 - The rendered configuration syntax is validated by the first real run
   (`asterisk -rx 'core show config'` or a service failure); the role performs
   no separate configuration validation.

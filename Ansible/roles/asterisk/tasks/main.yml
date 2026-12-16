@@ -11,6 +11,12 @@
       - asterisk_endpoints | selectattr('name', 'undefined') | list | length == 0
       - asterisk_endpoints | selectattr('context', 'undefined') | list | length == 0
       - >-
+        asterisk_endpoints | selectattr('max_contacts', 'defined')
+        | map(attribute='max_contacts') | reject('integer') | list | length == 0
+      - >-
+        asterisk_endpoints | selectattr('max_contacts', 'defined')
+        | map(attribute='max_contacts') | reject('gt', 0) | list | length == 0
+      - >-
         asterisk_endpoints | selectattr('auth_username', 'defined')
         | selectattr('auth_password_var', 'undefined') | list | length == 0
       - >-
@@ -127,7 +133,19 @@
     name: "{{ asterisk_packages }}"
     state: present
     update_cache: true
+    policy_rc_d: 101
   register: asterisk_package_result
+  when: not ansible_check_mode or not asterisk_repository_result.changed
+
+# Detect configuration paths the package would create on a fresh host.
+# Определяем путь конфигурации, который появится после установки на чистом хосте.
+- name: Check the installed Asterisk configuration directory
+  ansible.builtin.stat:
+    path: "{{ asterisk_config_dir }}"
+    get_checksum: false
+    get_mime: false
+  register: asterisk_config_state
+  when: ansible_check_mode
 
 # Render the endpoint and transport configuration; it contains SIP secrets, so
 # it is readable only to root and the daemon group and never shown in logs or
@@ -146,6 +164,7 @@
   register: asterisk_pjsip_result
   no_log: true
   diff: false
+  when: not ansible_check_mode or asterisk_config_state.stat.isdir | default(false)
 
 # Render the media port range; it is applied only at daemon start, so it shares
 # the restart handler with the PJSIP configuration
@@ -160,6 +179,7 @@
     mode: "0640"
   notify: Restart Asterisk
   register: asterisk_rtp_result
+  when: not ansible_check_mode or asterisk_config_state.stat.isdir | default(false)
 
 # Render the dialplan; a core reload picks it up on a running daemon, so the
 # lighter handler is used and calls in progress survive
@@ -174,6 +194,7 @@
     mode: "0640"
   notify: Reload Asterisk
   register: asterisk_dialplan_result
+  when: not ansible_check_mode or asterisk_config_state.stat.isdir | default(false)
 
 # Read whether the asterisk service is registered; the Sangoma package ships a
 # sysvinit script that systemd wraps in a generated unit, so a plain file stat
