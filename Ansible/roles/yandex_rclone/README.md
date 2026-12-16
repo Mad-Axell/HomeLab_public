@@ -19,5 +19,6 @@ runs a `rclone sync` pass on a schedule. The backing is verified before and duri
 Existing CIFS mounts with obsolete options require approval to reconnect. Для переподключения шары с устаревшими параметрами требуется подтверждение.
 The mirror can limit requests to the cloud provider. Для зеркала можно ограничить частоту запросов к облаку.
 A shorter temporary suffix can accommodate longer final names. Короткий суффикс временного файла позволяет сохранить длинное итоговое имя.
+Explicit filename aliases preserve files that need shorter local names. Явные соответствия позволяют сохранить файлы под короткими локальными именами.
 
 Full documentation: [README_ENG.md](README_ENG.md)

@@ -4,6 +4,8 @@ Set `yandex_rclone_tpslimit` to an integer request rate when the cloud provider 
 
 `yandex_rclone_partial_suffix` defaults to `.partial`. A shorter suffix preserves the staging-and-rename behaviour while reducing the space needed for a temporary filename. The final filename is unchanged.
 
+`yandex_rclone_path_aliases` is an optional map from cloud-relative paths to shorter local-relative paths in the same directory. The guarded service checks that the short name is free in the cloud, copies the original into the local alias with normal backup handling, and excludes both exact paths from the general sync. A source copy failure keeps the last local version and blocks further mirror work for that pass.
+
 Set `yandex_rclone_live_remount_apply: true` only for an authorized change of an already mounted CIFS profile. The role stops the timer and writer, unmounts normally, and verifies the new session. If the mount change fails, it restores the prior fstab options and timer state.
 
 The mirror pins the CIFS mount in its service namespace. The guard checks the expected share, filesystem, write flag, marker, free space and an fsync probe before and during each run. A timeout persists `storage-fenced` under the service state directory. After checking that the old writer and probe have exited and the backing has recovered, remove that flag to resume scheduled runs. The guard leaves the mirror and its backup directory in place.
