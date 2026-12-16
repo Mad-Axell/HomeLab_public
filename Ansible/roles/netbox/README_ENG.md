@@ -95,3 +95,5 @@ this mode and are empty by default. The account name defaults to `null`.
 Set it to `false` for a source-restricted account so it cannot issue another
 token. The role then trusts only the peer IP header set by its own Nginx.
 A token key owned by another user and a privileged existing account cause a failure.
+
+The scoped reader mode requires authentication and applies the token after service configuration and handlers.

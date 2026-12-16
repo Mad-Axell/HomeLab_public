@@ -6,6 +6,7 @@ ALLOWED_HOSTS = {{ netbox_allowed_hosts | to_json }}
 {% if netbox_api_automation_user is not none %}
 # Nginx overwrites this header with the peer address.
 HTTP_CLIENT_IP_HEADERS = ('HTTP_X_REAL_IP',)
+LOGIN_REQUIRED = True
 {% endif %}
 {% if not netbox_api_self_service_tokens | bool %}
 # Retain the default personal object permissions and omit self-issued tokens.
