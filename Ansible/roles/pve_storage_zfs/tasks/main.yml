@@ -279,18 +279,10 @@
     label: "{{ item.item.name }}"
   when: not (item.skipped | default(false))
 
-- name: Configure ZFS datasets and properties
-  community.general.zfs:
-    name: "{{ item.name }}"
-    state: present
-    extra_zfs_properties: "{{ item.properties | default({}) }}"
-  loop: "{{ pve_storage_zfs_datasets }}"
-  loop_control:
-    label: "{{ item.name }}"
-  when:
-    - pve_storage_zfs_apply | bool
-    - item.name.split('/')[0] in pve_storage_zfs_pool_list_after.stdout_lines | default([])
-  register: pve_storage_zfs_dataset_result
+# Apply the declared datasets after validating the existing pools.
+# Применяем объявленные датасеты после проверки существующих пулов.
+- name: Manage the declared ZFS datasets
+  ansible.builtin.import_tasks: datasets.yml
 
 - name: Configure ZFS dataset ownership and permissions
   ansible.builtin.file:

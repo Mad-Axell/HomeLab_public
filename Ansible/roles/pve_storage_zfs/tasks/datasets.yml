@@ -1,0 +1,33 @@
+---
+# Read existing pools when configuring only datasets.
+# Читаем список существующих пулов при настройке только датасетов.
+- name: Discover existing ZFS pools for dataset-only runs
+  ansible.builtin.command:
+    argv:
+      - zpool
+      - list
+      - "-H"
+      - "-o"
+      - name
+  check_mode: false
+  changed_when: false
+  when: pve_storage_zfs_pool_list_after is not defined
+  register: pve_storage_zfs_dataset_pools
+
+# Configure the named children of existing pools.
+# Настраиваем объявленные дочерние датасеты существующих пулов.
+- name: Configure ZFS datasets and properties
+  community.general.zfs:
+    name: "{{ item.name }}"
+    state: present
+    extra_zfs_properties: "{{ item.properties | default({}) }}"
+  loop: "{{ pve_storage_zfs_datasets }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - pve_storage_zfs_apply | bool
+    - >-
+      item.name.split('/')[0] in
+      (pve_storage_zfs_pool_list_after.stdout_lines
+       | default(pve_storage_zfs_dataset_pools.stdout_lines | default([])))
+  register: pve_storage_zfs_dataset_result

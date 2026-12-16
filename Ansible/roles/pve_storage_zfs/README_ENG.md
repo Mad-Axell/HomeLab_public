@@ -57,3 +57,11 @@ the legacy 512-byte dnode, extended attributes no longer fit in the
 system-attribute area and spill into directory-based storage, which is the cost
 `sa` exists to avoid. This matters wherever Samba stores DOS attributes and NT
 ACLs, or SELinux stores labels.
+
+## Dataset-only runs
+
+Use `tasks_from: datasets` with `pve_storage_zfs_apply: true` and explicit
+`pve_storage_zfs_datasets` to configure datasets in existing pools. This entry
+point discovers available pools without creating a pool or changing its settings.
+The caller verifies pool identity and mountpoint admission. Check mode previews
+dataset changes through the ZFS module.
