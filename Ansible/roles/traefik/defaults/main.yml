@@ -121,6 +121,10 @@ traefik_dynamic_config_files: []
 # Логическое значение. Открыть дашборд и API Traefik на :8080 через api.insecure
 traefik_dashboard_enabled: false
 
+# Boolean. Enable the internal ping service for explicitly configured routers.
+# Логическое значение. Включить внутренний ping-сервис для явно заданных маршрутов.
+traefik_ping_enabled: false
+
 # String. Traefik log level: DEBUG, INFO, WARN or ERROR
 # Строка. Уровень логирования Traefik: DEBUG, INFO, WARN или ERROR
 traefik_log_level: "INFO"
@@ -169,6 +173,10 @@ traefik_acme_email: null
 # Строка. Точка входа, обслуживающая HTTP-01 challenge
 traefik_acme_challenge_entrypoint: "web"
 
+# Integer. Actual certificate lifetime in hours used for scheduling renewal.
+# Целое число. Фактический срок сертификата в часах для расчёта продления.
+traefik_acme_certificate_duration_hours: 2160
+
 # String. Certificate storage file; its parent directory is owned by the
 # traefik user so the daemon can write and rotate the account data
 # Строка. Файл хранилища сертификатов; родительский каталог принадлежит
@@ -176,11 +184,9 @@ traefik_acme_challenge_entrypoint: "web"
 traefik_acme_storage_path: "{{ traefik_config_dir }}/acme/acme.json"
 
 # String or null. PEM root certificate of the ACME CA. Required when
-# traefik_acme_enabled is true; installed locally and exported to lego through
-# the LEGO_CA_CERTIFICATES environment variable so a private CA is trusted
+# traefik_acme_enabled is true; its installed path is set in caCertificates
 # Строка или null. PEM корневого сертификата ACME CA. Обязателен при
-# traefik_acme_enabled = true; устанавливается локально и передаётся lego
-# через переменную окружения LEGO_CA_CERTIFICATES для доверия частному CA
+# traefik_acme_enabled = true; установленный путь передаётся в caCertificates
 traefik_acme_root_ca: null
 
 # String. Installed path of the ACME root CA certificate

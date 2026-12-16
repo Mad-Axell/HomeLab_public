@@ -32,12 +32,19 @@ api:
   dashboard: true
   insecure: true
 {% endif %}
+{% if traefik_ping_enabled | bool %}
+ping:
+  manualRouting: true
+{% endif %}
 {% if traefik_acme_enabled | bool %}
 certificatesResolvers:
   "{{ traefik_acme_resolver_name }}":
     acme:
       email: "{{ traefik_acme_email }}"
       caServer: "{{ traefik_acme_ca_server }}"
+      caCertificates:
+        - "{{ traefik_acme_root_ca_path }}"
+      certificatesDuration: {{ traefik_acme_certificate_duration_hours | int }}
       storage: "{{ traefik_acme_storage_path }}"
       httpChallenge:
         entryPoint: "{{ traefik_acme_challenge_entrypoint }}"

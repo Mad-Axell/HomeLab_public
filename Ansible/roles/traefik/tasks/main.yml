@@ -26,6 +26,7 @@
         not (traefik_acme_enabled | bool)
         or (traefik_acme_root_ca is string
             and (traefik_acme_root_ca | trim | length) > 0)
+      - not (traefik_acme_enabled | bool) or traefik_acme_certificate_duration_hours | int > 0
     fail_msg: >-
       The traefik role supports Debian-family systems. With
       traefik_tls_enabled set, both traefik_tls_cert and
@@ -241,10 +242,8 @@
     - not (ansible_check_mode and traefik_user_result.changed)
   register: traefik_acme_dir_result
 
-# Install the ACME CA root certificate referenced by LEGO_CA_CERTIFICATES in
-# the unit so the ACME client trusts the private CA.
-# Установка корневого сертификата ACME CA, на который ссылается
-# LEGO_CA_CERTIFICATES в unit, чтобы ACME-клиент доверял частному CA.
+# Install the CA root referenced by the ACME resolver.
+# Установка корневого сертификата, указанного в ACME resolver.
 - name: Install the Traefik ACME CA root certificate
   ansible.builtin.copy:
     content: "{{ traefik_acme_root_ca }}"
