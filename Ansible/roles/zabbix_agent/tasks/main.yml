@@ -70,6 +70,7 @@
     state: "{{ zabbix_agent_service_state }}"
     enabled: "{{ zabbix_agent_service_enabled }}"
   register: zabbix_agent_service_result
+  when: not ansible_check_mode or not zabbix_agent_package_result.changed
 
 - name: Apply pending Zabbix agent restarts
   ansible.builtin.meta: flush_handlers

@@ -37,4 +37,4 @@ Settings are written to `zabbix_agent2.d/`, which the packaged `zabbix_agent2.co
 includes. The distribution file is never rewritten, so it keeps whatever the next package
 version changes in it.
 
-HTTPS verifies the Zabbix certificate. Set `zabbix_agent_api_ca_path` to a CA file on the controller. A `null` value uses the system trust store.
+HTTPS verifies the Zabbix certificate. Set `zabbix_agent_api_ca_path` to a CA file on the controller. A `null` value uses the system trust store. Check mode skips service checks until the package provides the unit.

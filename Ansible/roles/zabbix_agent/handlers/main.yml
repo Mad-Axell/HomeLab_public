@@ -3,3 +3,4 @@
   ansible.builtin.systemd:
     name: "{{ zabbix_agent_service_name }}"
     state: restarted
+  when: not ansible_check_mode or not (zabbix_agent_package_result.changed | default(false))
