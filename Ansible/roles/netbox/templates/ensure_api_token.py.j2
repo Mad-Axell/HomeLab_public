@@ -1,23 +1,85 @@
-# Runs inside "manage.py shell" via stdin. Creates the v2 API token only when its
-# key is absent; the stored value is a digest, so presence is the only checkable
-# property. Prints a single word consumed by changed_when: "exists" or "created".
+# Reconcile the scoped account and token under a single database transaction.
+# Обновляем ограниченную учётную запись и токен в одной транзакции.
+import ipaddress
 import os
 
-from users.models import Token, User
+from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
+from users.models import ObjectPermission, Token, User
 
 full_token = os.environ["NETBOX_API_TOKEN_VALUE"]
 key, _, plaintext = full_token[4:].partition(".")
+changed = False
 
-exists = Token.objects.filter(key=key).exists()
-if not exists:
-    user = User.objects.get(username={{ lookup('ansible.builtin.vars', netbox_superuser_name_var) | to_json }})
-    token = Token(
-        user=user,
-        description={{ netbox_api_token_description | to_json }},
-        write_enabled={{ netbox_api_token_write_enabled | bool | string | capitalize }},
+with transaction.atomic():
+{% if netbox_api_automation_user is not none %}
+    username = {{ netbox_api_automation_user | to_json }}
+    source_networks = {
+        str(ipaddress.ip_network(source)) for source in {{ netbox_api_automation_sources | to_json }}
+    }
+    content_types = set()
+    for model in {{ netbox_api_automation_models | to_json }}:
+        app_label, model_name = model.split(".", 1)
+        content_type = ContentType.objects.get(app_label=app_label, model=model_name)
+        content_types.add(content_type.pk)
+
+    user, created = User.objects.get_or_create(username=username)
+    if created:
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+        changed = True
+    if not user.is_active or user.is_superuser or user.is_staff or user.has_usable_password() or user.groups.exists():
+        raise ValueError("The token subject is not a dedicated automation account")
+
+    name = f"Ansible API reader: {username}"
+    if user.object_permissions.exclude(name=name).exists():
+        raise ValueError("The automation account has unmanaged permissions")
+    permission, created = ObjectPermission.objects.get_or_create(
+        name=name,
+        defaults={"actions": ["view"]},
     )
-    token.key = key
-    token.token = plaintext
-    token.save()
+    if permission.groups.exists() or permission.users.exclude(pk=user.pk).exists():
+        raise ValueError("The managed permission belongs to another identity")
+    if created or not permission.enabled or permission.actions != ["view"] or permission.constraints is not None:
+        permission.enabled = True
+        permission.actions = ["view"]
+        permission.constraints = None
+        permission.save(update_fields=["enabled", "actions", "constraints"])
+        changed = True
+    if set(permission.object_types.values_list("pk", flat=True)) != content_types:
+        permission.object_types.set(content_types)
+        changed = True
+    if not permission.users.filter(pk=user.pk).exists():
+        permission.users.add(user)
+        changed = True
+{% endif %}
+    token = Token.objects.filter(key=key).first()
+    if token is None:
+{% if netbox_api_automation_user is none %}
+        user = User.objects.get(username={{ lookup('ansible.builtin.vars', netbox_superuser_name_var) | to_json }})
+{% endif %}
+        token = Token(
+            user=user,
+            description={{ netbox_api_token_description | to_json }},
+{% if netbox_api_automation_user is not none %}
+            write_enabled=False,
+            allowed_ips=sorted(source_networks),
+{% else %}
+            write_enabled={{ netbox_api_token_write_enabled | bool | string | capitalize }},
+{% endif %}
+        )
+        token.key = key
+        token.token = plaintext
+        token.save()
+        changed = True
+{% if netbox_api_automation_user is not none %}
+    elif token.user_id != user.pk or not token.validate(plaintext):
+        raise ValueError("The configured token conflicts with an existing token")
+    elif set(map(str, token.allowed_ips)) != source_networks or token.write_enabled:
+        token.allowed_ips = sorted(source_networks)
+        token.write_enabled = False
+        token.save(update_fields=["allowed_ips", "write_enabled"])
+        changed = True
+{% endif %}
 
-print("exists" if exists else "created")
+print("changed" if changed else "unchanged")

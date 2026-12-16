@@ -3,6 +3,18 @@
 # Принадлежит роли Ansible netbox. Правки на месте теряются при следующем прогоне.
 
 ALLOWED_HOSTS = {{ netbox_allowed_hosts | to_json }}
+{% if netbox_api_automation_user is not none %}
+# Nginx overwrites this header with the peer address.
+HTTP_CLIENT_IP_HEADERS = ('HTTP_X_REAL_IP',)
+{% endif %}
+{% if not netbox_api_self_service_tokens | bool %}
+# Retain the default personal object permissions and omit self-issued tokens.
+DEFAULT_PERMISSIONS = {
+    f'extras.{action}_{model}': ({'user': '$user'},)
+    for model in ('bookmark', 'notification', 'subscription')
+    for action in ('view', 'add', 'change', 'delete')
+}
+{% endif %}
 
 # Keep the connection definition compatible with releases that use DATABASE.
 # Сохраняем совместимость параметров соединения с выпусками, использующими DATABASE.

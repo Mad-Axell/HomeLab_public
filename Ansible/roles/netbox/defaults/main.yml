@@ -157,6 +157,22 @@ netbox_api_token_description: "Ansible automation"
 # Логическое значение. Может ли управляемый токен API писать через API.
 netbox_api_token_write_enabled: true
 
+# String or null. Passwordless account for the configured scoped API token.
+# Строка или null. Учётная запись без пароля для ограниченного API-токена.
+netbox_api_automation_user: null
+
+# List of strings. app_label.model content types the automation account may read.
+# Список строк. Типы app_label.model, доступные сервисной учётной записи для чтения.
+netbox_api_automation_models: []
+
+# List of strings. Client source CIDRs for the automation token.
+# Список строк. CIDR адресов клиентов, допущенных к сервисному токену.
+netbox_api_automation_sources: []
+
+# Boolean. Allow ordinary users to manage their own API tokens.
+# Логическое значение. Разрешить обычным пользователям управлять своими API-токенами.
+netbox_api_self_service_tokens: true
+
 # Database
 # База данных
 
