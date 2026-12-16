@@ -9,3 +9,5 @@ Manages realm groups, users and confidential OIDC clients through the
 Admin REST API, including optional recovery codes for two-factor authentication.
 Full documentation
 [README_ENG.md](README_ENG.md).
+
+Supports application-only provisioning into an existing realm. Поддерживается настройка приложений в существующем realm.

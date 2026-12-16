@@ -117,3 +117,5 @@ All API calls run under `no_log`.
 - Check mode reports changes the modules can predict; client secret
   reconciliation is reported by the API, not by value comparison.
 - The role never removes objects; removal is out of scope.
+
+Set `keycloak_provision_manage_realm: false` to require an existing enabled realm and apply only the resources selected by the playbook. The default `true` manages the realm itself.

@@ -66,6 +66,7 @@
     } | combine(keycloak_provision_realm_options) }}
   register: keycloak_provision_realm_result
   no_log: true
+  when: keycloak_provision_manage_realm | bool
 
 # Request an administrator token for inspections and required actions.
 # Запрашиваем токен администратора для проверок и required actions.
@@ -101,6 +102,16 @@
   register: keycloak_provision_current_realm
   check_mode: false
   no_log: true
+
+# Ensure a client-only run never silently skips an absent or disabled realm.
+# При настройке только клиента проверяем, что realm уже существует и включён.
+- name: Require an existing enabled realm
+  ansible.builtin.assert:
+    that:
+      - keycloak_provision_current_realm.status == 200
+      - keycloak_provision_current_realm.json.enabled
+    quiet: true
+  when: not keycloak_provision_manage_realm | bool
 
 # Apply the native recovery factor policy when requested for this realm.
 # Применяем штатный резервный фактор, если он предусмотрен для realm.

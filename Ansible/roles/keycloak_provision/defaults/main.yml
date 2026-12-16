@@ -62,6 +62,10 @@ keycloak_provision_validate_certs: true
 # master — недопустимая цель: в нём живёт начальный администратор.
 keycloak_provision_realm: null
 
+# Boolean. Manage the realm itself, or require an existing enabled realm.
+# Логическое значение. Управлять самим realm либо требовать существующий включённый realm.
+keycloak_provision_manage_realm: true
+
 # String. Human-readable realm name shown on the login pages.
 # Строка. Человекочитаемое имя realm на страницах входа.
 keycloak_provision_realm_display_name: "{{ keycloak_provision_realm }}"
