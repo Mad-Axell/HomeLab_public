@@ -14,3 +14,6 @@
   ansible.builtin.systemd:
     name: "{{ jellyfin_service_name }}"
     state: restarted
+  when:
+    - not ansible_check_mode
+    - jellyfin_service_state == "started"
