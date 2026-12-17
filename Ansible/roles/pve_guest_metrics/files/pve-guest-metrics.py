@@ -26,6 +26,27 @@ def guests_from_proxmox(node, kind):
     return {entry["vmid"]: entry for entry in json.loads(result.stdout)}
 
 
+def lxc_cpu(vmid):
+    group = Path("/sys/fs/cgroup/lxc") / str(vmid)
+    try:
+        usage = next(
+            int(line.split()[1])
+            for line in (group / "cpu.stat").read_text().splitlines()
+            if line.startswith("usage_usec ")
+        )
+        quota, period = (group / "cpu.max").read_text().split()
+        effective_cpus = 0
+        for cpu_range in (group / "cpuset.cpus.effective").read_text().strip().split(","):
+            start, _, end = cpu_range.partition("-")
+            effective_cpus += int(end or start) - int(start) + 1
+        limit = effective_cpus if quota == "max" else min(effective_cpus, int(quota) / int(period))
+        if usage >= 0 and limit > 0:
+            return usage / 1_000_000, limit
+    except (OSError, ValueError, StopIteration, ZeroDivisionError):
+        return None
+    return None
+
+
 def collect(config, observed):
     target = label(config["target"])
     node = socket.gethostname().split(".", 1)[0]
@@ -35,6 +56,7 @@ def collect(config, observed):
         for kind in sorted({guest["kind"] for guest in approved})
     }
     states = {"running": 1, "stopped": 0, "paused": 2, "suspended": 2}
+    yield "# TYPE homelab_lxc_cpu_usage_seconds_total counter"
     for guest in approved:
         kind, vmid = guest["kind"], guest["vmid"]
         lxc_target = guest["lxc_target"]
@@ -59,12 +81,16 @@ def collect(config, observed):
                 value = current.get(field)
                 if isinstance(value, int) and value > 0:
                     yield f"{metric}{{{labels}}} {value}"
-            cpu = current.get("cpu")
-            if isinstance(cpu, (int, float)) and 0 <= cpu <= 1:
-                yield f"homelab_lxc_cpu_utilization_ratio{{{labels}}} {cpu}"
+            cpu = lxc_cpu(vmid)
+            if cpu is not None:
+                seconds, limit = cpu
+                yield f"homelab_lxc_cpu_usage_seconds_total{{{labels}}} {seconds}"
+                yield f"homelab_lxc_cpu_limit_cores{{{labels}}} {limit}"
             used, capacity = current.get("disk"), current.get("maxdisk")
-            if isinstance(used, int) and isinstance(capacity, int) and 0 < used <= capacity:
-                yield f"homelab_lxc_rootfs_free_bytes{{{labels}}} {capacity - used}"
+            if isinstance(capacity, int) and capacity > 0:
+                yield f"homelab_lxc_rootfs_size_bytes{{{labels}}} {capacity}"
+                if isinstance(used, int) and 0 < used <= capacity:
+                    yield f"homelab_lxc_rootfs_free_bytes{{{labels}}} {capacity - used}"
     yield f'homelab_pve_guest_last_success_timestamp_seconds{{scope="production",target={target}}} {int(time.time())}'
 
 

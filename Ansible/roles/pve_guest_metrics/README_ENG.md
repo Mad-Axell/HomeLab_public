@@ -1,6 +1,9 @@
 # pve_guest_metrics
 
-Reads native local Proxmox guest state and LXC CPU, memory and available root filesystem capacity.
+Reads native local Proxmox guest state, LXC memory and root filesystem
+capacity and free bytes. Reads LXC CPU usage in seconds from cgroup v2
+and publishes the smaller of the effective CPU count and the configured quota.
+CPU readings are omitted if the cgroup has no valid data.
 One systemd timer runs every minute. It publishes only configured VMIDs via an
 atomic replacement in the existing node_exporter textfile directory. It records
 the last successful collection timestamp. If collection fails the preceding
@@ -11,7 +14,8 @@ The collector records guest state changes, uptime resets and kernel OOM events a
 
 Run as root on Proxmox with Python 3, systemd and an existing node_exporter
 textfile directory. The role uses the local read-only `pvesh get` commands and
-needs no separate API authentication.
+needs no separate API authentication. LXC CPU accounting requires cgroup v2
+with Proxmox guest groups under `/sys/fs/cgroup/lxc`.
 
 | Input | Default | Purpose |
 |---|---|---|
