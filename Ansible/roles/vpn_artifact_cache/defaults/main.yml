@@ -1,0 +1,33 @@
+---
+
+# str: PVE inventory alias.
+# str: Имя узла PVE в inventory.
+vpn_artifact_cache_node: null
+
+# str: HTTPS installer URL.
+# str: HTTPS URL установщика.
+vpn_artifact_cache_url: null
+
+# str: Expected SHA256 hex digest.
+# str: Ожидаемая SHA256.
+vpn_artifact_cache_checksum: null
+
+# str: Verified CDN IPv4 for this run.
+# str: Проверенный IPv4 CDN этого запуска.
+vpn_artifact_cache_address: null
+
+# str: pfSense source network interface ID.
+# str: Идентификатор входного интерфейса pfSense.
+vpn_artifact_cache_interface: null
+
+# str: pfSense VPN gateway name.
+# str: Имя VPN-шлюза pfSense.
+vpn_artifact_cache_gateway: null
+
+# str: Existing WAN rule description.
+# str: Описание имеющегося WAN-правила.
+vpn_artifact_cache_anchor: null
+
+# bool: Report changes.
+# bool: Отчёт об изменениях.
+vpn_artifact_cache_debug_mode: false

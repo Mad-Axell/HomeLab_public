@@ -1,0 +1,121 @@
+---
+# Require an exact origin, node and a pinned release digest.
+# Требовать точный источник, узел и контрольную сумму релиза.
+- name: Validate cache route inputs
+  ansible.builtin.assert:
+    that:
+      - vpn_artifact_cache_node in hostvars
+      - hostvars[vpn_artifact_cache_node].proxmox.type == 'host'
+      - vpn_artifact_cache_url is match('^https://[a-z0-9.-]+/[-a-zA-Z0-9._/]+$')
+      - vpn_artifact_cache_checksum is match('^[a-f0-9]{64}$')
+      - vpn_artifact_cache_address is match('^[0-9.]+$')
+      - vpn_artifact_cache_interface is match('^(lan|opt[0-9]+)$')
+      - vpn_artifact_cache_gateway is match('^[A-Za-z0-9_]+$')
+      - vpn_artifact_cache_anchor | length > 0
+    quiet: true
+
+# Check the immutable cache before opening either firewall.
+# Проверить неизменяемый кэш до изменения фильтров.
+- name: Inspect verified artifact on the selected PVE node
+  ansible.builtin.stat:
+    path: "/var/cache/ansible-artifacts/{{ vpn_artifact_cache_checksum }}"
+    checksum_algorithm: sha256
+  delegate_to: "{{ vpn_artifact_cache_node }}"
+  vars:
+    ansible_user: "{{ hostvars[vpn_artifact_cache_node].ansible_user }}"
+    ansible_password: "{{ hostvars[vpn_artifact_cache_node].ansible_password }}"
+    ansible_python_interpreter: "{{ hostvars[vpn_artifact_cache_node].ansible_python_interpreter }}"
+  register: vpn_artifact_cache_file
+
+# Refuse to replace an unexpected existing artifact.
+# Не перезаписывать неожиданный объект в кэше.
+- name: Verify the cached digest
+  ansible.builtin.assert:
+    that:
+      - vpn_artifact_cache_file.stat.isreg
+      - vpn_artifact_cache_file.stat.checksum == vpn_artifact_cache_checksum
+    quiet: true
+  when: vpn_artifact_cache_file.stat.exists
+
+# Render the session-specific route arguments independently of shell parsing.
+# Сформировать аргументы временного маршрута без обработки оболочкой.
+- name: Bind a unique route lease
+  ansible.builtin.set_fact:
+    vpn_artifact_cache_args: >-
+      {{ [hostvars[vpn_artifact_cache_node].ansible_host, vpn_artifact_cache_address,
+          vpn_artifact_cache_interface, vpn_artifact_cache_gateway, vpn_artifact_cache_anchor,
+          (lookup('ansible.builtin.password', '/dev/null', length=32) | hash('sha256'))[:16]] }}
+  when: not vpn_artifact_cache_file.stat.exists
+
+# Stage a root-only pfSense helper for the independent cleanup timer.
+# Подготовить служебный файл pfSense для независимого таймера удаления правил.
+- name: Install the VPN route lease helper
+  ansible.builtin.copy:
+    src: lease.php
+    dest: /var/run/ansible-artifact-lease.php
+    mode: "0600"
+    validate: /usr/local/bin/php -l %s
+  when: not vpn_artifact_cache_file.stat.exists
+  register: vpn_artifact_cache_helper
+
+# A scoped PBR with no WAN fallback must precede the PVE exception.
+# До разрешения на PVE установить точный маршрут с запретом выхода через WAN.
+- name: Lease a single download path
+  when: not ansible_check_mode and not vpn_artifact_cache_file.stat.exists
+  block:
+    # Publish both rules and check their live PF order.
+    # Создать оба правила и сверить их порядок в активном PF.
+    - name: Require an active VPN route and WAN guard
+      ansible.builtin.command:
+        argv: "{{ ['/usr/local/bin/php', '/var/run/ansible-artifact-lease.php', 'open'] + vpn_artifact_cache_args }}"
+      register: vpn_artifact_cache_open
+      changed_when: "'changed' in vpn_artifact_cache_open.stdout_lines"
+      failed_when: vpn_artifact_cache_open.rc != 0
+
+    # Execute the bounded TLS transfer on PVE and remove the host exception in finally.
+    # Выполнить загрузку на PVE по TLS и удалить исключение узла в finally.
+    - name: Download the exact HTTPS release and verify its SHA256
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --quiet
+          - --wait
+          - --pipe
+          - --collect
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/download.py') }}"
+          - "{{ vpn_artifact_cache_url }}"
+          - "{{ vpn_artifact_cache_checksum }}"
+          - "{{ hostvars[vpn_artifact_cache_node].ansible_host }}"
+          - "{{ vpn_artifact_cache_address }}"
+        expand_argument_vars: false
+      delegate_to: "{{ vpn_artifact_cache_node }}"
+      vars:
+        ansible_user: "{{ hostvars[vpn_artifact_cache_node].ansible_user }}"
+        ansible_password: "{{ hostvars[vpn_artifact_cache_node].ansible_password }}"
+        ansible_python_interpreter: "{{ hostvars[vpn_artifact_cache_node].ansible_python_interpreter }}"
+      register: vpn_artifact_cache_result
+      changed_when: "'verified' in vpn_artifact_cache_result.stdout_lines"
+      failed_when: vpn_artifact_cache_result.rc != 0 or 'verified' not in vpn_artifact_cache_result.stdout_lines
+  always:
+    # Remove only this session's two rules even when the transfer failed.
+    # Удалить только два правила этой сессии даже после ошибки загрузки.
+    - name: Release the exact VPN route and guard
+      ansible.builtin.command:
+        argv: "{{ ['/usr/local/bin/php', '/var/run/ansible-artifact-lease.php', 'close'] + vpn_artifact_cache_args }}"
+      register: vpn_artifact_cache_close
+      changed_when: "'changed' in vpn_artifact_cache_close.stdout_lines"
+      failed_when: vpn_artifact_cache_close.rc != 0
+
+# Report only the verified artifact change.
+# Сообщить только об изменении проверенного дистрибутива.
+- name: Report verified cache changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CREATE' if ansible_check_mode else 'CREATED' }} verified artifact cache entry."
+  when:
+    - vpn_artifact_cache_debug_mode | bool
+    - >-
+      (vpn_artifact_cache_result is defined and vpn_artifact_cache_result.changed) or
+      (ansible_check_mode and vpn_artifact_cache_file is defined and not vpn_artifact_cache_file.stat.exists)
+  tags: [debug]
