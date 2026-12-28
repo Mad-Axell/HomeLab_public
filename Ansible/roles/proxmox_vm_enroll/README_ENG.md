@@ -20,6 +20,7 @@ Validates inputs, state, current firewall compilation and IP via DAD without pub
 | `proxmox_vm_enroll_target_host` | str | `null` | VM inventory alias |
 | `proxmox_vm_enroll_controller_host` | str | `null` | Ansible LXC alias |
 | `proxmox_vm_enroll_admin_host` | str | `null` | Admin workstation alias |
+| `proxmox_vm_enroll_recovery_address` | str or null | `null` | Additional IPv4 for the same HTTPS port. Null omits the rule. For a running VM, provision the rule before enrollment validation |
 | `proxmox_vm_enroll_ui_port` | int | `null` | Admin HTTPS port |
 | `proxmox_vm_enroll_login` | str | `"debian"` | Cloud image SSH user |
 | `proxmox_vm_enroll_debug_mode` | bool | `false` | Report changes |

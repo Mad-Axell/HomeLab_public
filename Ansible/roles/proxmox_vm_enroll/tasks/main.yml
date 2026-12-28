@@ -7,6 +7,7 @@
       - proxmox_vm_enroll_target_host in hostvars
       - proxmox_vm_enroll_controller_host in hostvars
       - proxmox_vm_enroll_admin_host in hostvars
+      - proxmox_vm_enroll_recovery_address is none or proxmox_vm_enroll_recovery_address is string
       - proxmox_vm_enroll_ui_port is integer
       - proxmox_vm_enroll_login | length > 0
       - vault_proxmox_vm_enroll_public_key | default('') | length > 32
@@ -33,6 +34,7 @@
           'vm': proxmox_vm_enroll_vm.proxmox.vmid, 'controller': proxmox_vm_enroll_ctl.proxmox.vmid,
           'ip': proxmox_vm_enroll_vm.ansible_host, 'name': proxmox_vm_enroll_target_host,
           'src': proxmox_vm_enroll_ctl.ansible_host, 'admin': hostvars[proxmox_vm_enroll_admin_host].ansible_host,
+          'recovery': proxmox_vm_enroll_recovery_address,
           'dns': proxmox_vm_enroll_vm.network.dns_servers[0], 'gw': proxmox_vm_enroll_vm.network.gateway,
           'prefix': proxmox_vm_enroll_vm.network.prefix, 'bridge': proxmox_vm_enroll_vm.network.bridge,
           'mac': proxmox_vm_enroll_vm.network.mac, 'disk': proxmox_vm_enroll_vm.proxmox_vm_disk_size,

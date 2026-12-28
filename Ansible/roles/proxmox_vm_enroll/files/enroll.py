@@ -135,6 +135,11 @@ OUT ACCEPT -i net0 -source {addr}/32 -dest {dns}/32 -p tcp -dport 53
 OUT ACCEPT -i net0 -source {addr}/32 -dest {gw}/32 -p udp -dport 123
 OUT DROP
 """
+    if cfg["recovery"] is not None:
+        recovery = str(ipaddress.IPv4Address(cfg["recovery"]))
+        require(recovery not in (addr, src, admin), "Duplicate recovery source")
+        permit = f"IN ACCEPT -i net0 -source {recovery}/32 -dest {addr}/32 -p tcp -dport {port}"
+        candidate = candidate.replace("\nIN DROP\n", f"\n{permit}\nIN DROP\n")
     require(old == candidate or (old is None and stopped), "Unmanaged or changed VM firewall")
     before = confirm.read_text()
     rule = f"OUT ACCEPT -i net0 -source {src}/32 -dest {addr}/32 -p tcp -dport 22"

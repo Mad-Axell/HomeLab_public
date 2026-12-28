@@ -26,6 +26,7 @@
 | `proxmox_host_firewall_address` | string или null | `null` | Обязательный IPv4 узла |
 | `proxmox_host_firewall_controller_address` | string или null | `null` | Обязательный IPv4 контроллера |
 | `proxmox_host_firewall_https_proxy_address` | string или null | `null` | Точный IPv4 прокси для входящего TCP 8006 на управляющий адрес узла |
+| `proxmox_host_firewall_recovery_address` | string или null | `null` | Один дополнительный IPv4 для TCP 8006 к узлу в полном профиле. Не добавляется в management. При null правило отсутствует |
 | `proxmox_host_firewall_admin_sources` | list[string] | `[]` | Подтверждённые IPv4, обязательны для применения |
 | `proxmox_host_firewall_rules` | list[dict] | `[]` | `direction` IN/OUT, `address` IPv4, `protocol` tcp/udp, `port` integer. Дополнительные входящие правила не открывают зарезервированные порты управления |
 | `proxmox_host_firewall_repositories` | list[dict] | `[]` | Разрешённые пары `fqdn` и `port` (80 или 443) |

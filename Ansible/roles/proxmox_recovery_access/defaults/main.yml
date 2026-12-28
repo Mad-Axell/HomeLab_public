@@ -1,0 +1,12 @@
+---
+# dict or null. Verified wired endpoint with address and mac.
+# Словарь или null. Проверенный проводной источник с полями address и mac.
+proxmox_recovery_access_binding: null
+
+# list or null. Inventory aliases and individual TCP ports.
+# Список или null. Имена узлов inventory и отдельные TCP-порты.
+proxmox_recovery_access_targets: null
+
+# bool. Report changed rules and the backup directory.
+# Логический. Сообщать об изменённых правилах и каталоге копий.
+proxmox_recovery_access_debug_mode: false

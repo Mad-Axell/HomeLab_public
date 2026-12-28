@@ -12,6 +12,10 @@ proxmox_vm_enroll_controller_host: null
 # str: Имя ПК администратора.
 proxmox_vm_enroll_admin_host: null
 
+# str or null: Single additional IPv4 for recovery HTTPS.
+# Строка или null: дополнительный IPv4 для аварийного HTTPS.
+proxmox_vm_enroll_recovery_address: null
+
 # int: Admin HTTPS port.
 # int: Порт HTTPS администратора.
 proxmox_vm_enroll_ui_port: null

@@ -1,0 +1,63 @@
+---
+# Require a single node, explicit source and named destinations.
+# Требовать один узел, явный источник и именованные назначения.
+- name: Validate recovery access inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_limit | default('') == inventory_hostname
+      - proxmox_recovery_access_binding is mapping
+      - proxmox_recovery_access_binding.address is string
+      - proxmox_recovery_access_binding.mac is string
+      - proxmox_recovery_access_targets | type_debug == 'list'
+      - proxmox_recovery_access_targets | length > 0
+      - proxmox_recovery_access_targets | map(attribute='host') | difference(groups['all']) | length == 0
+      - proxmox_recovery_access_debug_mode is boolean
+    quiet: true
+
+# Resolve target placement and addresses without forwarding connection variables.
+# Получить размещение и адреса целей без передачи параметров подключения.
+- name: Resolve recovery endpoints from inventory
+  ansible.builtin.set_fact:
+    proxmox_recovery_access_endpoints: >-
+      {%- set ns = namespace(items=[]) -%}
+      {%- for target in proxmox_recovery_access_targets -%}
+        {%- set h = hostvars[target.host] -%}
+        {%- set local = target.host == inventory_hostname -%}
+        {%- set ns.items = ns.items + [dict(
+          kind='host' if local else h.proxmox.type,
+          node=inventory_hostname if local else h.proxmox.node,
+          vmid=none if local else h.proxmox.vmid,
+          address=h.ansible_host, port=target.port)] -%}
+      {%- endfor -%}
+      {{ ns.items }}
+
+# Preview or publish only the missing lines and verify the live filter.
+# Показать или опубликовать только недостающие строки и сверить активный фильтр.
+- name: Reconcile exact recovery rules on the Proxmox node
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/recovery.py') }}"
+    stdin: >-
+      {{ dict(node=inventory_hostname, source=proxmox_recovery_access_binding.address,
+              mac=proxmox_recovery_access_binding.mac, targets=proxmox_recovery_access_endpoints,
+              apply=not ansible_check_mode) | to_json }}
+  register: proxmox_recovery_access_result
+  changed_when: proxmox_recovery_access_result.stdout is search('^CHANGED')
+  failed_when: proxmox_recovery_access_result.rc != 0
+  check_mode: false
+
+# Show only the added tuples and backup location when requested.
+# По запросу показывать только добавленные разрешения и путь к копии.
+- name: Report recovery firewall changes
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'Changed' }} recovery rules.
+      {{ proxmox_recovery_access_result.stdout_lines[1:] if ansible_diff_mode or not ansible_check_mode else [] }}
+  when:
+    - proxmox_recovery_access_debug_mode
+    - proxmox_recovery_access_result is defined
+    - proxmox_recovery_access_result.changed
+  tags: [debug]

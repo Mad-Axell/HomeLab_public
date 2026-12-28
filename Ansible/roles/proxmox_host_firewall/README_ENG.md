@@ -26,6 +26,7 @@ The role manages `/etc/pve/firewall/cluster.fw` and `/etc/pve/nodes/<node>/host.
 | `proxmox_host_firewall_address` | string or null | `null` | Required host IPv4 |
 | `proxmox_host_firewall_controller_address` | string or null | `null` | Required controller IPv4 |
 | `proxmox_host_firewall_https_proxy_address` | string or null | `null` | Exact proxy IPv4 for incoming TCP 8006 to the node's management address |
+| `proxmox_host_firewall_recovery_address` | string or null | `null` | Single extra IPv4 for TCP 8006 to the node in the full profile. Does not join management. Null omits the rule |
 | `proxmox_host_firewall_admin_sources` | list[string] | `[]` | Verified IPv4 sources required for publication |
 | `proxmox_host_firewall_rules` | list[dict] | `[]` | `direction` IN/OUT, IPv4 `address`, `protocol` tcp/udp, integer `port`. Additional inbound rules cannot grant reserved management ports |
 | `proxmox_host_firewall_repositories` | list[dict] | `[]` | Approved `fqdn` and `port` (80 or 443) pairs |

@@ -11,6 +11,10 @@ proxmox_host_firewall_controller_address: null
 # Строка или null. Точный IPv4-адрес прокси с разрешением на TCP 8006.
 proxmox_host_firewall_https_proxy_address: null
 
+# String or null. Single recovery IPv4 for the node web console only.
+# Строка или null. Один IPv4 для аварийного доступа только к веб-консоли узла.
+proxmox_host_firewall_recovery_address: null
+
 # String. Native node rule shared by the full policy and targeted update.
 # Строка. Нативное правило узла для полного профиля и точечного обновления.
 proxmox_host_firewall_https_proxy_rule: >-

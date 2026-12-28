@@ -20,6 +20,7 @@ Check mode сверяет входы, состояние, текущую ком�
 | `proxmox_vm_enroll_target_host` | str | `null` | Имя VM в inventory |
 | `proxmox_vm_enroll_controller_host` | str | `null` | Имя LXC Ansible |
 | `proxmox_vm_enroll_admin_host` | str | `null` | Имя ПК администратора |
+| `proxmox_vm_enroll_recovery_address` | str или null | `null` | Дополнительный IPv4 для того же HTTPS-порта. При null правило отсутствует. Для уже работающей VM правило должно быть заранее установлено |
 | `proxmox_vm_enroll_ui_port` | int | `null` | Порт HTTPS администратора |
 | `proxmox_vm_enroll_login` | str | `"debian"` | Пользователь SSH облачного образа |
 | `proxmox_vm_enroll_debug_mode` | bool | `false` | Отчёт об изменениях |
