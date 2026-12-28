@@ -1,5 +1,5 @@
 # unifi_os_server
 
-Устанавливает UniFi OS Server с нуля из локального кэша через Ansible. [Русский](README_RUS.md)
+Устанавливает UniFi OS Server из локального кэша и задаёт порт веб-интерфейса. [Русский](README_RUS.md)
 
-Installs a new UniFi OS Server from a local cache through Ansible. [English](README_ENG.md)
+Installs UniFi OS Server from a local cache and configures its web port. [English](README_ENG.md)

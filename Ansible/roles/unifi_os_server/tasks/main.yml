@@ -10,7 +10,8 @@
       - unifi_os_server_node != inventory_hostname
       - unifi_os_server_checksum is match('^[a-f0-9]{64}$')
       - unifi_os_server_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
-      - unifi_os_server_ui_port | int == 11143
+      - unifi_os_server_ui_port | int >= 1024
+      - unifi_os_server_ui_port | int <= 65535
     quiet: true
 
 # Detect a registered service without reading private configuration.
@@ -142,6 +143,35 @@
         state: absent
       when: unifi_os_server_stage.path is defined
 
+# Confirm the installed version before touching an existing server.
+# Сверить установленную версию до изменения существующего сервера.
+- name: Verify the running release
+  ansible.builtin.command: uosserver version
+  register: unifi_os_server_current
+  changed_when: false
+  failed_when: unifi_os_server_current.rc != 0 or unifi_os_server_current.stdout | trim != unifi_os_server_version
+  check_mode: false
+  when: unifi_os_server_config.stat.exists or not ansible_check_mode
+
+# Set the host HTTPS port without exposing the server identity in a diff.
+# Задать внешний порт HTTPS без вывода идентификатора сервера в diff.
+- name: Set the UniFi OS Server web port
+  ansible.builtin.lineinfile:
+    path: /var/lib/uosserver/server.conf
+    regexp: '^WEB_PORT='
+    line: "WEB_PORT={{ unifi_os_server_ui_port }}"
+    create: false
+  register: unifi_os_server_port_config
+  when: unifi_os_server_config.stat.exists or not ansible_check_mode
+  notify: Restart UniFi OS Server
+  diff: false
+  no_log: true
+
+# Apply the port before checking its listener.
+# Применить порт до проверки слушателя.
+- name: Apply web listener changes
+  ansible.builtin.meta: flush_handlers
+
 # Keep the server running without changing the hypervisor boot policy.
 # Поддерживать работу службы без изменения автозапуска на гипервизоре.
 - name: Enable the UniFi OS Server service
@@ -171,5 +201,6 @@
     - >-
       (unifi_os_server_install is defined and unifi_os_server_install.changed) or
       (unifi_os_server_service is defined and unifi_os_server_service.changed) or
+      (unifi_os_server_port_config is defined and unifi_os_server_port_config.changed) or
       (ansible_check_mode and unifi_os_server_config is defined and not unifi_os_server_config.stat.exists)
   tags: [debug]

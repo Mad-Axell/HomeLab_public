@@ -1,0 +1,7 @@
+---
+# Refresh the container port mapping only when the managed setting changes.
+# Обновить проброс порта контейнера только при изменении настройки.
+- name: Restart UniFi OS Server
+  ansible.builtin.systemd_service:
+    name: uosserver.service
+    state: restarted

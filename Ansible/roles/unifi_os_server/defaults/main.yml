@@ -12,8 +12,8 @@ unifi_os_server_checksum: null
 # string: Ожидаемая версия установщика.
 unifi_os_server_version: null
 
-# integer: Expected local HTTPS listener port.
-# integer: Ожидаемый локальный порт HTTPS.
+# integer: Managed HTTPS port from 1024 to 65535.
+# integer: Управляемый порт HTTPS от 1024 до 65535.
 unifi_os_server_ui_port: 11143
 
 # boolean: Report changes.
