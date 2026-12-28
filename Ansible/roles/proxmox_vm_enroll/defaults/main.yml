@@ -1,0 +1,33 @@
+---
+
+# str: VM inventory alias.
+# str: Имя VM в inventory.
+proxmox_vm_enroll_target_host: null
+
+# str: Ansible LXC alias.
+# str: Имя LXC Ansible.
+proxmox_vm_enroll_controller_host: null
+
+# str: Admin workstation alias.
+# str: Имя ПК администратора.
+proxmox_vm_enroll_admin_host: null
+
+# int: Admin HTTPS port.
+# int: Порт HTTPS администратора.
+proxmox_vm_enroll_ui_port: null
+
+# str: Cloud image SSH user.
+# str: Пользователь SSH облачного образа.
+proxmox_vm_enroll_login: "debian"
+
+# bool: Report changes.
+# bool: Отчёт об изменениях.
+proxmox_vm_enroll_debug_mode: false
+
+# dict: VM inventory profile.
+# dict: Профиль VM из inventory.
+proxmox_vm_enroll_vm: "{{ hostvars[proxmox_vm_enroll_target_host] }}"
+
+# dict: Enrollment controller inventory profile.
+# dict: Профиль управляющего LXC из inventory.
+proxmox_vm_enroll_ctl: "{{ hostvars[proxmox_vm_enroll_controller_host] }}"

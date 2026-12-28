@@ -1,0 +1,113 @@
+---
+# Reject incomplete or misplaced VM enrollment inputs before any change.
+# Проверить параметры и размещение VM до изменений.
+- name: Validate VM enrollment inputs
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_enroll_target_host in hostvars
+      - proxmox_vm_enroll_controller_host in hostvars
+      - proxmox_vm_enroll_admin_host in hostvars
+      - proxmox_vm_enroll_ui_port is integer
+      - proxmox_vm_enroll_login | length > 0
+      - vault_proxmox_vm_enroll_public_key | default('') | length > 32
+      - hostvars[proxmox_vm_enroll_target_host].proxmox.type == 'vm'
+      - hostvars[proxmox_vm_enroll_target_host].proxmox.node == inventory_hostname
+      - hostvars[proxmox_vm_enroll_target_host].network.firewall is sameas true
+      - hostvars[proxmox_vm_enroll_target_host].network.vlan_tag is none
+      - hostvars[proxmox_vm_enroll_controller_host].proxmox.type == 'lxc'
+      - hostvars[proxmox_vm_enroll_controller_host].proxmox.node == inventory_hostname
+    quiet: true
+  no_log: true
+
+# Coordinate native Cloud-Init, firewall and serial attestation on the PVE node.
+# Согласовать Cloud-Init, фильтрацию и проверку консоли на узле PVE.
+- name: Enroll the isolated VM and record its console identity
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/enroll.py') }}"
+    expand_argument_vars: false
+    stdin: >-
+      {{ {'apply': not ansible_check_mode, 'node': inventory_hostname,
+          'vm': proxmox_vm_enroll_vm.proxmox.vmid, 'controller': proxmox_vm_enroll_ctl.proxmox.vmid,
+          'ip': proxmox_vm_enroll_vm.ansible_host, 'name': proxmox_vm_enroll_target_host,
+          'src': proxmox_vm_enroll_ctl.ansible_host, 'admin': hostvars[proxmox_vm_enroll_admin_host].ansible_host,
+          'dns': proxmox_vm_enroll_vm.network.dns_servers[0], 'gw': proxmox_vm_enroll_vm.network.gateway,
+          'prefix': proxmox_vm_enroll_vm.network.prefix, 'bridge': proxmox_vm_enroll_vm.network.bridge,
+          'mac': proxmox_vm_enroll_vm.network.mac, 'disk': proxmox_vm_enroll_vm.proxmox_vm_disk_size,
+          'port': proxmox_vm_enroll_ui_port, 'login': proxmox_vm_enroll_login,
+          'key': vault_proxmox_vm_enroll_public_key} | to_json }}
+  register: proxmox_vm_enroll_result
+  changed_when: "'changed' in proxmox_vm_enroll_result.stdout_lines"
+  failed_when: proxmox_vm_enroll_result.rc not in [0, 1]
+  check_mode: false
+  no_log: true
+  diff: false
+
+# Expose only known, sanitized enrollment failures without command input.
+# Вывести только безопасную причину отказа без входных данных.
+- name: Confirm VM enrollment result
+  ansible.builtin.assert:
+    that:
+      - proxmox_vm_enroll_result.rc == 0
+      - proxmox_vm_enroll_result.stdout_lines | last in ['changed', 'unchanged']
+    fail_msg: >-
+      {{ proxmox_vm_enroll_result.stderr if proxmox_vm_enroll_result.stderr
+         is match('^Enrollment stopped: [A-Za-z0-9 ,:./_=()-]+$') else 'VM enrollment failed' }}
+    quiet: true
+
+# Compare the SSH public key with the fingerprint seen on the serial console.
+# Сверить публичный ключ SSH с отпечатком последовательной консоли.
+- name: Authenticate the new SSH host key
+  when: not ansible_check_mode
+  delegate_to: localhost
+  become: false
+  block:
+    # Query the single ED25519 endpoint after the guest is online.
+    # Получить ключ ED25519 после подключения гостя.
+    - name: Read the guest SSH public key
+      ansible.builtin.command:
+        argv: [ssh-keyscan, -T, "4", -t, ed25519, "{{ proxmox_vm_enroll_vm.ansible_host }}"]
+      register: proxmox_vm_enroll_scan
+      retries: 18
+      delay: 4
+      until: proxmox_vm_enroll_scan.rc == 0 and proxmox_vm_enroll_scan.stdout_lines | length == 1
+      changed_when: false
+      failed_when: proxmox_vm_enroll_scan.rc != 0
+      no_log: true
+
+    # Verify the exact fingerprint before trusting this endpoint.
+    # Сверить точный отпечаток до добавления ключа.
+    - name: Match the ED25519 fingerprint
+      ansible.builtin.command:
+        argv: [ssh-keygen, -l, -f, "-"]
+        stdin: "{{ proxmox_vm_enroll_scan.stdout }}"
+      register: proxmox_vm_enroll_fingerprint
+      changed_when: false
+      failed_when: >-
+        proxmox_vm_enroll_fingerprint.rc != 0 or
+        proxmox_vm_enroll_fingerprint.stdout.split()[1] != proxmox_vm_enroll_result.stdout_lines[0]
+
+    # Pin only the console-confirmed key for SSH on the controller.
+    # Закрепить в Ansible только подтверждённый ключ консоли.
+    - name: Trust the verified guest host key
+      ansible.builtin.known_hosts:
+        name: "{{ proxmox_vm_enroll_vm.ansible_host }}"
+        key: "{{ proxmox_vm_enroll_scan.stdout }}"
+        state: present
+      register: proxmox_vm_enroll_known
+      no_log: true
+      diff: false
+
+# Report completed or predicted enrollment without the key or console output.
+# Показать изменение без ключа и вывода консоли.
+- name: Report VM enrollment changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} VM enrollment and SSH trust."
+  when:
+    - proxmox_vm_enroll_debug_mode | bool
+    - >-
+      (proxmox_vm_enroll_result is defined and proxmox_vm_enroll_result.changed) or
+      (proxmox_vm_enroll_known is defined and proxmox_vm_enroll_known.changed)
+  tags: [debug]

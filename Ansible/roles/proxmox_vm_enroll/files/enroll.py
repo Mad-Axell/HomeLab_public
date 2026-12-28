@@ -1,0 +1,185 @@
+"""Enroll one staged NoCloud VM. Never stop or recreate an existing guest."""
+import fcntl
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+cfg = json.load(sys.stdin)
+apply = cfg["apply"]
+vm, ctrl = (str(int(cfg[k])) for k in ("vm", "controller"))
+addr, src, admin, dns, gw = (str(ipaddress.IPv4Address(cfg[k])) for k in ("ip", "src", "admin", "dns", "gw"))
+bridge = cfg["bridge"]
+mac = cfg["mac"].upper()
+port = int(cfg["port"])
+key = cfg["key"].strip()
+fwdir = Path("/etc/pve/firewall")
+pin = Path("/var/lib") / ("ansible-enroll-" + vm + ".fingerprint")
+mark = "# Managed by Ansible: proxmox_vm_enroll"
+actions = []
+
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def run(*args, data=None, timeout=70):
+    p = subprocess.run(args, input=data, capture_output=True, timeout=timeout, text=True)
+    require(p.returncode == 0, "Failed: " + " ".join(args[:2]) + " rc=" + str(p.returncode))
+    return p.stdout.strip()
+
+
+def options(text):
+    return dict(line.split(": ", 1) for line in text.splitlines() if ": " in line and not line.startswith("#"))
+
+
+def publish(path, expected, new):
+    require(not path.is_symlink() and (path.read_text() if path.exists() else None) == expected,
+            "Concurrent firewall change")
+    run("perl", "-MPVE::Tools=file_set_contents", "-e",
+        'local $/; my $s=<STDIN>; file_set_contents($ARGV[0],$s);', str(path), data=new)
+    require(path.read_text() == new, "Firewall write mismatch")
+
+
+def verify_firewall():
+    require("enabled/running" in run("pve-firewall", "status"), "PVE firewall is not running")
+    compiled = subprocess.run(["pve-firewall", "compile"], capture_output=True, text=True, timeout=30)
+    require(compiled.returncode == 0 and not re.search("error|warning|failed", compiled.stderr, re.I),
+            "Native compilation error")
+
+
+def first_boot():
+    args = ["qm", "set", vm, "--ciuser", cfg["login"]]
+    with tempfile.NamedTemporaryFile(mode="w") as f:
+        f.write(key + "\n")
+        f.flush()
+        run("ssh-keygen", "-lf", f.name)
+        run(*args, "--sshkeys", f.name)
+    run("qm", "cloudinit", "update", vm)
+    run("qm", "start", vm)
+    actions.append("start")
+    # Read only the cloud-init host fingerprint, never store the console stream.
+    with socket.socket(socket.AF_UNIX) as tty:
+        tty.settimeout(2)
+        tty.connect("/run/qemu-server/" + vm + ".serial0")
+        until = time.monotonic() + 260
+        buf = b""
+        while time.monotonic() < until:
+            try:
+                chunk = tty.recv(8192)
+            except TimeoutError:
+                continue
+            require(chunk, "Serial console disconnected")
+            buf = (buf + chunk)[-65536:]
+            m = re.search(rb"256 (SHA256:[a-zA-Z0-9+/]{43}) [^\r\n]*\(ED25519\)", buf)
+            if m:
+                with pin.open("x") as f:
+                    f.write(m[1].decode() + "\n")
+                return
+    raise ValueError("No console ED25519 fingerprint, link remains down")
+
+
+def main():
+    require(100 <= int(vm) <= 999999999 and vm != ctrl and 0 < port < 65536, "Invalid VM or UI port")
+    require(re.fullmatch(r"[a-zA-Z0-9._-]+", bridge) and re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", mac),
+            "Invalid interface")
+    require(re.fullmatch(r"[a-z_][a-z0-9_-]*", cfg["login"]) and "\n" not in key
+            and key.startswith(("ssh-ed25519 ", "ssh-rsa ")), "Invalid cloud user or public key")
+    require(socket.gethostname().split(".")[0] == cfg["node"], "Wrong node")
+    v = options(run("qm", "config", vm))
+    n = "virtio=" + mac + ",bridge=" + bridge + ",firewall=1"
+    require(v.get("name") == cfg["name"] and v.get("net0") in (n, n + ",link_down=1", n + ",link_down=0")
+            and not any(re.fullmatch(r"net[1-9]\d*", k) for k in v) and "lock" not in v
+            and "cicustom" not in v and v.get("onboot", "0") == "0" and "serial0" in v
+            and v.get("ipconfig0") == f'ip={addr}/{int(cfg["prefix"])},gw={gw}'
+            and v.get("nameserver") == dns and v.get("ciupgrade") == "0"
+            and v.get("scsi0", "").endswith("size=" + cfg["disk"]) and "cloudinit" in v.get("ide2", ""),
+            "Staged VM identity, disk, cloud-init or network mismatch")
+    control = options(run("pct", "config", ctrl))["net0"]
+    require("ip=" + src + "/" in control and "firewall=1" in control, "Unexpected controller address")
+    stopped = run("qm", "status", vm) == "status: stopped"
+    down = "link_down=1" in v["net0"]
+    require(not pin.is_symlink() and (not stopped or (down and not pin.exists())), "Not a fresh stopped VM")
+    require(stopped or pin.is_file(), "Running VM has no enrolled fingerprint")
+    confirm = fwdir / (ctrl + ".fw")
+    guest = fwdir / (vm + ".fw")
+    old = guest.read_text() if guest.exists() else None
+    incoming = f"IN ACCEPT -i net0 -source {src}/32 -dest {addr}/32 -p tcp -dport 22"
+    candidate = f"""{mark}
+[OPTIONS]
+enable: 1
+dhcp: 0
+ndp: 0
+radv: 0
+macfilter: 1
+ipfilter: 1
+policy_in: DROP
+policy_out: DROP
+
+[IPSET ipfilter-net0]
+{addr}/32
+
+[RULES]
+{incoming}
+IN ACCEPT -i net0 -source {admin}/32 -dest {addr}/32 -p tcp -dport {port}
+IN DROP
+OUT ACCEPT -i net0 -source {addr}/32 -dest {dns}/32 -p udp -dport 53
+OUT ACCEPT -i net0 -source {addr}/32 -dest {dns}/32 -p tcp -dport 53
+OUT ACCEPT -i net0 -source {addr}/32 -dest {gw}/32 -p udp -dport 123
+OUT DROP
+"""
+    require(old == candidate or (old is None and stopped), "Unmanaged or changed VM firewall")
+    before = confirm.read_text()
+    rule = f"OUT ACCEPT -i net0 -source {src}/32 -dest {addr}/32 -p tcp -dport 22"
+    anchor = "\nOUT DROP -i net0 -dest 10.0.0.0/8\n"
+    require(before.startswith("# Managed by Ansible: proxmox_lxc_firewall") and before.count(anchor) == 1
+            and "policy_out: DROP" in before and "enable: 1" in before, "Unexpected controller policy")
+    after = before if rule in before.splitlines() else before.replace(anchor, "\n" + rule + anchor)
+    verify_firewall()
+    if down:
+        run("arping", "-D", "-c", "3", "-w", "5", "-I", bridge, addr)
+    if old != candidate:
+        actions.append("VM ACL")
+    if before != after:
+        actions.append("controller SSH")
+    if down:
+        actions.append("link")
+    if apply:
+        if old is None:
+            publish(guest, None, candidate)
+        if before != after:
+            publish(confirm, before, after)
+        try:
+            verify_firewall()
+        except Exception:
+            if before != after:
+                publish(confirm, after, before)
+            raise
+        if stopped:
+            first_boot()
+        fingerprint = pin.read_text().strip()
+        require(re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", fingerprint), "Invalid enrollment pin")
+        if down:
+            verify_firewall()
+            require(guest.read_text() == candidate and confirm.read_text() == after, "Firewall drift")
+            run("qm", "set", vm, "--net0", n)
+            require("link_down=1" not in options(run("qm", "config", vm, "--current", "1"))["net0"],
+                    "NIC is still disconnected")
+        print(fingerprint)
+    print("changed" if actions else "unchanged")
+
+
+try:
+    if apply:
+        lock = open("/run/lock/ansible-enroll-" + vm + ".lock", "a")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    main()
+except Exception as exc:
+    sys.exit("Enrollment stopped: " + str(exc)[:155])

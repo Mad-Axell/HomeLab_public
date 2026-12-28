@@ -1,0 +1,40 @@
+# proxmox_vm_enroll
+
+Enroll a staged Proxmox NoCloud VM with SSH attestation over the serial console.
+
+## Requirements and changes
+
+Run as root on PVE with classic pve-firewall, Python 3, PVE Perl, iputils arping and ssh-keygen. The controller needs ssh-keyscan, ssh-keygen and an existing SSH directory. Requires a static VM with serial0, disconnected single filtered NIC, ciupgrade=0, onboot=0, scsi0, ide2 cloudinit and a proxmox_lxc_firewall managed LXC on the same node.
+Computed dictionaries proxmox_vm_enroll_vm and proxmox_vm_enroll_ctl resolve hostvars. The VM needs ansible_host, proxmox.node/type/vmid, proxmox_vm_disk_size and network with mac, bridge, prefix, null vlan_tag, firewall, gateway and dns_servers. The LXC needs ansible_host and proxmox node/type/vmid, the admin needs ansible_host. External vault_proxmox_vm_enroll_public_key must contain the public key.
+
+Creates the VM firewall and adds only outbound SSH to this VM in the controller rules. Allows SSH from LXC, HTTPS from admin, DNS to the first resolver and NTP to the gateway. Sets Cloud-Init, starts VM, records ED25519 fingerprint at /var/lib/ansible-enroll-<VMID>.fingerprint and enables the link. Pins the verified key in operator known_hosts. A missing fingerprint keeps the link down pending console review. Will not re-enroll a stopped guest with a saved pin.
+
+## Check mode
+
+Validates inputs, state, current firewall compilation and IP via DAD without publishing. Diff hidden. New policy validation, console and SSH require apply. Tag debug reports changes only. No handlers.
+
+## Variables
+
+| Input | Type | Default | Purpose |
+|---|---|---|---|
+| `proxmox_vm_enroll_target_host` | str | `null` | VM inventory alias |
+| `proxmox_vm_enroll_controller_host` | str | `null` | Ansible LXC alias |
+| `proxmox_vm_enroll_admin_host` | str | `null` | Admin workstation alias |
+| `proxmox_vm_enroll_ui_port` | int | `null` | Admin HTTPS port |
+| `proxmox_vm_enroll_login` | str | `"debian"` | Cloud image SSH user |
+| `proxmox_vm_enroll_debug_mode` | bool | `false` | Report changes |
+
+## Usage
+
+```yaml
+- hosts: hypervisor
+  become: true
+  vars_files: [../VARS/secrets.yml]
+  roles:
+    - role: proxmox_vm_enroll
+      vars:
+        proxmox_vm_enroll_target_host: application
+        proxmox_vm_enroll_controller_host: automation
+        proxmox_vm_enroll_admin_host: workstation
+        proxmox_vm_enroll_ui_port: 443
+```
