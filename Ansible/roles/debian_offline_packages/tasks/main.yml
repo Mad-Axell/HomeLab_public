@@ -102,7 +102,9 @@
     # Запустить APT без загрузки из сети или удаления пакетов.
     - name: Install the local dependency set
       ansible.builtin.shell:
-        cmd: apt-get -y --no-download --no-remove --no-install-recommends install ./*.deb
+        cmd: >-
+          apt-get -y -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=-
+          --no-remove --no-install-recommends install "$PWD"/*.deb
         chdir: "{{ debian_offline_packages_guest.path }}"
       environment:
         DEBIAN_FRONTEND: noninteractive
