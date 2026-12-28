@@ -1,0 +1,140 @@
+---
+# Restrict offline resolution to matching Debian 13 amd64 systems.
+# Проверить ОС и список пакетов до создания временных файлов.
+- name: Validate offline package inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.distribution_major_version == '13'
+      - ansible_facts.architecture == 'x86_64'
+      - install_packages_names is sequence and install_packages_names is not string
+      - install_packages_names | length > 0
+      - debian_offline_packages_packages is sequence and debian_offline_packages_packages is not string
+      - debian_offline_packages_sources | length > 0
+      - debian_offline_packages_sources | select('match', '^deb https?://[^ ]+ trixie(-security)? main$') | list | length == debian_offline_packages_sources | length
+    quiet: true
+
+# Read installed software without contacting a repository from the guest.
+# Получить список пакетов без обращения гостя к репозиториям.
+- name: Gather guest package facts
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, '-f=${db:Status-Abbrev} ${Package}\n']
+    expand_argument_vars: false
+  register: debian_offline_packages_installed
+  changed_when: false
+  failed_when: debian_offline_packages_installed.rc != 0
+  check_mode: false
+
+# Select absent packages including the project base set.
+# Выбрать недостающие пакеты с учётом обязательного базового списка.
+- name: Compute missing packages
+  ansible.builtin.set_fact:
+    debian_offline_packages_missing: >-
+      {{ (install_packages_names + debian_offline_packages_packages) | unique |
+         difference(debian_offline_packages_installed.stdout_lines | select('match', '^ii ') | map('regex_replace', '^ii +', '') | list) | sort }}
+
+# Use independent temporary paths and clean up on failure or success.
+# Использовать отдельные временные каталоги и убрать их после работы.
+- name: Install missing Debian packages through the controller
+  when: debian_offline_packages_missing | length > 0 and not ansible_check_mode
+  block:
+    # Allocate an isolated APT state on the controller.
+    # Выделить независимый каталог APT на контроллере.
+    - name: Allocate controller package workspace
+      ansible.builtin.tempfile:
+        state: directory
+        path: /var/tmp
+      delegate_to: localhost
+      become: false
+      register: debian_offline_packages_local
+
+    # Resolve dependency versions against this guest only.
+    # Считать статус dpkg именно этого гостя.
+    - name: Fetch guest package status
+      ansible.builtin.fetch:
+        src: /var/lib/dpkg/status
+        dest: "{{ debian_offline_packages_local.path }}/status"
+        flat: true
+
+    # Restrict the resolver to the declared signed release suites.
+    # Ограничить разрешение пакетов перечисленными подписанными выпусками.
+    - name: Set temporary controller package sources
+      ansible.builtin.copy:
+        content: |
+          {% for source in debian_offline_packages_sources %}
+          {{ source }}
+          {% endfor %}
+        dest: "{{ debian_offline_packages_local.path }}/sources.list"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+
+    # Resolve and download with the controller Debian trust store, without installing.
+    # Получить пакеты с проверкой ключами Debian контроллера без установки на нём.
+    - name: Build signed Debian dependency bundle
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/usr/bin/python3', '-c', lookup('ansible.builtin.file', role_path ~ '/files/resolve.py'),
+              debian_offline_packages_local.path] + debian_offline_packages_missing }}
+        expand_argument_vars: false
+      delegate_to: localhost
+      become: false
+      register: debian_offline_packages_build
+      changed_when: debian_offline_packages_build.rc == 0
+      failed_when: debian_offline_packages_build.rc != 0
+
+    # Stage only the trusted dependency set on the guest.
+    # Разместить на госте только полученный набор пакетов.
+    - name: Allocate guest package workspace
+      ansible.builtin.tempfile:
+        state: directory
+        path: /var/tmp
+      register: debian_offline_packages_guest
+
+    # Transfer the archive over the authenticated Ansible connection.
+    # Передать архив через проверенное подключение Ansible.
+    - name: Extract the dependency bundle on the guest
+      ansible.builtin.unarchive:
+        src: "{{ debian_offline_packages_local.path }}/packages.tar"
+        dest: "{{ debian_offline_packages_guest.path }}"
+
+    # Use APT without any guest download or removal.
+    # Запустить APT без загрузки из сети или удаления пакетов.
+    - name: Install the local dependency set
+      ansible.builtin.shell:
+        cmd: apt-get -y --no-download --no-remove --no-install-recommends install ./*.deb
+        chdir: "{{ debian_offline_packages_guest.path }}"
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+      register: debian_offline_packages_result
+      changed_when: debian_offline_packages_result.rc == 0
+      failed_when: debian_offline_packages_result.rc != 0
+  always:
+    # Remove only this run's controller workspace.
+    # Удалить только каталог контроллера этого прогона.
+    - name: Clean controller package workspace
+      ansible.builtin.file:
+        path: "{{ debian_offline_packages_local.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: debian_offline_packages_local.path is defined
+
+    # Remove only this run's guest workspace.
+    # Удалить только каталог гостя этого прогона.
+    - name: Clean guest package workspace
+      ansible.builtin.file:
+        path: "{{ debian_offline_packages_guest.path }}"
+        state: absent
+      when: debian_offline_packages_guest.path is defined
+
+# Display only a safe summary of missing or installed packages.
+# Вывести только краткое сообщение о недостающих или установленных пакетах.
+- name: Report offline package changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} offline packages."
+  when:
+    - debian_offline_packages_debug_mode | bool
+    - debian_offline_packages_missing is defined and debian_offline_packages_missing | length > 0
+    - ansible_check_mode or (debian_offline_packages_result is defined and debian_offline_packages_result.changed)
+  tags: [debug]

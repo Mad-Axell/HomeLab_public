@@ -1,0 +1,15 @@
+---
+
+# list: Additional packages for this guest.
+# list: Дополнительные пакеты гостя.
+debian_offline_packages_packages: []
+
+# bool: Report package changes.
+# bool: Отчёт об установке.
+debian_offline_packages_debug_mode: false
+
+# list: Debian sources verified by APT.
+# list: Источники Debian с проверкой подписей APT.
+debian_offline_packages_sources:
+  - "deb http://deb.debian.org/debian trixie main"
+  - "deb http://deb.debian.org/debian-security trixie-security main"
