@@ -1,0 +1,73 @@
+---
+# Require an explicit server before changing the clock configuration.
+# Проверить адрес до изменения настроек времени.
+- name: Validate the static NTP source
+  ansible.builtin.assert:
+    that:
+      - systemd_timesync_server is string
+      - systemd_timesync_server is match('^[0-9]{1,3}([.][0-9]{1,3}){3}$')
+      - systemd_timesync_server.split('.') | map('int') | max <= 255
+    quiet: true
+
+# Provide the service drop-in directory.
+# Подготовить каталог фрагментов конфигурации.
+- name: Prepare the timesyncd configuration directory
+  ansible.builtin.file:
+    path: /etc/systemd/timesyncd.conf.d
+    state: directory
+    mode: "0755"
+  register: systemd_timesync_directory
+
+# Reset inherited static servers and disable distribution fallbacks.
+# Очистить унаследованные серверы и отключить резервные адреса дистрибутива.
+- name: Set the static NTP source
+  ansible.builtin.copy:
+    dest: /etc/systemd/timesyncd.conf.d/90-ansible.conf
+    mode: "0644"
+    content: |
+      [Time]
+      NTP=
+      NTP={{ systemd_timesync_server }}
+      FallbackNTP=
+  when: not ansible_check_mode or not systemd_timesync_directory.changed
+  register: systemd_timesync_config
+  notify: Restart systemd timesync
+
+# Keep clock synchronization active across boots.
+# Обеспечить запуск синхронизации при загрузке.
+- name: Enable the time service
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd
+    state: started
+    enabled: true
+  register: systemd_timesync_service
+
+# Apply pending changes before reading the synchronization state.
+# Применить настройки перед проверкой синхронизации.
+- name: Apply time source changes
+  ansible.builtin.meta: flush_handlers
+
+# Require a synchronized clock before dependent services start.
+# Проверить синхронизацию часов до запуска зависимых сервисов.
+- name: Wait for synchronized time
+  ansible.builtin.command: timedatectl show -p NTPSynchronized --value
+  register: systemd_timesync_status
+  changed_when: false
+  failed_when: systemd_timesync_status.rc != 0
+  until: systemd_timesync_status.stdout == 'yes'
+  retries: 20
+  delay: 3
+  when: not ansible_check_mode
+
+# Report configuration changes only.
+# Сообщить только об изменениях настроек.
+- name: Report time service changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} system time synchronization."
+  when:
+    - systemd_timesync_debug_mode | bool
+    - >-
+      (systemd_timesync_directory is defined and systemd_timesync_directory.changed) or
+      (systemd_timesync_config is defined and systemd_timesync_config.changed) or
+      (systemd_timesync_service is defined and systemd_timesync_service.changed)
+  tags: [debug]

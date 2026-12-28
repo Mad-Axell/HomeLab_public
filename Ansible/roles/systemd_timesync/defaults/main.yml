@@ -1,0 +1,9 @@
+---
+
+# string: IPv4 address of the time server.
+# string: IPv4 сервера времени.
+systemd_timesync_server: null
+
+# boolean: Report changes.
+# boolean: Сообщать об изменениях.
+systemd_timesync_debug_mode: false
