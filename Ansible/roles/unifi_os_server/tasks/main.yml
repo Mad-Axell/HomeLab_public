@@ -191,6 +191,22 @@
     timeout: 300
   when: not ansible_check_mode
 
+# Wait for the vendor health check after the TCP forward opens.
+# Дождаться штатной проверки готовности после открытия порта.
+- name: Wait for a healthy UniFi OS Server container
+  ansible.builtin.command: uosserver status
+  register: unifi_os_server_health
+  changed_when: false
+  failed_when: unifi_os_server_health.rc != 0
+  until: >-
+    unifi_os_server_health.rc == 0 and
+    unifi_os_server_health.stdout is search('(?m)^[0-9a-f]+ +uosserver +[^\n]*[(]healthy[)] *$')
+  retries: 30
+  delay: 10
+  when: not ansible_check_mode
+  no_log: true
+  diff: false
+
 # Report only the installation or service transition.
 # Сообщить только об установке или изменении службы.
 - name: Report UniFi OS Server changes
