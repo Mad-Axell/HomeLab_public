@@ -70,11 +70,12 @@
       ansible.builtin.command:
         argv: [ssh-keyscan, -T, "4", -t, ed25519, "{{ proxmox_vm_enroll_vm.ansible_host }}"]
       register: proxmox_vm_enroll_scan
-      retries: 18
+      become: false
+      retries: 12
       delay: 4
-      until: proxmox_vm_enroll_scan.rc == 0 and proxmox_vm_enroll_scan.stdout_lines | length == 1
+      until: proxmox_vm_enroll_scan.rc == 0 and proxmox_vm_enroll_scan.stdout is search("ssh-ed25519 ")
       changed_when: false
-      failed_when: proxmox_vm_enroll_scan.rc != 0
+      failed_when: proxmox_vm_enroll_scan.rc != 0 or proxmox_vm_enroll_scan.stdout_lines | length != 1
       no_log: true
 
     # Verify the exact fingerprint before trusting this endpoint.
@@ -83,6 +84,7 @@
       ansible.builtin.command:
         argv: [ssh-keygen, -l, -f, "-"]
         stdin: "{{ proxmox_vm_enroll_scan.stdout }}"
+      become: false
       register: proxmox_vm_enroll_fingerprint
       changed_when: false
       failed_when: >-
@@ -95,7 +97,9 @@
       ansible.builtin.known_hosts:
         name: "{{ proxmox_vm_enroll_vm.ansible_host }}"
         key: "{{ proxmox_vm_enroll_scan.stdout }}"
+        path: "{{ lookup('ansible.builtin.env', 'HOME') }}/.ssh/known_hosts"
         state: present
+      become: false
       register: proxmox_vm_enroll_known
       no_log: true
       diff: false
