@@ -1,0 +1,30 @@
+# unifi_os_server
+
+Устанавливает UniFi OS Server с нуля из локального кэша через Ansible.
+
+Нужны Debian amd64, root, systemd, Podman с pasta и зависимости производителя, подготовленные заранее. Файл Linux x64 находится в /var/cache/ansible-artifacts/<sha256> на узле inventory с SSH-доступом, проверенным ключом ed25519 и стандартными переменными подключения ansible_user, ansible_password и ansible_python_interpreter. Отдельных секретов роли нет.
+Только при отсутствии server.conf и службы uosserver передаёт файл через временный каталог Ansible в /var/tmp гостя. После проверки SHA256 и версии запускает штатный установщик в режиме pasta без запросов. Удаляет временные копии, оставляет исходный файл. При несовпадении признаков установки останавливается. Не обновляет существующий сервер.
+Установщик управляет файлами /var/lib/uosserver, системным пользователем, Podman и службой. Роль включает и запускает uosserver.service и ждёт локальный TCP 11143 до 300 секунд. Проверка TCP не подтверждает TLS и вход. Мастер первой настройки, облако, принятие устройств и сетевые правила вне роли.
+Check/diff проверяет признаки установки и существующую службу, пропускает передачу, запуск установщика и ожидание. Вывод установки скрыт. Тег debug показывает только изменения. Обработчиков и дополнительных коллекций нет.
+
+## Переменные
+
+| Вход | Тип | Default | Назначение |
+|---|---|---|---|
+| `unifi_os_server_node` | string | `null` | Узел inventory с проверенным кэшем |
+| `unifi_os_server_checksum` | string | `null` | SHA256 производителя в нижнем регистре |
+| `unifi_os_server_version` | string | `null` | Ожидаемая версия установщика |
+| `unifi_os_server_ui_port` | integer | `11143` | Ожидаемый локальный порт HTTPS |
+| `unifi_os_server_debug_mode` | boolean | `false` | Сообщать об изменениях |
+
+## Использование
+
+```yaml
+- hosts: controllers
+  become: true
+  roles:
+    - role: unifi_os_server
+      unifi_os_server_node: cache
+      unifi_os_server_checksum: "{{ verified_release_sha256 }}"
+      unifi_os_server_version: "6.0.24"
+```

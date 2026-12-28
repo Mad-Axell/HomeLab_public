@@ -1,0 +1,21 @@
+---
+
+# string: Inventory host with the verified cache.
+# string: Узел inventory с проверенным кэшем.
+unifi_os_server_node: null
+
+# string: Vendor SHA256 digest in lowercase hex.
+# string: SHA256 производителя в нижнем регистре.
+unifi_os_server_checksum: null
+
+# string: Expected installer version.
+# string: Ожидаемая версия установщика.
+unifi_os_server_version: null
+
+# integer: Expected local HTTPS listener port.
+# integer: Ожидаемый локальный порт HTTPS.
+unifi_os_server_ui_port: 11143
+
+# boolean: Report changes.
+# boolean: Сообщать об изменениях.
+unifi_os_server_debug_mode: false

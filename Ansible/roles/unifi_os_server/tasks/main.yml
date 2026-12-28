@@ -1,0 +1,175 @@
+---
+# Require a compatible guest and an explicit, pinned release.
+# Проверить гостевую систему и конкретный релиз до любых изменений.
+- name: Validate UniFi OS Server inputs
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.architecture == 'x86_64'
+      - unifi_os_server_node in hostvars
+      - unifi_os_server_node != inventory_hostname
+      - unifi_os_server_checksum is match('^[a-f0-9]{64}$')
+      - unifi_os_server_version is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+      - unifi_os_server_ui_port | int == 11143
+    quiet: true
+
+# Detect a registered service without reading private configuration.
+# Найти зарегистрированную службу без чтения приватной конфигурации.
+- name: Inspect system services
+  ansible.builtin.service_facts:
+
+# Check for a prior install even when its service has been removed.
+# Проверить предшествующую установку даже при удалённой службе.
+- name: Inspect UniFi OS Server state
+  ansible.builtin.stat:
+    path: /var/lib/uosserver/server.conf
+    get_checksum: false
+    get_mime: false
+  register: unifi_os_server_config
+
+# Require operator review of partial installations.
+# Остановиться при частичной установке.
+- name: Refuse to overwrite inconsistent installation state
+  ansible.builtin.assert:
+    that:
+      - unifi_os_server_config.stat.exists == ('uosserver.service' in ansible_facts.services)
+    quiet: true
+
+# Keep staging private and remove only the temporary paths from this run.
+# Закрыть промежуточные каталоги и удалить только пути текущего прогона.
+- name: Install a fresh local server
+  when: not unifi_os_server_config.stat.exists and not ansible_check_mode
+  block:
+    # Allocate a private relay directory on the Ansible controller.
+    # Создать временный закрытый каталог на узле Ansible.
+    - name: Allocate a temporary controller directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: uos-relay-
+      delegate_to: localhost
+      become: false
+      register: unifi_os_server_relay
+
+    # Read the cached artifact via the inventory SSH connection.
+    # Получить файл из кэша через SSH по данным inventory.
+    - name: Fetch the pinned artifact from its cache node
+      ansible.builtin.fetch:
+        src: "/var/cache/ansible-artifacts/{{ unifi_os_server_checksum }}"
+        dest: "{{ unifi_os_server_relay.path }}/installer"
+        flat: true
+      delegate_to: "{{ unifi_os_server_node }}"
+      become: false
+      vars:
+        ansible_user: "{{ hostvars[unifi_os_server_node].ansible_user }}"
+        ansible_password: "{{ hostvars[unifi_os_server_node].ansible_password }}"
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519"
+        ansible_python_interpreter: "{{ hostvars[unifi_os_server_node].ansible_python_interpreter }}"
+
+    # Allocate a root-only directory on guest storage.
+    # Создать на диске гостя каталог только для root.
+    - name: Prepare temporary installer directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /var/tmp
+        prefix: uos-install-
+      register: unifi_os_server_stage
+
+    # Copy only the installer, leaving the permanent cache on the source.
+    # Передать только установщик, сохранив постоянный кэш на источнике.
+    - name: Stage the installer on the guest
+      ansible.builtin.copy:
+        src: "{{ unifi_os_server_relay.path }}/installer"
+        dest: "{{ unifi_os_server_stage.path }}/installer"
+        mode: "0700"
+      diff: false
+
+    # Hash the actual bytes that will be executed.
+    # Рассчитать хеш исполняемого файла на госте.
+    - name: Compute the installer digest
+      ansible.builtin.stat:
+        path: "{{ unifi_os_server_stage.path }}/installer"
+        checksum_algorithm: sha256
+      register: unifi_os_server_binary
+
+    # Fail before any execution on a digest mismatch.
+    # Запретить запуск файла с несовпадающей контрольной суммой.
+    - name: Require the vendor digest
+      ansible.builtin.assert:
+        that:
+          - unifi_os_server_binary.stat.isreg
+          - unifi_os_server_binary.stat.checksum == unifi_os_server_checksum
+        quiet: true
+
+    # Check the embedded release version.
+    # Проверить встроенную версию релиза.
+    - name: Verify the installer version
+      ansible.builtin.command:
+        argv: ["{{ unifi_os_server_stage.path }}/installer", "--version"]
+      register: unifi_os_server_release
+      changed_when: false
+      failed_when: unifi_os_server_release.rc != 0 or unifi_os_server_version not in unifi_os_server_release.stdout
+
+    # Use the vendor unattended entry point without cloud enrollment.
+    # Запустить штатную автоматическую установку без привязки облака.
+    - name: Run the verified UniFi OS Server installer
+      ansible.builtin.command:
+        argv:
+          - "{{ unifi_os_server_stage.path }}/installer"
+          - --non-interactive
+          - --network-mode
+          - pasta
+      register: unifi_os_server_install
+      changed_when: unifi_os_server_install.rc == 0
+      failed_when: unifi_os_server_install.rc != 0
+      no_log: true
+      diff: false
+  always:
+    # Release the session-specific local relay.
+    # Удалить одноразовый каталог передачи на управляющем узле.
+    - name: Remove temporary relay directory
+      ansible.builtin.file:
+        path: "{{ unifi_os_server_relay.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      when: unifi_os_server_relay.path is defined
+
+    # Release the session-specific guest directory.
+    # Удалить одноразовый каталог на госте.
+    - name: Remove temporary installation directory
+      ansible.builtin.file:
+        path: "{{ unifi_os_server_stage.path }}"
+        state: absent
+      when: unifi_os_server_stage.path is defined
+
+# Keep the server running without changing the hypervisor boot policy.
+# Поддерживать работу службы без изменения автозапуска на гипервизоре.
+- name: Enable the UniFi OS Server service
+  ansible.builtin.systemd_service:
+    name: uosserver.service
+    enabled: true
+    state: started
+  when: unifi_os_server_config.stat.exists or not ansible_check_mode
+  register: unifi_os_server_service
+
+# Confirm the local port without accepting untrusted TLS certificates.
+# Проверить локальный порт без принятия недоверенных TLS-сертификатов.
+- name: Wait for the local web listener
+  ansible.builtin.wait_for:
+    host: "127.0.0.1"
+    port: "{{ unifi_os_server_ui_port }}"
+    timeout: 300
+  when: not ansible_check_mode
+
+# Report only the installation or service transition.
+# Сообщить только об установке или изменении службы.
+- name: Report UniFi OS Server changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} UniFi OS Server."
+  when:
+    - unifi_os_server_debug_mode | bool
+    - >-
+      (unifi_os_server_install is defined and unifi_os_server_install.changed) or
+      (unifi_os_server_service is defined and unifi_os_server_service.changed) or
+      (ansible_check_mode and unifi_os_server_config is defined and not unifi_os_server_config.stat.exists)
+  tags: [debug]
