@@ -37,6 +37,7 @@ There is no automatic rollback. If management access is lost, recovery is physic
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `mikrotik_swos_host` | string | yes | `null` | Switch IPv4 address or HTTP URL. |
+| `mikrotik_swos_allow_empty_check` | boolean | no | `false` | Permit an explicit empty value only for read-only check mode. Missing keys always fail. |
 | `mikrotik_swos_username` | string | no | `"admin"` | SwOS administrative user. |
 | `mikrotik_swos_configuration` | dictionary | yes | `null` | Complete caller-supplied `system`, `ports`, `port_vlans`, and `vlans` configuration; real values never belong in role defaults. |
 | `mikrotik_swos_expected_model` | string | no | `"CSS326-24G-2S+"` | Exact allowed model. |

@@ -1,5 +1,8 @@
 # mikrotik_swos
 
+Пустой пароль допустим только в check mode по явному разрешению.
+An empty password requires explicit opt-in and check mode.
+
 ## Русский
 
 Роль декларативно настраивает MikroTik CSS326 под классическим SwOS через парольный HTTP Digest с Ansible-контроллера, без SSH к коммутатору, создаёт обязательный `.swb` backup перед реальным исправлением drift и получает реальное состояние портов/VLAN только от вызывающего проекта.

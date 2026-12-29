@@ -37,6 +37,7 @@
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `mikrotik_swos_host` | string | yes | `null` | IPv4-адрес или HTTP URL коммутатора. |
+| `mikrotik_swos_allow_empty_check` | boolean | нет | `false` | Разрешить явно пустое значение только при чтении в check mode. Отсутствующий ключ всегда запрещён. |
 | `mikrotik_swos_username` | string | no | `"admin"` | Административный пользователь SwOS. |
 | `mikrotik_swos_configuration` | dictionary | yes | `null` | Полная внешняя целевая конфигурация `system`, `ports`, `port_vlans`, `vlans`; реальные значения не входят в defaults роли. |
 | `mikrotik_swos_expected_model` | string | no | `"CSS326-24G-2S+"` | Точная допустимая модель. |

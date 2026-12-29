@@ -4,6 +4,8 @@
 - name: Assert required MikroTik SwOS variables are defined
   ansible.builtin.assert:
     that:
+      - mikrotik_swos_username is string and mikrotik_swos_username | trim | length > 0
+      - mikrotik_swos_allow_empty_check is boolean
       - mikrotik_swos_host is string
       - (mikrotik_swos_host | trim | length) > 0
       - mikrotik_swos_configuration is mapping
@@ -23,8 +25,9 @@
         and vault_mikrotik_swos_passwords is mapping
         and inventory_hostname in vault_mikrotik_swos_passwords
         and vault_mikrotik_swos_passwords[inventory_hostname] is string
-        and (vault_mikrotik_swos_passwords[inventory_hostname]
-        | trim | length) > 0
+        and ((vault_mikrotik_swos_passwords[inventory_hostname] | trim | length) > 0
+        or (ansible_check_mode and mikrotik_swos_allow_empty_check
+        and vault_mikrotik_swos_passwords[inventory_hostname] == ''))
       - >-
         ansible_check_mode
         or (
@@ -35,6 +38,7 @@
       Required MikroTik SwOS inputs are missing, or a real run was attempted
       without both network-change and recovery-access confirmations
     quiet: true
+  no_log: true
 
 # Reconcile the switch through the role-local module without exposing HTTP credentials
 # Сверка и настройка коммутатора локальным модулем без раскрытия HTTP-учётных данных

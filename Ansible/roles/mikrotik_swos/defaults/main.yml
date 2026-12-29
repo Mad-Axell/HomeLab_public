@@ -10,6 +10,10 @@ mikrotik_swos_host: null
 # Строка. Имя административного пользователя SwOS
 mikrotik_swos_username: "admin"
 
+# Boolean. Permit an explicitly empty password only during a read-only check.
+# Логическое значение. Допустить явно пустой пароль только для чтения в check mode.
+mikrotik_swos_allow_empty_check: false
+
 # Dictionary or null. Required caller-supplied desired System, Link, VLAN, and VLANs configuration; never store real device state in role defaults
 # Словарь или null. Обязательная внешняя целевая конфигурация System, Link, VLAN и VLANs; реальные настройки устройств не хранятся в defaults роли
 mikrotik_swos_configuration: null
