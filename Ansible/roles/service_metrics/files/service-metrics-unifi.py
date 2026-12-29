@@ -65,7 +65,9 @@ def main():
         cookies = SimpleCookie()
         for header, value in response.getheaders():
             if header.lower() == "set-cookie":
-                cookies.load(value)
+                # Older Python versions reject the Partitioned attribute.
+                # Only the name-value pair belongs in the Cookie request header.
+                cookies.load(value.split(";", 1)[0])
         if not cookies:
             raise ValueError("Controller did not issue a session")
         headers["Cookie"] = "; ".join(f"{key}={item.coded_value}" for key, item in cookies.items())
