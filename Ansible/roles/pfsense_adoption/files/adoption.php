@@ -40,11 +40,16 @@ function native_plan($config, $network, $records, $option, $stage) {
     }
     $opts = array_filter($s['option-data'] ?? [], fn($o) =>
         ($o['code'] ?? null) == 43 || ($o['name'] ?? '') === 'vendor-encapsulated-options');
-    if (!$opts && $stage) $s['option-data'][] = $option;
-    else {
+    $sub = array_filter($s['option-data'] ?? [], fn($o) =>
+        ($o['space'] ?? '') === 'vendor-encapsulated-options-space');
+    if (!$opts && !$sub && $stage) {
+        foreach ($option as $entry) $s['option-data'][] = $entry;
+    } else {
         $o = reset($opts);
-        ensure_ok(count($opts) === 1 && !($o['csv-format'] ?? true)
-            && strtolower(str_replace(':','',$o['data'])) === strtolower(str_replace(':','',$option['data'])),
+        $child = reset($sub);
+        ensure_ok(count($opts) === 1 && count($sub) === 1 && ($o['always-send'] ?? false)
+            && ($o['data'] ?? '') === '' && ($child['code'] ?? 0) === 1 && !($child['csv-format'] ?? true)
+            && strtoupper(str_replace(':','',$child['data'])) === str_replace(':','',$option[1]['data']),
             'Native option mismatch');
     }
     return $config;
@@ -149,8 +154,12 @@ function reconcile($args) {
         ensure_ok($records && count(array_unique(array_column($records,$k))) === count($records),'Duplicate device');
     $hex = '01:04:'.strtoupper(implode(':',str_split(bin2hex(inet_pton($ip)),2)));
     ensure_ok($hex === strtoupper($p['option43']), 'Controller option mismatch');
-    $opt = ['code'=>43,'csv-format'=>false,'data'=>$hex,'always-send'=>true];
-    $data = ['option-data'=>[$opt]];
+    // Kea 3 uses an empty option 43 container and a typed suboption payload.
+    $opt = [
+        ['code'=>43,'always-send'=>true],
+        ['code'=>1,'space'=>'vendor-encapsulated-options-space','csv-format'=>false,'data'=>substr($hex,6)]
+    ];
+    $data = ['option-data'=>$opt];
     ensure_ok(empty($before[$custom]) || json_decode(base64_decode($before[$custom]),true) == $data, 'Existing custom options');
     $after[$custom] = base64_encode(json_encode($data));
     $matches = array_filter($before[$aliases],fn($a)=>$a['name']===$alias);
