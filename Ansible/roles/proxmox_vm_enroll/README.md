@@ -1,5 +1,8 @@
 # proxmox_vm_enroll
 
+Временный доступ одного устройства можно добавить и снять отдельно.
+One temporary device exception can be added and removed independently.
+
 Отдельный режим добавляет разрешения для заданных IPv4 работающей VM.
 An independent mode adds explicit IPv4 peer permits to a running VM.
 

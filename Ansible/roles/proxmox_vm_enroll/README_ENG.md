@@ -1,5 +1,15 @@
 # proxmox_vm_enroll
 
+## Temporary source
+
+With peers_only and the complete baseline already installed, pass an optional
+map under `proxmox_vm_enroll_peers` such as
+`temporary: {source: "192.168.44.20", state: present}`. Empty by default.
+Adds one private IPv4 outside the VM subnet for the same services without arping.
+Pass absent for removal. Checks the active chain after applying and leaves
+established sessions alone. Check mode only predicts changes. Regular deployment
+stops on drift while the permit exists.
+
 Enroll a staged Proxmox NoCloud VM with SSH attestation over the serial console.
 
 ## Requirements and changes

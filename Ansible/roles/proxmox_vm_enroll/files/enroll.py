@@ -143,8 +143,9 @@ OUT DROP
     peers = cfg.get("peers", {})
     permits, active = [], []
     subnet = ipaddress.IPv4Network(f"{addr}/{cfg['prefix']}", strict=False)
+    temporary = peers.get("temporary", {})
     if peers:
-        require(set(peers) == {"sources", "services"} and peers["sources"] and peers["services"],
+        require(set(peers) - {"temporary"} == {"sources", "services"} and peers["sources"] and peers["services"],
                 "Missing peer addresses or ports")
         for value in peers["sources"]:
             peer = ipaddress.IPv4Address(value)
@@ -157,14 +158,32 @@ OUT DROP
                 active.append(f"-A tap{vm}i0-IN -s {peer}/32 -d {addr}/32 -p {proto} -m {proto} --dport {number} -j ACCEPT")
         require(len(set(permits)) == len(permits), "Duplicate peer")
     extended = candidate.replace("IN DROP\n", "\n".join(permits + ["IN DROP\n"]))
+    allowed = (candidate, extended)
+    forbidden = []
+    if temporary:
+        require(cfg.get("peers_only") and set(temporary) == {"source", "state"}
+                and temporary["state"] in ("present", "absent"), "Invalid temporary permit")
+        peer = ipaddress.IPv4Address(temporary["source"])
+        require(peer not in subnet and peer.is_private and not peer.is_reserved
+                and not peer.is_loopback and not peer.is_link_local and not peer.is_unspecified
+                and str(peer) not in (src, admin, dns, gw, cfg["recovery"]), "Invalid temporary source")
+        extra = []
+        for proto, number in peers["services"].items():
+            extra.append(f"IN ACCEPT -i net0 -source {peer}/32 -dest {addr}/32 -p {proto} -dport {number}")
+            line = f"-A tap{vm}i0-IN -s {peer}/32 -d {addr}/32 -p {proto} -m {proto} --dport {number} -j ACCEPT"
+            (active if temporary["state"] == "present" else forbidden).append(line)
+        staged = extended.replace("IN DROP\n", "\n".join(extra + ["IN DROP\n"]))
+        allowed = (extended, staged)
+        if temporary["state"] == "present":
+            extended = staged
     if cfg.get("peers_only"):
-        require(permits and not stopped and not down and old in (candidate, extended)
+        require(permits and not stopped and not down and old in allowed
                 and run("qm", "status", vm) == "status: running"
                 and re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", pin.read_text().strip()),
                 "Expected running enrolled VM with base or complete policy")
         verify_firewall()
         if old != extended:
-            for value in peers["sources"]:
+            for value in ([] if temporary else peers["sources"]):
                 run("arping", "-D", "-c", "2", "-w", "3", "-I", bridge, value)
             actions.append("peer permits")
         if apply or not actions:
@@ -175,7 +194,7 @@ OUT DROP
                 for _ in range(15):
                     lines = run("iptables-save", "-t", "filter").splitlines()
                     drop = lines.index(f"-A tap{vm}i0-IN -j DROP")
-                    if all(line in lines[:drop] for line in active):
+                    if all(line in lines[:drop] for line in active) and not set(forbidden).intersection(lines):
                         break
                     time.sleep(1)
                 else:

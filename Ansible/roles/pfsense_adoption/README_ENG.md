@@ -1,5 +1,18 @@
 # pfsense_adoption
 
+## Temporary adoption of a single device
+
+Optional map `pfsense_adoption_plan.temporary`, empty by default.
+Example within an existing plan — `temporary: {device: radio, source: "198.51.100.10", scope: lan, tcp: 8080, udp: 3478, state: present}`.
+Requires the applied base plan, a name from devices, an out-of-pool IPv4 on a
+different scope and two port numbers. The handler tests Kea and pfctl, writes
+one static map with per-host option 43, reloads DHCP and installs two exact
+permits in an unused userrules/ansible_adoption anchor. Other rules and subnet
+options remain unchanged. Verifies the result and attempts rollback on failure.
+Without apply or in --check only validation runs. Apply state: absent to remove
+before returning to normal mode. The PF anchor is volatile. Recheck after restart.
+The reservation persists. No automatic expiry or existing state termination.
+
 ## Actions, requirements and dependencies
 
 Requires root on pfSense 2.9, PHP, pfctl and active Kea DHCPv4 with one pool on the selected interface, native JSON and control socket. No role secrets. The existing host alias must contain one matching IPv4 in both configuration and live PF. Review consumers before running.
