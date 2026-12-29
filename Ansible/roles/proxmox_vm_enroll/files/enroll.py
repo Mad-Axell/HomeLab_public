@@ -144,8 +144,10 @@ OUT DROP
     permits, active = [], []
     subnet = ipaddress.IPv4Network(f"{addr}/{cfg['prefix']}", strict=False)
     temporary = peers.get("temporary", {})
+    ssh = peers.get("bootstrap_ssh", {})
+    outbound = []
     if peers:
-        require(set(peers) - {"temporary"} == {"sources", "services"} and peers["sources"] and peers["services"],
+        require(set(peers) - {"temporary", "bootstrap_ssh"} == {"sources", "services"} and peers["sources"] and peers["services"],
                 "Missing peer addresses or ports")
         for value in peers["sources"]:
             peer = ipaddress.IPv4Address(value)
@@ -176,6 +178,18 @@ OUT DROP
         allowed = (extended, staged)
         if temporary["state"] == "present":
             extended = staged
+    if ssh:
+        require(cfg.get("peers_only") and set(ssh) == {"destination", "state"}
+                and ssh["state"] in ("present", "absent") and ssh["destination"] in peers["sources"],
+                "Invalid bootstrap SSH peer")
+        dest = str(ipaddress.IPv4Address(ssh["destination"]))
+        rule = f"OUT ACCEPT -i net0 -source {addr}/32 -dest {dest}/32 -p tcp -dport 22"
+        line = f"-A tap{vm}i0-OUT -s {addr}/32 -d {dest}/32 -p tcp -m tcp --dport 22 -g PVEFW-SET-ACCEPT-MARK"
+        (outbound if ssh["state"] == "present" else forbidden).append(line)
+        staged = extended.replace("\nOUT DROP\n", f"\n{rule}\nOUT DROP\n")
+        allowed = (extended, staged)
+        if ssh["state"] == "present":
+            extended = staged
     if cfg.get("peers_only"):
         require(permits and not stopped and not down and old in allowed
                 and run("qm", "status", vm) == "status: running"
@@ -183,7 +197,7 @@ OUT DROP
                 "Expected running enrolled VM with base or complete policy")
         verify_firewall()
         if old != extended:
-            for value in ([] if temporary else peers["sources"]):
+            for value in ([] if temporary or ssh else peers["sources"]):
                 run("arping", "-D", "-c", "2", "-w", "3", "-I", bridge, value)
             actions.append("peer permits")
         if apply or not actions:
@@ -194,14 +208,17 @@ OUT DROP
                 for _ in range(15):
                     lines = run("iptables-save", "-t", "filter").splitlines()
                     drop = lines.index(f"-A tap{vm}i0-IN -j DROP")
-                    if all(line in lines[:drop] for line in active) and not set(forbidden).intersection(lines):
+                    out_drop = lines.index(f"-A tap{vm}i0-OUT -j DROP") if ssh else 0
+                    if (all(line in lines[:drop] for line in active)
+                            and all(line in lines[:out_drop] for line in outbound)
+                            and not set(forbidden).intersection(lines)):
                         break
                     time.sleep(1)
                 else:
                     raise ValueError("Missing live VM peer rules")
                 require(guest.read_text() == extended, "Concurrent firewall change")
             except Exception:
-                if apply and actions and guest.read_text() == extended:
+                if apply and actions and ssh.get("state") != "absent" and guest.read_text() == extended:
                     publish(guest, extended, old)
                     verify_firewall()
                 raise

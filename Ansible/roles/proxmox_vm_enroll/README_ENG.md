@@ -1,5 +1,17 @@
 # proxmox_vm_enroll
 
+## Outbound SSH during adoption
+
+With peers_only enabled, optionally set `proxmox_vm_enroll_peers.bootstrap_ssh`
+to `{destination: "192.168.44.20", state: present}` (empty map by default).
+The destination must be one of the registered sources. All inbound rules,
+including any requested temporary source, must already match. Verify the device
+identity separately. No DAD probe is sent. Only one VM-to-peer TCP 22 rule
+is added. Run again with state absent immediately after the attempt, even on
+failure. There is no automatic expiration. Removal does not restore access
+on verification failure or terminate existing sessions. Apply checks the
+live outbound chain. Check mode predicts the change without publishing.
+
 ## Temporary source
 
 With peers_only and the complete baseline already installed, pass an optional

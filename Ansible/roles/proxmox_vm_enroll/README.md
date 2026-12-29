@@ -1,5 +1,8 @@
 # proxmox_vm_enroll
 
+В режиме peers_only можно временно разрешить исходящий SSH к одному устройству из списка.
+In peers_only mode, allow outbound SSH to a single listed peer until explicitly removed.
+
 Временный доступ одного устройства можно добавить и снять отдельно.
 One temporary device exception can be added and removed independently.
 

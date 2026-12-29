@@ -10,6 +10,8 @@
       - proxmox_vm_enroll_recovery_address is none or proxmox_vm_enroll_recovery_address is string
       - proxmox_vm_enroll_ui_port is integer
       - proxmox_vm_enroll_peers is mapping
+      - proxmox_vm_enroll_peers.get('bootstrap_ssh', {}) is mapping
+      - not proxmox_vm_enroll_peers.get('bootstrap_ssh') or proxmox_vm_enroll_peers_only
       - proxmox_vm_enroll_peers_only is boolean
       - not proxmox_vm_enroll_peers_only or proxmox_vm_enroll_peers | length > 0
       - proxmox_vm_enroll_login | length > 0
