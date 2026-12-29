@@ -190,7 +190,7 @@ function pilot($p, $args, $apply, $rev, $opt) {
         fwrite($file,"pass in quick on $real inet proto $proto from $src to $dest port $port keep state (if-bound)\n");
     }
     fflush($file);
-    $target = '-R -f '.escapeshellarg(stream_get_meta_data($file)['uri']);
+    $target = '-o none -R -f '.escapeshellarg(stream_get_meta_data($file)['uri']);
     $rules = pilot_rules('-nv '.$target);
     $old = pilot_rules('-sr');
     ensure_ok(count($rules)===2 && (!$old || $old===$rules),'Anchor drift');
