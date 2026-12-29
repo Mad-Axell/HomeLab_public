@@ -9,6 +9,9 @@
       - proxmox_vm_enroll_admin_host in hostvars
       - proxmox_vm_enroll_recovery_address is none or proxmox_vm_enroll_recovery_address is string
       - proxmox_vm_enroll_ui_port is integer
+      - proxmox_vm_enroll_peers is mapping
+      - proxmox_vm_enroll_peers_only is boolean
+      - not proxmox_vm_enroll_peers_only or proxmox_vm_enroll_peers | length > 0
       - proxmox_vm_enroll_login | length > 0
       - vault_proxmox_vm_enroll_public_key | default('') | length > 32
       - hostvars[proxmox_vm_enroll_target_host].proxmox.type == 'vm'
@@ -35,6 +38,7 @@
           'ip': proxmox_vm_enroll_vm.ansible_host, 'name': proxmox_vm_enroll_target_host,
           'src': proxmox_vm_enroll_ctl.ansible_host, 'admin': hostvars[proxmox_vm_enroll_admin_host].ansible_host,
           'recovery': proxmox_vm_enroll_recovery_address,
+          'peers': proxmox_vm_enroll_peers, 'peers_only': proxmox_vm_enroll_peers_only,
           'dns': proxmox_vm_enroll_vm.network.dns_servers[0], 'gw': proxmox_vm_enroll_vm.network.gateway,
           'prefix': proxmox_vm_enroll_vm.network.prefix, 'bridge': proxmox_vm_enroll_vm.network.bridge,
           'mac': proxmox_vm_enroll_vm.network.mac, 'disk': proxmox_vm_enroll_vm.proxmox_vm_disk_size,
@@ -62,7 +66,7 @@
 # Compare the SSH public key with the fingerprint seen on the serial console.
 # Сверить публичный ключ SSH с отпечатком последовательной консоли.
 - name: Authenticate the new SSH host key
-  when: not ansible_check_mode
+  when: not ansible_check_mode and not proxmox_vm_enroll_peers_only
   delegate_to: localhost
   become: false
   block:
@@ -112,7 +116,9 @@
 # Показать изменение без ключа и вывода консоли.
 - name: Report VM enrollment changes
   ansible.builtin.debug:
-    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} VM enrollment and SSH trust."
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}
+      {{ 'VM peer firewall rules' if proxmox_vm_enroll_peers_only else 'VM enrollment and SSH trust' }}.
   when:
     - proxmox_vm_enroll_debug_mode | bool
     - >-

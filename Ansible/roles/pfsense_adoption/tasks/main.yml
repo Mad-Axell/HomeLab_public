@@ -1,0 +1,47 @@
+---
+# Check the external inputs before staging a native candidate.
+# Проверить внешние параметры до подготовки конфигурации.
+- name: Validate controller discovery settings
+  ansible.builtin.assert:
+    that:
+      - pfsense_adoption_plan is mapping
+      - pfsense_adoption_plan.devices | length > 0
+      - pfsense_adoption_previous is string
+      - pfsense_adoption_apply is boolean
+    quiet: true
+
+# Run the native DHCP validator without publishing the candidate.
+# Запустить штатную проверку DHCP без публикации конфигурации.
+- name: Validate DHCP reservations and the controller alias
+  ansible.builtin.script:
+    cmd: >-
+      adoption.php check
+      {{ pfsense_adoption_plan | to_json | b64encode | quote }}
+      {{ pfsense_adoption_previous | quote }}
+    executable: /usr/local/bin/php
+  check_mode: false
+  register: pfsense_adoption_result
+  changed_when: "'ADOPTION CHANGE' in pfsense_adoption_result.stdout"
+  failed_when: >-
+    pfsense_adoption_result.rc != 0 or
+    ('ADOPTION CHANGE' not in pfsense_adoption_result.stdout and
+    'ADOPTION CURRENT' not in pfsense_adoption_result.stdout)
+  notify: Publish verified DHCP and alias changes
+
+# Finish the transaction before reporting a change.
+# Завершить транзакцию до сообщения об изменениях.
+- name: Finish controller discovery update
+  ansible.builtin.meta: flush_handlers
+
+# Report only the planned resources.
+# Вывести только типы изменяемых ресурсов.
+- name: Report the controller discovery change
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'WOULD CHANGE' if ansible_check_mode or not pfsense_adoption_apply else 'CHANGED' }}
+      controller discovery settings for {{ pfsense_adoption_plan.devices | length }} devices.
+  when:
+    - pfsense_adoption_debug_mode | bool
+    - pfsense_adoption_result is defined
+    - pfsense_adoption_result.changed
+  tags: [debug]

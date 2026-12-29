@@ -24,6 +24,10 @@ Validates inputs, state, current firewall compilation and IP via DAD without pub
 | `proxmox_vm_enroll_ui_port` | int | `null` | Admin HTTPS port |
 | `proxmox_vm_enroll_login` | str | `"debian"` | Cloud image SSH user |
 | `proxmox_vm_enroll_debug_mode` | bool | `false` | Report changes |
+| `proxmox_vm_enroll_peers` | dict | `{}` | sources list of IPv4 addresses and services mapping tcp and/or udp to ports |
+| `proxmox_vm_enroll_peers_only` | bool | false | Add only the complete peer permits to an enrolled running VM |
+
+Normal enrollment accepts an installed complete permit set but does not publish it on first boot. Peer-only mode requires an existing pinned running guest, exact baseline or final policy, iptables-save and free source addresses via arping before adding rules. Only <VMID>.fw changes. Inserts one /32 per source and service before IN DROP, checks compilation and the tap chain and attempts rollback on failure. No VM startup or SSH changes. Check cannot test live enforcement of new rules.
 
 ## Usage
 

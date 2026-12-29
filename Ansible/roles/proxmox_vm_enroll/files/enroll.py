@@ -140,7 +140,57 @@ OUT DROP
         require(recovery not in (addr, src, admin), "Duplicate recovery source")
         permit = f"IN ACCEPT -i net0 -source {recovery}/32 -dest {addr}/32 -p tcp -dport {port}"
         candidate = candidate.replace("\nIN DROP\n", f"\n{permit}\nIN DROP\n")
-    require(old == candidate or (old is None and stopped), "Unmanaged or changed VM firewall")
+    peers = cfg.get("peers", {})
+    permits, active = [], []
+    subnet = ipaddress.IPv4Network(f"{addr}/{cfg['prefix']}", strict=False)
+    if peers:
+        require(set(peers) == {"sources", "services"} and peers["sources"] and peers["services"],
+                "Missing peer addresses or ports")
+        for value in peers["sources"]:
+            peer = ipaddress.IPv4Address(value)
+            require(peer in subnet and peer not in (subnet.network_address, subnet.broadcast_address)
+                    and str(peer) not in (src, admin, addr, dns, gw, cfg["recovery"]), "Invalid peer")
+            for proto, number in peers["services"].items():
+                require(proto in ("tcp", "udp") and type(number) is int and 0 < number < 65536
+                        and number not in (22, port), "Invalid peer service")
+                permits.append(f"IN ACCEPT -i net0 -source {peer}/32 -dest {addr}/32 -p {proto} -dport {number}")
+                active.append(f"-A tap{vm}i0-IN -s {peer}/32 -d {addr}/32 -p {proto} -m {proto} --dport {number} -j ACCEPT")
+        require(len(set(permits)) == len(permits), "Duplicate peer")
+    extended = candidate.replace("IN DROP\n", "\n".join(permits + ["IN DROP\n"]))
+    if cfg.get("peers_only"):
+        require(permits and not stopped and not down and old in (candidate, extended)
+                and run("qm", "status", vm) == "status: running"
+                and re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", pin.read_text().strip()),
+                "Expected running enrolled VM with base or complete policy")
+        verify_firewall()
+        if old != extended:
+            for value in peers["sources"]:
+                run("arping", "-D", "-c", "2", "-w", "3", "-I", bridge, value)
+            actions.append("peer permits")
+        if apply or not actions:
+            try:
+                if apply and actions:
+                    publish(guest, old, extended)
+                    verify_firewall()
+                for _ in range(15):
+                    lines = run("iptables-save", "-t", "filter").splitlines()
+                    drop = lines.index(f"-A tap{vm}i0-IN -j DROP")
+                    if all(line in lines[:drop] for line in active):
+                        break
+                    time.sleep(1)
+                else:
+                    raise ValueError("Missing live VM peer rules")
+                require(guest.read_text() == extended, "Concurrent firewall change")
+            except Exception:
+                if apply and actions and guest.read_text() == extended:
+                    publish(guest, extended, old)
+                    verify_firewall()
+                raise
+        print("changed" if actions else "unchanged")
+        return
+    require(old in (candidate, extended) or (old is None and stopped), "Unmanaged or changed VM firewall")
+    if old == extended:
+        candidate = extended
     before = confirm.read_text()
     rule = f"OUT ACCEPT -i net0 -source {src}/32 -dest {addr}/32 -p tcp -dport 22"
     anchor = "\nOUT DROP -i net0 -dest 10.0.0.0/8\n"

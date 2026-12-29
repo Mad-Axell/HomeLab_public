@@ -1,0 +1,15 @@
+---
+# Revalidate and publish the exact staged revision with rollback on failure.
+# Повторно проверить ревизию и применить с откатом при ошибке.
+- name: Publish verified DHCP and alias changes
+  ansible.builtin.script:
+    cmd: >-
+      adoption.php apply
+      {{ pfsense_adoption_plan | to_json | b64encode | quote }}
+      {{ pfsense_adoption_previous | quote }}
+      {{ (pfsense_adoption_result.stdout | regex_search('[a-f0-9]{64}')) | quote }}
+    executable: /usr/local/bin/php
+  register: pfsense_adoption_publish
+  changed_when: "'ADOPTION APPLIED' in pfsense_adoption_publish.stdout"
+  failed_when: pfsense_adoption_publish.rc != 0 or 'ADOPTION APPLIED' not in pfsense_adoption_publish.stdout
+  when: pfsense_adoption_apply and not ansible_check_mode

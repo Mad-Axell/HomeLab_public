@@ -1,0 +1,16 @@
+---
+# Dictionary. IPv4 controller, DHCP scope, option43 and static device bindings.
+# Словарь. IPv4 контроллера, интерфейс DHCP, опция 43 и адреса оборудования.
+pfsense_adoption_plan: null
+
+# String. Expected previous controller IPv4 for the alias transition.
+# Строка. Ожидаемый прежний IPv4 контроллера для смены адреса алиаса.
+pfsense_adoption_previous: null
+
+# Boolean. Publish after successful validation outside check mode.
+# Логический. Применить после проверки вне режима check.
+pfsense_adoption_apply: false
+
+# Boolean. Show a short change summary.
+# Логический. Показать краткий итог изменений.
+pfsense_adoption_debug_mode: false

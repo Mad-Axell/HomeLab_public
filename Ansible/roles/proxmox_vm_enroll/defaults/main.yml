@@ -28,6 +28,14 @@ proxmox_vm_enroll_login: "debian"
 # bool: Отчёт об изменениях.
 proxmox_vm_enroll_debug_mode: false
 
+# Dictionary. Source IPv4 list and TCP/UDP services for explicit peer access.
+# Словарь. IPv4 источников и сервисы TCP/UDP для точечного доступа.
+proxmox_vm_enroll_peers: {}
+
+# Boolean. Restrict changes to adding peer permits on a running enrolled VM.
+# Логический. Разрешить только добавление правил на работающей проверенной VM.
+proxmox_vm_enroll_peers_only: false
+
 # dict: VM inventory profile.
 # dict: Профиль VM из inventory.
 proxmox_vm_enroll_vm: "{{ hostvars[proxmox_vm_enroll_target_host] }}"
