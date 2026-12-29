@@ -1,0 +1,96 @@
+---
+# Check both endpoints before creating an identity.
+# Проверить оба узла до создания ключа.
+- name: Validate the firewall metrics endpoints
+  ansible.builtin.assert:
+    that:
+      - pfsense_metrics_key_collector is string
+      - pfsense_metrics_key_collector in hostvars
+      - pfsense_metrics_key_collector != inventory_hostname
+      - hostvars[pfsense_metrics_key_collector].ansible_host is match('^[0-9.]+$')
+      - ansible_host is match('^[0-9.]+$')
+      - pfsense_metrics_key_state in ['present', 'absent']
+    quiet: true
+
+# Keep the private key local to the Linux collector.
+# Создать закрытый ключ только на сборщике Linux.
+- name: Create the collector identity without rotating an existing key
+  community.crypto.openssh_keypair:
+    path: /etc/service-metrics-pf_ed25519
+    type: ed25519
+    regenerate: never
+    owner: root
+    group: root
+    mode: "0600"
+    comment: "service-metrics-pf"
+  delegate_to: "{{ pfsense_metrics_key_collector }}"
+  when: pfsense_metrics_key_state == 'present'
+  no_log: true
+  diff: false
+  register: pfsense_metrics_key_pair
+
+# Use the host identity from the verified administrative connection.
+# Получить ключ хоста через проверенное административное соединение.
+- name: Read the firewall public host key
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  when: pfsense_metrics_key_state == 'present'
+  register: pfsense_metrics_key_host
+  no_log: true
+
+# Use an isolated trust file for the single read-only command.
+# Закрепить ключ сервера отдельно для единственной команды чтения.
+- name: Pin the firewall host key on the collector
+  ansible.builtin.copy:
+    content: "{{ ansible_host }} {{ (pfsense_metrics_key_host.content | b64decode).split()[:2] | join(' ') }}\n"
+    dest: /etc/service-metrics-pf_hosts
+    mode: "0600"
+    owner: root
+    group: root
+  delegate_to: "{{ pfsense_metrics_key_collector }}"
+  when: pfsense_metrics_key_state == 'present'
+  no_log: true
+  diff: false
+  register: pfsense_metrics_key_trust
+
+# Publish just the public key with source and forced-command restrictions.
+# Опубликовать только открытый ключ с ограничениями адреса и команды.
+- name: Reconcile the restricted firewall key
+  ansible.builtin.script:
+    cmd: >-
+      authorize.php {{ 'check' if ansible_check_mode else 'apply' }}
+      {{ pfsense_metrics_key_state }} {{ hostvars[pfsense_metrics_key_collector].ansible_host | quote }}
+      {{ (pfsense_metrics_key_pair.public_key | default('') | b64encode) | quote }}
+    executable: /usr/local/bin/php
+  check_mode: false
+  no_log: true
+  diff: false
+  register: pfsense_metrics_key_result
+  changed_when: "'CHANGE' in pfsense_metrics_key_result.stdout"
+
+# Install the guarded reader without enabling any timer.
+# Установить сборщик с остановкой при ошибке без запуска таймера.
+- name: Install the single-session metrics reader
+  ansible.builtin.copy:
+    src: reader.py
+    dest: /usr/local/bin/service-metrics-pf
+    owner: root
+    group: root
+    mode: "0700"
+  delegate_to: "{{ pfsense_metrics_key_collector }}"
+  when: pfsense_metrics_key_state == 'present'
+  register: pfsense_metrics_key_reader
+
+# Report changes without disclosing keys or connection settings.
+# Сообщить об изменениях без ключей и параметров входа.
+- name: Report firewall metrics key changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} restricted firewall metrics access."
+  when:
+    - pfsense_metrics_key_debug_mode | bool
+    - >-
+      (pfsense_metrics_key_pair is defined and pfsense_metrics_key_pair.changed) or
+      (pfsense_metrics_key_trust is defined and pfsense_metrics_key_trust.changed) or
+      (pfsense_metrics_key_result is defined and pfsense_metrics_key_result.changed) or
+      (pfsense_metrics_key_reader is defined and pfsense_metrics_key_reader.changed)
+  tags: [debug]

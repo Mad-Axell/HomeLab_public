@@ -1,0 +1,12 @@
+---
+# String or null. Inventory alias of the Linux collector.
+# Строка или null. Имя сборщика Linux в inventory.
+pfsense_metrics_key_collector: null
+
+# String. Present authorizes the restricted key, absent revokes it.
+# Строка. Present разрешает ограниченный ключ, absent отзывает его.
+pfsense_metrics_key_state: "present"
+
+# Boolean. Report only changes without showing key material.
+# Логическое значение. Показать изменения без содержимого ключей.
+pfsense_metrics_key_debug_mode: false
