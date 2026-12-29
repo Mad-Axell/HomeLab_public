@@ -14,6 +14,12 @@
          + [service_metrics_profile.service]) | unique | length
         == (service_metrics_profile.companions | default([]) | length + 1)
       - service_metrics_profile.probes | default([]) | length + service_metrics_profile.mounts | default([]) | length > 0
+      - >-
+        not service_metrics_unifi_probe_enabled or
+        (vault_service_metrics_unifi_username | default('') is string and
+         vault_service_metrics_unifi_username | default('') | length > 0 and
+         vault_service_metrics_unifi_password | default('') is string and
+         vault_service_metrics_unifi_password | default('') | length > 0)
       - service_metrics_textfile_directory is match('^/')
     quiet: true
   no_log: true

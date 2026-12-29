@@ -1,5 +1,7 @@
 # node_exporter
 
+При автономной подготовке пакета отключите `node_exporter_manage_packages`. В таком check mode роль проверяет аргументы и пропускает управление службой.
+
 Роль устанавливает `prometheus-node-exporter` из пакетов Debian на любой
 наблюдаемый хост и управляет его аргументами через
 `/etc/default/prometheus-node-exporter`. Аналог `zabbix_agent` для стека
@@ -35,6 +37,7 @@ Prometheus: сервер, настраиваемый ролью `prometheus`, о
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `node_exporter_debug_mode` | boolean | no | `false` | Показывать сводку после значимых изменений. |
+| `node_exporter_manage_packages` | boolean | нет | `true` | Установка через APT. |
 | `node_exporter_packages` | list | no | `["prometheus-node-exporter"]` | Устанавливаемые пакеты. |
 | `node_exporter_defaults_path` | string | no | `"/etc/default/prometheus-node-exporter"` | Environment-файл `$ARGS`, которым роль владеет целиком. |
 | `node_exporter_listen_address` | string | no | `"0.0.0.0"` | Адрес прослушивания endpoint `/metrics`. |

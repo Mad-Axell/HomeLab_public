@@ -1,5 +1,7 @@
 # node_exporter
 
+For an offline package, disable `node_exporter_manage_packages`. In that check mode the role previews arguments and skips service management.
+
 The role installs `prometheus-node-exporter` from the Debian packages on any
 monitored host and manages its arguments through
 `/etc/default/prometheus-node-exporter`. It is the `zabbix_agent` counterpart
@@ -36,6 +38,7 @@ scrapes the `/metrics` endpoint on port 9100.
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `node_exporter_debug_mode` | boolean | no | `false` | Show a summary after significant changes. |
+| `node_exporter_manage_packages` | boolean | no | `true` | Install using APT. |
 | `node_exporter_packages` | list | no | `["prometheus-node-exporter"]` | Packages to install. |
 | `node_exporter_defaults_path` | string | no | `"/etc/default/prometheus-node-exporter"` | `$ARGS` environment file the role owns as a whole. |
 | `node_exporter_listen_address` | string | no | `"0.0.0.0"` | Listen address of the `/metrics` endpoint. |

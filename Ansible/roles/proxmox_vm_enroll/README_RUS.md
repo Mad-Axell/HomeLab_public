@@ -1,5 +1,7 @@
 # proxmox_vm_enroll
 
+В peers_only параметр `proxmox_vm_enroll_peers.scraper` задаёт один частный IPv4 вне подсети VM в `source` и `state` из present, absent или preserve для входящего TCP 9100. Изменение требует полной базовой политики без временных правил. Preserve сохраняет существующее разрешение.
+
 ## Исходящий SSH при принятии
 
 В режиме peers_only можно задать `proxmox_vm_enroll_peers.bootstrap_ssh`

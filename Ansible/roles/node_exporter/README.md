@@ -1,5 +1,9 @@
 # node_exporter
 
+При автономной подготовке пакета отключите `node_exporter_manage_packages`. В таком check mode роль проверяет аргументы и пропускает управление службой.
+
+For an offline package, disable `node_exporter_manage_packages`. In that check mode the role previews arguments and skips service management.
+
 ## Русский
 
 Устанавливает `prometheus-node-exporter` из пакетов Debian на любой наблюдаемый

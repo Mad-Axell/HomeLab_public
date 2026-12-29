@@ -1,5 +1,7 @@
 # unifi_monitoring
 
+Только для прежнего контроллера с MongoDB. Для UniFi OS используется [service_metrics](../service_metrics/README.md).
+
 Ставит на self-hosted контроллер UniFi один скрипт и один `UserParameter`, чтобы уже
 работающий там агент Zabbix отдавал всю опись устройств контроллера в виде JSON.
 
@@ -56,6 +58,8 @@ UniFi Network — в 10.4.57 её нет, — а поскольку конфиг
 | `unifi_monitoring_userparameter_path` | `/etc/zabbix/zabbix_agent2.d/20-unifi.conf` | Номер после drop-in роли `zabbix_agent` |
 | `unifi_monitoring_item_key` | `unifi.devices` | Обязан совпадать с мастер-элементом шаблона |
 | `unifi_monitoring_agent_user` | `zabbix` | От кого выполняется проверка |
+| `unifi_monitoring_agent_service` | `zabbix-agent2` | Служба обработчика |
+| `unifi_monitoring_debug_mode` | `false` | Сводка изменений |
 | `unifi_monitoring_verify` | `true` | Проверять, что пользователь агента реально получает данные |
 
 ## Шаблон, который это потребляет

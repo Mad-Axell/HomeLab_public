@@ -1,5 +1,7 @@
 # service_metrics
 
+The UniFi OS probe pins the certificate on every loopback connection, reads Network with a dedicated local read-only account and logs out. Pass JSON on stdin to `/usr/local/bin/service-metrics-unifi` with port, fingerprint (lowercase SHA-256), site, devices (alias to MAC), username and password from `vault_service_metrics_unifi_username` and `vault_service_metrics_unifi_password`. Both secrets are required when enabled. Missing devices report zero adoption and connected status. Zero clients is valid.
+
 Publishes local service observations, functional results and mount status in
 an atomic node_exporter textfile. The timer runs once a minute. Functional
 results are 1 for success, 0 for failure and 2 for a mixture of successes and

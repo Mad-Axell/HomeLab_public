@@ -1,5 +1,7 @@
 # proxmox_vm_enroll
 
+In peers_only, optional `proxmox_vm_enroll_peers.scraper` takes a private IPv4 `source` outside the VM subnet and a `state` of present, absent or preserve for inbound TCP 9100. Changes require the full peer policy without temporary rules. Preserve retains an existing permit.
+
 ## Outbound SSH during adoption
 
 With peers_only enabled, optionally set `proxmox_vm_enroll_peers.bootstrap_ssh`

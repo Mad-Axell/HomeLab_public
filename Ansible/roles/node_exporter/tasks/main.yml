@@ -24,6 +24,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+  when: node_exporter_manage_packages | bool
   register: node_exporter_package_result
 
 # The packaged unit expands $ARGS from this environment file, so the flags live
@@ -49,7 +50,7 @@
     state: "{{ node_exporter_service_state }}"
     enabled: "{{ node_exporter_service_enabled }}"
   register: node_exporter_service_result
-  when: not ansible_check_mode or not node_exporter_package_result.changed
+  when: not ansible_check_mode or (node_exporter_manage_packages and not node_exporter_package_result.changed)
 
 # Display a summary of the change.
 # Отображение сводки об изменении.
@@ -61,8 +62,8 @@
   when:
     - node_exporter_debug_mode | bool
     - >-
-      (node_exporter_package_result.changed | default(false) | bool)
-      or (node_exporter_config_result.changed | default(false) | bool)
-      or (node_exporter_service_result.changed | default(false) | bool)
+      (node_exporter_package_result is defined and node_exporter_package_result.changed | default(false) | bool)
+      or (node_exporter_config_result is defined and node_exporter_config_result.changed | default(false) | bool)
+      or (node_exporter_service_result is defined and node_exporter_service_result.changed | default(false) | bool)
   tags:
     - debug

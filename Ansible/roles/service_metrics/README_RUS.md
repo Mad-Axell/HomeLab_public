@@ -1,5 +1,7 @@
 # service_metrics
 
+Проба UniFi OS проверяет закреплённый сертификат при каждом подключении к loopback, читает Network через отдельную локальную запись только для чтения и закрывает сеанс. В stdin команды `/usr/local/bin/service-metrics-unifi` передайте JSON с port, fingerprint (SHA-256 в нижнем регистре), site, devices (имя → MAC), username и password из `vault_service_metrics_unifi_username` и `vault_service_metrics_unifi_password`. Оба секрета обязательны при включённой пробе. Для пропавшего устройства adoption и connected равны нулю. Нулевое число клиентов допустимо.
+
 Публикует локальные измерения, функциональные проверки и состояние
 монтирований атомарной заменой файла node_exporter. Таймер запускается
 раз в минуту. Результат 1 означает успех, 0 — отказ, 2 — сочетание успешных

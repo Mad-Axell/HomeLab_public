@@ -1,5 +1,7 @@
 # unifi_monitoring
 
+Legacy MongoDB controllers only. For UniFi OS use [service_metrics](../service_metrics/README.md).
+
 Installs one script and one `UserParameter` on a self-hosted UniFi controller so the Zabbix
 agent already running there answers with the controller's entire device inventory as JSON.
 
@@ -55,6 +57,8 @@ agent, which is why `unifi_monitoring_verify` runs the finished script **as the 
 | `unifi_monitoring_userparameter_path` | `/etc/zabbix/zabbix_agent2.d/20-unifi.conf` | Numbered after the `zabbix_agent` drop-in |
 | `unifi_monitoring_item_key` | `unifi.devices` | Must match the template's master item |
 | `unifi_monitoring_agent_user` | `zabbix` | Who the verification runs as |
+| `unifi_monitoring_agent_service` | `zabbix-agent2` | Service restarted by the handler |
+| `unifi_monitoring_debug_mode` | `false` | Change summary |
 | `unifi_monitoring_verify` | `true` | Check the agent user really gets data |
 
 ## The template that consumes it

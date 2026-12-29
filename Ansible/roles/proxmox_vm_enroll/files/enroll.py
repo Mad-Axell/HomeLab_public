@@ -147,7 +147,7 @@ OUT DROP
     ssh = peers.get("bootstrap_ssh", {})
     outbound = []
     if peers:
-        require(set(peers) - {"temporary", "bootstrap_ssh"} == {"sources", "services"} and peers["sources"] and peers["services"],
+        require(set(peers) - {"temporary", "bootstrap_ssh", "scraper"} == {"sources", "services"} and peers["sources"] and peers["services"],
                 "Missing peer addresses or ports")
         for value in peers["sources"]:
             peer = ipaddress.IPv4Address(value)
@@ -162,6 +162,30 @@ OUT DROP
     extended = candidate.replace("IN DROP\n", "\n".join(permits + ["IN DROP\n"]))
     allowed = (candidate, extended)
     forbidden = []
+    scraper = peers.get("scraper")
+    if scraper is not None:
+        require(cfg.get("peers_only") and set(scraper) == {"source", "state"}
+                and scraper["state"] in ("present", "absent", "preserve"), "Invalid scraper policy")
+        source = ipaddress.IPv4Address(scraper["source"])
+        require(source not in subnet and source.is_private and not source.is_reserved
+                and not source.is_loopback and not source.is_link_local and not source.is_unspecified
+                and str(source) not in (admin, cfg["recovery"]), "Invalid scraper source")
+        rule = f"IN ACCEPT -i net0 -source {source}/32 -dest {addr}/32 -p tcp -dport 9100"
+        line = f"-A tap{vm}i0-IN -s {source}/32 -d {addr}/32 -p tcp -m tcp --dport 9100 -j ACCEPT"
+        staged = extended.replace("IN DROP\n", rule + "\nIN DROP\n")
+        if scraper["state"] == "preserve":
+            if rule in (old or "").splitlines():
+                extended = staged
+                allowed = (extended,)
+                active.append(line)
+        else:
+            require(not temporary and not ssh, "Do not combine firewall transitions")
+            allowed = (extended, staged)
+            if scraper["state"] == "present":
+                extended = staged
+                active.append(line)
+            else:
+                forbidden.append(line)
     if temporary:
         require(cfg.get("peers_only") and set(temporary) == {"source", "state"}
                 and temporary["state"] in ("present", "absent"), "Invalid temporary permit")
@@ -197,7 +221,7 @@ OUT DROP
                 "Expected running enrolled VM with base or complete policy")
         verify_firewall()
         if old != extended:
-            for value in ([] if temporary or ssh else peers["sources"]):
+            for value in ([] if temporary or ssh or (scraper and scraper["state"] != "preserve") else peers["sources"]):
                 run("arping", "-D", "-c", "2", "-w", "3", "-I", bridge, value)
             actions.append("peer permits")
         if apply or not actions:
