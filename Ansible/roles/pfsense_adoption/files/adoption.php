@@ -66,8 +66,15 @@ function store_fields($fields, $comment) {
 }
 
 function reload_dhcp($network, $records, $option, $verify) {
+    exec('/usr/bin/pgrep -x kea-dhcp4', $previous);
     services_dhcpd_configure('inet');
     for ($i=0; $i<20; $i++) {
+        $running = [];
+        exec('/usr/bin/pgrep -x kea-dhcp4', $running);
+        if (count($running) !== 1 || in_array($running[0], $previous, true)) {
+            sleep(1);
+            continue;
+        }
         $socket = @stream_socket_client('unix:///var/run/kea/kea4-ctrl-socket', $errno, $err, 2);
         if ($socket) {
             stream_set_timeout($socket, 3);
@@ -76,7 +83,11 @@ function reload_dhcp($network, $records, $option, $verify) {
             fclose($socket);
             $reply = $raw[0] ?? $raw;
             if (($reply['result'] ?? -1) === 0 && isset($reply['arguments']['Dhcp4']['subnet4'])) {
-                if ($verify) native_plan($reply['arguments'], $network, $records, $option, false);
+                if ($verify) {
+                    $disk = json_decode(file_get_contents('/usr/local/etc/kea/kea-dhcp4.conf'),true,512,JSON_THROW_ON_ERROR);
+                    native_plan($disk,$network,$records,$option,false);
+                    native_plan($reply['arguments'],$network,$records,$option,false);
+                }
                 return;
             }
         }
