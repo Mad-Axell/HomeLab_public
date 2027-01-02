@@ -1,0 +1,16 @@
+---
+# Boolean | explicit authorization for the dedicated guest.
+# Логический | явный допуск выделенной тестовой VM.
+observer_sandbox_approved: false
+
+# String | exact non-wildcard heartbeat topic.
+# Строка | точный топик контрольного сигнала без подстановок.
+observer_sandbox_topic: null
+
+# Mapping | simulated source identifiers and maximum age in seconds.
+# Словарь | идентификаторы тестовых источников и предельный возраст в секундах.
+observer_sandbox_signals: null
+
+# Boolean | report safe changes only.
+# Логический | показывать безопасные сводки изменений.
+observer_sandbox_debug_mode: false

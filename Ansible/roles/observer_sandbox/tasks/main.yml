@@ -1,0 +1,85 @@
+---
+# Require a dedicated guest and only bounded, non-secret test parameters.
+# Требуем отдельную VM и ограниченный набор несекретных параметров испытания.
+- name: Validate the isolated observer contract
+  ansible.builtin.assert:
+    that:
+      - observer_sandbox_approved is sameas true
+      - ansible_facts.distribution == 'Debian' and ansible_facts.architecture == 'x86_64'
+      - ansible_facts.virtualization_type == 'kvm' and ansible_facts.virtualization_role == 'guest'
+      - observer_sandbox_topic is string and observer_sandbox_topic is match('^[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)+\Z')
+      - observer_sandbox_topic | length <= 128
+      - observer_sandbox_signals is mapping and observer_sandbox_signals | length > 0
+      - observer_sandbox_signals.keys() | reject('match', '^[a-z0-9_-]{1,48}\Z') | list | length == 0
+      - observer_sandbox_signals.values() | reject('integer') | list | length == 0
+      - observer_sandbox_signals.values() | min > 0
+
+# Check the network namespace and verified offline dependencies before writing files.
+# Проверяем изоляцию и подготовленные зависимости до записи файлов.
+- name: Check offline guest prerequisites
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, "-"]
+    stdin: |
+      import os, pathlib, pwd
+      assert set(os.listdir('/sys/class/net')) - {'bonding_masters'} == {'lo'}
+      assert pwd.getpwnam('nobody').pw_uid != 0
+      for path in ('/usr/bin/openssl', '/usr/sbin/runuser', '/run/observer-debs/usr/sbin/mosquitto',
+                   '/run/observer-debs/usr/lib/python3/dist-packages/paho/mqtt/client.py',
+                   '/run/observer-debs/usr/lib/x86_64-linux-gnu/mosquitto_dynamic_security.so'):
+          p = pathlib.Path(path)
+          assert p.is_file() and p.stat().st_uid == 0 and not p.stat().st_mode & 0o022
+  register: observer_sandbox_preflight
+  check_mode: false
+  changed_when: false
+  failed_when: observer_sandbox_preflight.rc != 0
+
+# Keep all scripts in the guest runtime filesystem.
+# Размещаем сценарии только во временной файловой системе гостя.
+- name: Stage the unprivileged exercise
+  ansible.builtin.copy:
+    src: ./
+    dest: /run/observer-fixture/
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  register: observer_sandbox_scripts
+
+# Summarize the deployment without printing any captured data.
+# Сообщаем об установке без содержимого полученных сообщений.
+- name: Summarize script changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} offline observer scripts"
+  when: observer_sandbox_debug_mode and observer_sandbox_scripts is defined and observer_sandbox_scripts.changed
+  tags: [debug]
+
+# Keep the private topic and signal names outside the public implementation.
+# Передаём приватный топик и обозначения источников отдельно от публичного кода.
+- name: Render the offline observation contract
+  ansible.builtin.template:
+    src: settings.json.j2
+    dest: /run/observer-fixture/settings.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: observer_sandbox_config
+  when: not (ansible_check_mode and observer_sandbox_scripts.changed)
+
+# Describe changes without listing the private inputs.
+# Сообщаем об изменении без перечисления приватных входов.
+- name: Summarize observation contract
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} offline observer contract"
+  when: observer_sandbox_debug_mode and observer_sandbox_config is defined and observer_sandbox_config.changed
+  tags: [debug]
+
+# Run the broker, failure scenarios and local sinks without a persistent daemon.
+# Проверяем брокер, сценарии отказа и локальные приёмники без постоянной службы.
+- name: Verify the isolated observer and watchdog
+  ansible.builtin.command:
+    argv: [/usr/sbin/runuser, -u, nobody, --, /usr/bin/python3, -I, -B, /run/observer-fixture/exercise.py]
+    chdir: /run/observer-fixture
+  register: observer_sandbox_result
+  changed_when: false
+  failed_when: observer_sandbox_result.rc != 0 or 'PASS two fresh cycles' not in observer_sandbox_result.stdout
+  when: not ansible_check_mode
