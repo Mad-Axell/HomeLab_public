@@ -43,7 +43,10 @@ def normalize(line):
         if field in attrs:
             return None
         attrs[field] = value
-    if attrs.pop("calls", "all") != "all" or attrs.pop("action", "") != "always,exit":
+    calls = attrs.pop("calls", "all")
+    if calls != "all" and Counter(calls.split(",")) != Counter(sys.argv[3].split()):
+        return None
+    if attrs.pop("action", "") != "always,exit":
         return None
     if set(attrs.get("perm", "")) != {"w", "a"}:
         return None
@@ -85,12 +88,25 @@ def exercise():
     require(state["missing"] == state["unexpected"] == 0 and state["rules_total"] == len(desired),
             "Partial or conflicting audit policy, automatic replacement refused")
     with tempfile.NamedTemporaryFile(dir="/etc/ssh", prefix=".audit-fixture-") as target:
+        identity = os.fstat(target.fileno())
+        device = f"{os.major(identity.st_dev):02x}:{os.minor(identity.st_dev):02x}"
         os.fchmod(target.fileno(), 0o640)
+        # fchmod acts on a descriptor. Correlate PATH and SYSCALL by event, not filename.
         for _ in range(25):
-            r = subprocess.run(["ausearch", "-k", key, "-f", target.name, "--raw"],
-                               capture_output=True, text=True, timeout=8)
-            if r.returncode == 0 and any("success=yes" in x and 'key="' + key + '"' in x
-                                         and re.search(r"\bsyscall=91\b", x) for x in r.stdout.splitlines()):
+            r = subprocess.run(["ausearch", "--input-logs", "-p", str(os.getpid()), "-sc", "fchmod",
+                                "-k", key, "--raw"], capture_output=True, text=True, timeout=8)
+            paths_seen, calls_seen = set(), set()
+            for row in r.stdout.splitlines():
+                match = re.search(r"msg=audit[(]([0-9.:]+)[)]", row)
+                if not match:
+                    continue
+                fields = row.split()
+                if ("type=PATH" in fields and f"inode={identity.st_ino}" in fields and f"dev={device}" in fields):
+                    paths_seen.add(match[1])
+                if ("type=SYSCALL" in fields and f"pid={os.getpid()}" in fields and
+                        "success=yes" in fields and 'key="' + key + '"' in row):
+                    calls_seen.add(match[1])
+            if r.returncode == 0 and paths_seen & calls_seen:
                 break
             time.sleep(.4)
         else:

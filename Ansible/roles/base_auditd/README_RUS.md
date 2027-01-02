@@ -19,6 +19,7 @@ Debian или Ubuntu x86_64 с systemd на хосте. Нужны полном�
 | `base_auditd_manage` | boolean | `false` | Установить службу и записать правила |
 | `base_auditd_paths` | list | `defaults/main.yml` | Учетные записи, sudo, PAM, SSH и аудит в /etc |
 | `base_auditd_debug_mode` | boolean | `false` | Сводка с тегом debug |
+| base_auditd_wa_calls | string | defaults/main.yml | Полная развёртка perm=wa для audit 4.0.2. Другой явный набор отражается как расхождение. |
 | base_auditd_start_approved | boolean | false | Согласованный старт и штатный загрузчик |
 | base_auditd_exercise_approved | boolean | false | Согласованная проверка в автономной VM |
 

@@ -19,6 +19,7 @@ Debian or Ubuntu x86_64 host with systemd. Requires auditctl privileges. Require
 | `base_auditd_manage` | boolean | `false` | Install service and persist rules |
 | `base_auditd_paths` | list | `defaults/main.yml` | Account files, sudo, PAM, SSH and audit paths in /etc |
 | `base_auditd_debug_mode` | boolean | `false` | Summary tagged debug |
+| base_auditd_wa_calls | string | defaults/main.yml | Accepted complete perm=wa expansion for audit 4.0.2. Other explicit lists report drift. |
 | base_auditd_start_approved | boolean | false | Authorize first start and distribution loader |
 | base_auditd_exercise_approved | boolean | false | Authorize the offline exercise only |
 

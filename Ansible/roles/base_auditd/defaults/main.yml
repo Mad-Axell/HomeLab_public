@@ -27,3 +27,7 @@ base_auditd_start_approved: false
 # Boolean. Approve only the disposable sandbox rule and event exercise.
 # Булево. Разрешить загрузку и тест события только на временном стенде.
 base_auditd_exercise_approved: false
+
+# String. Exact expanded syscall set for perm=wa on Debian 13 audit 4.0.2.
+# Строка. Точный развёрнутый набор вызовов perm=wa в Debian 13 audit 4.0.2.
+base_auditd_wa_calls: "acct bind chmod chown creat fallocate fchmod fchmodat fchown fchownat fremovexattr fsetxattr ftruncate lchown link linkat lremovexattr lsetxattr mkdir mkdirat mknod mknodat open openat openat2 quotactl removexattr rename renameat renameat2 rmdir setxattr swapon symlink symlinkat truncate unlink unlinkat"

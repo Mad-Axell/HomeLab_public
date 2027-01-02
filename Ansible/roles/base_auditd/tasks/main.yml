@@ -157,7 +157,7 @@
 # Сверяем полный набор правил и идентификатор слушателя ядра.
 - name: Evaluate effective kernel coverage
   ansible.builtin.command:
-    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", report]
+    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", report, "{{ base_auditd_wa_calls }}"]
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/coverage.py') }}"
   register: base_auditd_coverage
   check_mode: false

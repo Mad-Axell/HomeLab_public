@@ -13,7 +13,7 @@
 # Запрещаем замену частичного набора правил и публикацию сырых событий.
 - name: Load the empty sandbox policy and prove attribute events
   ansible.builtin.command:
-    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", exercise]
+    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", exercise, "{{ base_auditd_wa_calls }}"]
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/coverage.py') }}"
   register: base_auditd_exercise
   changed_when: base_auditd_exercise.rc == 0 and (base_auditd_exercise.stdout | from_json).loaded_now
