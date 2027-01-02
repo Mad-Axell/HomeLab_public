@@ -60,6 +60,18 @@ def negative_cases():
     now[0] += 300
     plc.tick(modem.send)
     assert len(modem.calls) == 3 and modem.calls[-1][0] != key
+    def refuse(*args):
+        raise OSError('Simulated SMTP outage')
+    pending = Path('retry.json')
+    messages = []
+    sent = []
+    Observer(pending, {'probe': 10}).cycle(lambda: {}, refuse, sent.append, lambda: 10)
+    assert len(sent) == 1
+    Observer(pending, {'probe': 10}).cycle(lambda: {'probe': 20},
+                                          lambda *m: messages.append(m), sent.append, lambda: 20)
+    assert [m[2] for m in messages] == ['problem', 'resolved']
+    assert messages[0][0] == messages[1][0] and messages[0][3] == 10
+    print('PASS backup mail retry after restart')
     print('PASS cold start, reboot, modem retry, retained, replay, time and recovery')
 
 

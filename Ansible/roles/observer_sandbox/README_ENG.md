@@ -20,7 +20,7 @@ loopback broker on an ephemeral port in a temporary directory under /dev/shm.
 Checks mTLS, exact subscriptions, publish denials and QoS 1 without retain.
 Simulates source age and opens incidents on expiry. SMTP uses a loopback
 sink, and a counter replaces the modem. No external probes, real SMS,
-user notifications or PLC connection. State survives reinitialization
+user notifications or PLC connection. Failed SMTP delivery is retried in the next cycle with the same incident key. State survives reinitialization
 within the exercise, and the temporary directory is removed at completion.
 
 Tests use virtual time. An optional --live run waits real 60 s periods and

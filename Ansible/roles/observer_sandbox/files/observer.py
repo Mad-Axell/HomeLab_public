@@ -32,23 +32,25 @@ class Observer:
             stamp = data.get(name)
             failed = type(stamp) is not int or not 0 <= utc - stamp < ttl
             if failed and name not in self.open:
-                self.open[name] = {'id': uuid.uuid4().hex, 'sent': False}
+                self.open[name] = {'id': uuid.uuid4().hex, 'sent': False, 'opened': utc}
                 save(self.path, self.open)
             incident = self.open.get(name)
-            if not incident or incident['sent'] == failed:
-                if incident and not failed:
-                    del self.open[name]
-                    save(self.path, self.open)
+            if not incident:
                 continue
-            try:
-                mail(incident['id'], name, 'problem' if failed else 'resolved', utc)
-            except OSError:
-                continue
-            if failed:
+            if not incident['sent']:
+                try:
+                    mail(incident['id'], name, 'problem', incident['opened'])
+                except OSError:
+                    continue
                 incident['sent'] = True
-            else:
+                save(self.path, self.open)
+            if not failed:
+                try:
+                    mail(incident['id'], name, 'resolved', utc)
+                except OSError:
+                    continue
                 del self.open[name]
-            save(self.path, self.open)
+                save(self.path, self.open)
         self.seq += 1
         # The payload carries only cycle liveness, never service state.
         return publish({'run': self.run, 'seq': self.seq, 'utc': int(now())})

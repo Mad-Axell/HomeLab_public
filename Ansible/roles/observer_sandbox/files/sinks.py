@@ -10,7 +10,7 @@ class Handler(socketserver.StreamRequestHandler):
         self.connection.settimeout(4)
         self.wfile.write(b'220 fixture ready\r\n')
         while line := self.rfile.readline(2048):
-            if line == b'DATA\r\n':
+            if line.upper() == b'DATA\r\n':
                 self.wfile.write(b'354 go ahead\r\n')
                 data = []
                 while chunk := self.rfile.readline(2048):
@@ -18,7 +18,7 @@ class Handler(socketserver.StreamRequestHandler):
                         break
                     data.append(chunk)
                 self.server.receipts.append(b''.join(data))
-            elif line == b'QUIT\r\n':
+            elif line.upper() == b'QUIT\r\n':
                 self.wfile.write(b'221 closing\r\n')
                 return
             self.wfile.write(b'250 ok\r\n')
