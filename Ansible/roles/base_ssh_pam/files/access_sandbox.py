@@ -107,7 +107,14 @@ def exercise(tmp):
 
     def verify_key(held=False):
         result = ssh("id -u; cat /proc/self/loginuid", held=held)
-        require(result.returncode == 0 and result.stdout.split() == [str(pwd.getpwnam(user).pw_uid)] * 2, "SSH UID and loginuid")
+        values = result.stdout.split()
+        uid = str(pwd.getpwnam(user).pw_uid)
+        require(result.returncode == 0, "key command rc " + str(result.returncode))
+        require(values and values[0] == uid, "wrong SSH identity")
+        if values[1:] != [uid]:
+            events.append("loginuid-unset" if "4294967295" in values else "loginuid-mismatch")
+        else:
+            events.append("loginuid-ok")
 
     @contextlib.contextmanager
     def listener(key_only):
@@ -134,11 +141,13 @@ Include /etc/ssh/sshd_config.d/00-ansible-access.conf
         require("maxauthtries 4" in state and "x11forwarding no" in state and
                 "permitemptypasswords no" in state and "permituserenvironment no" in state and
                 "loglevel verbose" in [v.lower() for v in state], "SSH baseline")
-        proc = sp.Popen([*daemon, "-D"], stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        unit = "sandbox-access-" + config.name
+        run("systemd-run", "--quiet", "--collect", "--unit=" + unit,
+            "--property=KillMode=process", "--property=RuntimeMaxSec=100s", *daemon, "-D")
         try:
             for _ in range(50):
-                require(proc.poll() is None, "listener startup")
-                if (tmp / "sshd.pid").exists() and (tmp / "sshd.pid").read_text().strip() == str(proc.pid):
+                if (tmp / "sshd.pid").exists() and (tmp / "sshd.pid").read_text().strip() == run(
+                        "systemctl", "show", unit, "-p", "MainPID", "--value").stdout.strip():
                     break
                 time.sleep(.1)
             else:
@@ -150,8 +159,7 @@ Include /etc/ssh/sshd_config.d/00-ansible-access.conf
                     (("password" in offers[0]) != key_only), "advertised SSH methods")
             yield
         finally:
-            proc.terminate()
-            proc.wait(timeout=6)
+            run("systemctl", "stop", unit)
 
     options = f"dir={tally} deny=3 fail_interval=300 unlock_time=60 silent"
     write(pam, f"""auth requisite pam_faillock.so preauth {options}
@@ -213,14 +221,17 @@ def main():
             with tempfile.TemporaryDirectory(dir="/run", prefix="access-") as directory:
                 exercise(Path(directory))
             run("journalctl", "--sync")
-            logs = run("journalctl", "--after-cursor", cursor, "-o", "cat", "--no-pager").stdout
+            logs = run("journalctl", "--after-cursor", cursor, "-o", "cat", "--no-pager",
+                       "_COMM=sshd-session", "_COMM=sshd-auth", "_COMM=pamtester", "_COMM=sudo").stdout
             for name, marker in (("publickey", "Accepted publickey for " + user),
                                  ("failure", f"pam_unix({service}:auth): authentication failure"),
                                  ("lock", "consecutive login failures"),
                                  ("sudo", "pam_unix(sudo:session): session opened"),
                                  ("denied", "command not allowed")):
-                require(any(marker in line and user in line for line in logs.splitlines()), "journal " + name)
-                events.append("log-" + name)
+                found = any(marker in line and user in line for line in logs.splitlines())
+                events.append(("log-" if found else "missing-") + name)
+            require(not any(e.startswith(("loginuid-unset", "loginuid-mismatch", "missing-")) for e in events),
+                    "audit evidence")
         finally:
             grant.unlink(missing_ok=True)
             pam.unlink(missing_ok=True)
