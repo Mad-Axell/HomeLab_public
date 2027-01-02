@@ -19,6 +19,8 @@ IndexerConnector warnings may occur without an indexer.
 
 Automatic enrollment and active response are disabled. No secret inputs. Configuration diff is suppressed. The debug tag shows summaries only.
 
+Reapply after enrollment. Unknown status triggers a manager restart through its handler followed by verification. A nonempty enrollment file without the expected agent fails validation.
+
 The disconnection interval is 120 s with zero additional alert delay.
 Rule 100211 in /var/ossec/etc/rules/fixture_health.xml accepts heartbeats.
 Every 60 s wazuh-freshness.service independently checks the latest sender

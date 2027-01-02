@@ -28,7 +28,8 @@ def project(entry):
     elif auth:
         # Never pass free text, command arguments, TTY input or environment fields.
         name = re.search(rf'(?:^|\s)user=({USER})(?:\s|$)', message)
-        body = auth[0] + ' user=' + (name[1] if name else 'unknown')
+        # The empty logname field selects the PAM decoder without copying a login.
+        body = auth[0] + ' logname= user=' + (name[1] if name else 'unknown')
     else:
         return None
     loginuid = entry.get('_AUDIT_LOGINUID', '')

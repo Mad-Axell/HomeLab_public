@@ -20,7 +20,7 @@ Every 5 s wazuh-journal.service reads the current boot via journalctl with
 a cursor in /run/wazuh-journal/cursor.json. The initial window is 6 s.
 It projects pam_unix failures for login, sshd, su and sudo plus sudo denials
 “command not allowed” and “user NOT in sudoers”. Allowed _COMM values
-include pamtester for the fixture. The new record contains time, process,
+include pamtester for the fixture. An empty logname preserves PAM decoding without forwarding the login. The new record contains time, process,
 PID, reason, a validated user name and loginuid if present. No command
 text or arguments. A successful read produces a timestamped heartbeat
 once a minute. Temporary unrotated output is for short tests only.
