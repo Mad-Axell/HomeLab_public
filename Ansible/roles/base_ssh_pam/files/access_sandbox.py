@@ -143,7 +143,7 @@ Include /etc/ssh/sshd_config.d/00-ansible-access.conf
                 "loglevel verbose" in [v.lower() for v in state], "SSH baseline")
         unit = "sandbox-access-" + config.name
         run("systemd-run", "--quiet", "--collect", "--unit=" + unit,
-            "--property=KillMode=process", "--property=RuntimeMaxSec=100s", *daemon, "-D")
+            "--property=KillMode=process", "--property=RuntimeMaxSec=180s", *daemon, "-D")
         try:
             for _ in range(50):
                 if (tmp / "sshd.pid").exists() and (tmp / "sshd.pid").read_text().strip() == run(
@@ -180,7 +180,7 @@ password required pam_unix.so use_authtok yescrypt
     write(grant, user + " ALL=(root) PASSWD: /usr/bin/id -u\n", 0o440)
     run("visudo", "-cq")
     with listener(False):
-        run(*base, "-S", str(control), "-M", "-fN", "-o", "ControlPersist=120", dest)
+        run(*base, "-S", str(control), "-M", "-fN", "-o", "ControlPersist=200", dest)
         events.append("initial-key")
     try:
         with listener(True):
@@ -196,6 +196,14 @@ password required pam_unix.so use_authtok yescrypt
             require(auth(password).returncode == 0 and counts() == 0, "recovery login")
             verify_key(True)
             events.append("console-reset")
+            # Exercise expiry separately. A working password must fail before the timer.
+            for n in range(1, 4):
+                require(auth(password + "-invalid").returncode != 0 and counts() == n, "expiry counter")
+            require(auth(password).returncode != 0 and counts() == 3, "second PAM lock")
+            time.sleep(62)
+            require(auth(password).returncode == 0 and counts() == 0, "automatic unlock")
+            verify_key(True)
+            events.append("auto-unlock")
             result = ssh("sudo -k; sudo -S -p '' /usr/bin/id -u && sudo -n /usr/bin/id -u", password + "\n")
             require(result.returncode == 1 and result.stdout.split() == ["0"] and "password" in result.stderr, "sudo timestamp")
             denied = ssh("sudo -S -p '' /usr/bin/id -g", password + "\n")
@@ -223,13 +231,17 @@ def main():
             run("journalctl", "--sync")
             logs = run("journalctl", "--after-cursor", cursor, "-o", "cat", "--no-pager",
                        "_COMM=sshd-session", "_COMM=sshd-auth", "_COMM=pamtester", "_COMM=sudo").stdout
+            errors = sum("pam_faillock(" + service + ":auth): Error sending audit message" in line
+                         for line in logs.splitlines())
+            events.append("audit-send-errors-" + str(errors) if errors else "audit-delivery-unverified")
             for name, marker in (("publickey", "Accepted publickey for " + user),
                                  ("failure", f"pam_unix({service}:auth): authentication failure"),
-                                 ("lock", "consecutive login failures"),
+                                 ("lock", f"pam_faillock({service}:auth): Consecutive login failures for user {user} account temporarily locked"),
                                  ("sudo", "pam_unix(sudo:session): session opened"),
                                  ("denied", "command not allowed")):
                 found = any(marker in line and user in line for line in logs.splitlines())
                 events.append(("log-" if found else "missing-") + name)
+            require(logs.count("account temporarily locked") >= 2, "repeat lock event")
             require(not any(e.startswith(("loginuid-unset", "loginuid-mismatch", "missing-")) for e in events),
                     "audit evidence")
         finally:
