@@ -11,7 +11,11 @@ Handler Restart wazuh-manager applies profile changes.
 Fresh check mode skips configuration and service without the package.
 Daemon validation requires a real run.
 
-Receives events at 127.0.0.1 TCP 1514, writes alerts.json at level 3 and above. Built-in rules, no Indexer or Dashboard. The VM isolates the bundled API.
+Receives events at 127.0.0.1 TCP 1514, writes alerts.json at level 3 and above. Built-in rules, no Indexer or Dashboard. Restricts the API to 127.0.0.1 via api/configuration/api.yaml.
+Each real run verifies listeners 1514 and 55000, absence of listener 1515
+and a level 5 alert for rule 5710 from a unique synthetic SSH failure via the
+queue socket. This leaves an alert in the log. Agent delivery is untested.
+IndexerConnector warnings may occur without an indexer.
 
 Automatic enrollment and active response are disabled. No secret inputs. Configuration diff is suppressed. The debug tag shows summaries only.
 

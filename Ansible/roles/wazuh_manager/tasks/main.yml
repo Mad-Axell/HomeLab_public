@@ -78,6 +78,26 @@
   when: wazuh_manager_debug_mode and wazuh_manager_config is defined and wazuh_manager_config.changed
   tags: [debug]
 
+# Keep the bundled API on loopback even inside the isolated VM.
+# Ограничиваем встроенный API петлевым интерфейсом даже внутри автономной VM.
+- name: Restrict the manager API listener
+  ansible.builtin.lineinfile:
+    path: /var/ossec/api/configuration/api.yaml
+    regexp: "^#? *host:"
+    line: "host: ['127.0.0.1']"
+  diff: false
+  register: wazuh_manager_api
+  when: wazuh_manager_directory.stat.isdir | default(false)
+  notify: Restart wazuh-manager
+
+# Keep API settings out of the report.
+# Не включаем настройки API в отчёт.
+- name: Summarize API changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} local API binding"
+  when: wazuh_manager_debug_mode and wazuh_manager_api is defined and wazuh_manager_api.changed
+  tags: [debug]
+
 # Test the installed configuration before starting any daemon.
 # Проверяем установленную конфигурацию до запуска демонов.
 - name: Validate the installed configuration
@@ -113,3 +133,53 @@
     msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-manager service"
   when: wazuh_manager_debug_mode and wazuh_manager_service is defined and wazuh_manager_service.changed
   tags: [debug]
+
+# Verify local listeners and correlate one unique synthetic failure with the live JSON alert.
+# Проверяем слушатели и связываем уникальный тестовый отказ с реальной тревогой в JSON.
+- name: Prove local detection of a synthetic SSH failure
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, "-"]
+    stdin: |
+      import datetime, json, pathlib, secrets, socket, time
+      for attempt in range(20):
+          listeners = []
+          for table in ('tcp', 'tcp6'):
+              for line in pathlib.Path('/proc/net', table).read_text().splitlines()[1:]:
+                  local, _, state = line.split()[1:4]
+                  addr, port = local.split(':')
+                  if state == '0A' and int(port, 16) in (1514, 1515, 55000):
+                      listeners.append((int(port, 16), addr))
+          if sorted(listeners) == [(1514, '0100007F'), (55000, '0100007F')]:
+              break
+          time.sleep(1)
+      else:
+          raise SystemExit('Unexpected manager listeners')
+      marker = 'probe' + secrets.token_hex(6)
+      stamp = datetime.datetime.now().strftime('%b %e %T')
+      event = f'{stamp} fixture sshd[2458]: Failed password for invalid user {marker} from 192.0.2.49 port 43601 ssh2'
+      path = pathlib.Path('/var/ossec/logs/alerts/alerts.json')
+      offset = path.stat().st_size if path.exists() else 0
+      with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+          client.settimeout(3)
+          client.connect('/var/ossec/queue/sockets/queue')
+          client.send(('1:wazuh-test:' + event).encode())
+      for attempt in range(30):
+          time.sleep(0.5)
+          if not path.exists():
+              continue
+          with path.open('rb') as alerts:
+              alerts.seek(offset)
+              for line in alerts:
+                  if marker.encode() not in line or not line.endswith(b'\n'):
+                      continue
+                  alert = json.loads(line)
+                  rule = alert['rule']
+                  if (alert['agent']['id'] == '000' and alert['location'] == 'wazuh-test'
+                          and rule['id'] == '5710' and rule['level'] == 5):
+                      print('Local SSH probe matched rule 5710 at level 5')
+                      raise SystemExit(0)
+      raise SystemExit('Missing correlated local alert')
+  register: wazuh_manager_probe
+  changed_when: false
+  failed_when: wazuh_manager_probe.rc != 0
+  when: not ansible_check_mode
