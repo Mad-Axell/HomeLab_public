@@ -1,0 +1,12 @@
+---
+# String. Existing local non-root operator to restrict.
+# Строка. Существующий локальный оператор без UID 0 для ограничения.
+base_sudo_user: null
+
+# Boolean. Confirm the independent recovery path for this operator.
+# Булево. Подтвердить независимый способ восстановления для оператора.
+base_sudo_recovery_confirmed: false
+
+# Boolean. Report a planned or applied policy change.
+# Булево. Сообщать о планируемом или применённом изменении.
+base_sudo_debug_mode: false

@@ -1,0 +1,101 @@
+---
+# Require a named operator and independent recovery before enforcing a policy.
+# До применения политики требуем явное имя оператора и резервный вход.
+- name: Validate the sudo policy target
+  ansible.builtin.assert:
+    that:
+      - base_sudo_user is string and base_sudo_user is match('^[a-z_][a-z0-9_-]{0,30}\Z')
+      - base_sudo_user != 'root'
+      - base_sudo_recovery_confirmed is boolean
+      - ansible_check_mode or base_sudo_recovery_confirmed
+
+# Resolve only local accounts so an external name cannot silently take ownership.
+# Проверяем только локальные записи, исключая подмену внешним именем.
+- name: Resolve the local sudo operator
+  ansible.builtin.getent:
+    database: passwd
+    service: files
+    key: "{{ base_sudo_user }}"
+  no_log: true
+
+# Reject aliases for root and system accounts.
+# Исключаем дополнительные имена root и системные записи.
+- name: Require an ordinary operator UID
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_passwd[base_sudo_user][1] | int >= 1000
+      - ansible_facts.getent_passwd[base_sudo_user][1] | int < 65534
+
+# Stop before touching a broken sudoers tree.
+# Не меняем политику, если исходная конфигурация sudoers некорректна.
+- name: Check the original sudoers configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/visudo, -c, -q]
+  register: base_sudo_before
+  check_mode: false
+  changed_when: false
+  failed_when: base_sudo_before.rc != 0
+
+# Validate the candidate and then the composed policy with all includes.
+# Проверяем кандидат и итоговую политику со всеми включениями.
+- name: Protect the operator sudo configuration
+  block:
+    # Change defaults only and leave command grants to their owners.
+    # Меняем параметры сеанса, сохраняя исходные разрешения команд.
+    - name: Require fresh sudo authorization for the selected operator
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/70-ansible-{{ base_sudo_user }}"
+        owner: root
+        group: root
+        mode: "0440"
+        backup: true
+        validate: /usr/sbin/visudo -c -q -f %s
+        content: |
+          Defaults:{{ base_sudo_user }} timestamp_timeout=0,passwd_tries=1,use_pty,env_reset
+      register: base_sudo_change
+      diff: false
+
+    # Check that sudo actually parsed the managed include.
+    # Убеждаемся, что sudo действительно прочитал управляемый файл.
+    - name: Verify the full sudoers tree
+      ansible.builtin.command:
+        argv: [/usr/sbin/visudo, -c]
+      environment:
+        LC_ALL: C
+      register: base_sudo_after
+      changed_when: false
+      failed_when: base_sudo_after.rc != 0 or ('/etc/sudoers.d/70-ansible-' ~ base_sudo_user ~ ':') not in base_sudo_after.stdout
+      when: not ansible_check_mode
+  rescue:
+    # Recover the previous drop-in after a failed validation.
+    # При ошибке проверки возвращаем старый фрагмент.
+    - name: Restore existing sudo policy
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ base_sudo_change.backup_file }}"
+        dest: "/etc/sudoers.d/70-ansible-{{ base_sudo_user }}"
+        mode: preserve
+      diff: false
+      when: base_sudo_change.backup_file is defined
+
+    # Only remove a file newly written by this run.
+    # Удаляем только файл, созданный текущим запуском.
+    - name: Withdraw rejected new sudo policy
+      ansible.builtin.file:
+        path: "/etc/sudoers.d/70-ansible-{{ base_sudo_user }}"
+        state: absent
+      when: base_sudo_change is defined and base_sudo_change is changed and base_sudo_change.backup_file is not defined
+
+    # Return failure even if rollback succeeded.
+    # Отмечаем отказ даже после успешного отката.
+    - name: Reject invalid sudoers policy
+      ansible.builtin.fail:
+        msg: "Sudo policy rejected. Verify the recovery path and sudoers includes."
+
+# Keep the report independent of operator names and command permissions.
+# В отчёте не показываем имена операторов и разрешённые команды.
+- name: Report the sudo policy change
+  ansible.builtin.debug:
+    msg: "Sudo policy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
+  when: base_sudo_debug_mode and base_sudo_change is defined and base_sudo_change is changed
+  tags: [debug]

@@ -1,0 +1,37 @@
+---
+# Allow the temporary listener only through an independent container console.
+# Разрешаем временный слушатель только через независимую консоль контейнера.
+- name: Validate the offline access exercise
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == 'community.proxmox.proxmox_pct_remote'
+      - ansible_facts.distribution == 'Debian' and ansible_facts.distribution_major_version == '13'
+      - base_ssh_pam_recovery_confirmed is boolean and base_ssh_pam_recovery_confirmed
+      - base_ssh_pam_test_user is string and base_ssh_pam_test_user is match('^[a-z_][a-z0-9_-]{0,30}\Z')
+      - base_ssh_pam_quality_module is string and base_ssh_pam_quality_module is match('^/[-a-zA-Z0-9_./]+/pam_pwquality[.]so\Z')
+
+# Run the disposable local PAM service without sending credentials to Ansible.
+# Проверяем одноразовый локальный сервис PAM без передачи учётных данных Ansible.
+- name: Exercise PAM recovery SSH keys sudo restrictions and local events
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - "-"
+      - "{{ base_ssh_pam_test_user }}"
+      - "{{ base_ssh_pam_quality_module }}"
+      - "{{ 'check' if ansible_check_mode else 'run' }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/access_sandbox.py') }}"
+  register: base_ssh_pam_exercise
+  check_mode: false
+  changed_when: false
+  failed_when: base_ssh_pam_exercise.rc != 0 or not base_ssh_pam_exercise.stdout.startswith('PASS ')
+  diff: false
+
+# Show only the acceptance markers emitted by the fixture.
+# Показываем только отметки приёмки стенда.
+- name: Report the offline access exercise
+  ansible.builtin.debug:
+    msg: "{{ base_ssh_pam_exercise.stdout }}"
+  when: base_ssh_pam_debug_mode and base_ssh_pam_exercise is defined and base_ssh_pam_exercise.stdout is defined
+  tags: [debug]

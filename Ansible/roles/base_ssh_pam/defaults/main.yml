@@ -10,3 +10,11 @@ base_ssh_pam_recovery_confirmed: false
 # Boolean. Display the change summary.
 # Булево. Показывать сводку изменений.
 base_ssh_pam_debug_mode: false
+
+# String. Dedicated locked disposable user for the sandbox entry point only.
+# Строка. Отдельная заблокированная одноразовая запись только для стенда.
+base_ssh_pam_test_user: null
+
+# String. Root-owned absolute path to the sandbox PAM quality module.
+# Строка. Абсолютный путь к стендовому модулю качества пароля под контролем root.
+base_ssh_pam_quality_module: null
