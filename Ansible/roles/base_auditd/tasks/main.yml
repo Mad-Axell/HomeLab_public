@@ -7,6 +7,7 @@
       - ansible_facts.os_family == 'Debian'
       - ansible_facts.architecture == 'x86_64'
       - base_auditd_manage is boolean
+      - base_auditd_start_approved is boolean
       - base_auditd_paths is sequence and base_auditd_paths is not string and base_auditd_paths is not mapping
       - base_auditd_paths | length > 0
       - base_auditd_paths | unique | length == base_auditd_paths | length
@@ -22,12 +23,34 @@
   changed_when: false
   failed_when: base_auditd_boundary.rc != 1 or base_auditd_boundary.stdout | trim != 'none'
 
+# Determine whether the package or service would introduce a rule loader.
+# Определяем, может ли пакет или служба вызвать загрузку правил.
+- name: Inspect the audit daemon before any change
+  ansible.builtin.command:
+    argv: [systemctl, show, auditd.service, -p, ActiveState, -p, LoadState, -p, MainPID]
+  register: base_auditd_initial
+  check_mode: false
+  changed_when: false
+  failed_when: base_auditd_initial.rc != 0
+
+# Package post-install scripts and systemd may start audit-rules.service.
+# Скрипты пакета и systemd могут запустить audit-rules.service.
+- name: Require an approved initial audit start
+  ansible.builtin.assert:
+    that:
+      - base_auditd_start_approved or ansible_check_mode
+      - "'ActiveState=inactive' in base_auditd_initial.stdout_lines"
+      - "'MainPID=0' in base_auditd_initial.stdout_lines"
+    fail_msg: "Review the distribution rule loader, existing policies and recovery before daemon startup."
+  when: base_auditd_manage and 'ActiveState=active' not in base_auditd_initial.stdout_lines
+
 # Install the distribution audit listener only in the management phase.
 # Устанавливаем штатный демон только в режиме управления.
 - name: Install auditd
   ansible.builtin.apt:
     name: auditd
     state: present
+    policy_rc_d: 101
   register: base_auditd_package
   when: base_auditd_manage
 
@@ -38,16 +61,6 @@
     path: /usr/sbin/auditctl
     get_checksum: false
   register: base_auditd_binary
-
-# Enable the listener without restarting or flushing the running audit rules.
-# Запускаем службу без перезапуска и сброса действующих правил.
-- name: Enable the audit listener
-  ansible.builtin.systemd_service:
-    name: auditd
-    enabled: true
-    state: started
-  register: base_auditd_service
-  when: base_auditd_manage and base_auditd_binary.stat.exists
 
 # Check every watch target before placing the policy on disk.
 # Проверяем все пути наблюдения до записи политики.
@@ -76,6 +89,42 @@
     label: "{{ base_auditd_entry.base_auditd_path }}"
   when: base_auditd_manage and base_auditd_binary.stat.exists
 
+# Never invoke the distribution loader against an occupied or immutable kernel.
+# Не запускаем штатный загрузчик поверх действующих или неизменяемых правил.
+- name: Inspect existing kernel ownership before startup
+  ansible.builtin.command:
+    argv: [/usr/sbin/auditctl, "{{ base_auditd_query }}"]
+  loop: ["-s", "-l"]
+  loop_control:
+    loop_var: base_auditd_query
+  register: base_auditd_before
+  check_mode: false
+  changed_when: false
+  failed_when: base_auditd_before.rc != 0
+  no_log: true
+  when: base_auditd_manage and base_auditd_binary.stat.exists and 'ActiveState=active' not in base_auditd_initial.stdout_lines
+
+# Refuse to replace another listener or discard unrelated live rules.
+# Запрещаем замену другого слушателя или потерю чужих правил.
+- name: Require an empty mutable kernel policy for initial startup
+  ansible.builtin.assert:
+    that:
+      - "'pid 0' in base_auditd_before.results[0].stdout_lines"
+      - "'enabled 2' not in base_auditd_before.results[0].stdout_lines"
+      - base_auditd_before.results[1].stdout | trim in ['', 'No rules']
+    fail_msg: "Kernel policy already owned, immutable or non-empty. Stop before service startup."
+  when: base_auditd_manage and base_auditd_binary.stat.exists and 'ActiveState=active' not in base_auditd_initial.stdout_lines
+
+# Start the listener only after checking the initial kernel policy.
+# Запускаем службу только после проверки исходной политики ядра.
+- name: Enable the audit listener
+  ansible.builtin.systemd_service:
+    name: auditd
+    enabled: true
+    state: "{{ 'started' if 'ActiveState=active' not in base_auditd_initial.stdout_lines else omit }}"
+  register: base_auditd_service
+  when: base_auditd_manage and base_auditd_binary.stat.exists
+
 # Stage only file metadata and write watches, never a global reset or exec rule.
 # Готовим только контроль изменений файлов без сброса правил и аудита всех запусков.
 - name: Stage host audit rules
@@ -83,7 +132,7 @@
     dest: /etc/audit/rules.d/60-ansible-integrity.rules
     owner: root
     group: root
-    mode: "0640"
+    mode: "0600"
     content: |
       {% for path in base_auditd_paths %}
       {% for arch in ['b64', 'b32'] %}
@@ -104,28 +153,28 @@
   failed_when: base_auditd_status.rc != 0
   when: base_auditd_binary.stat.exists
 
-# Count active managed rules without disclosing unrelated policies.
-# Считаем активные правила роли без раскрытия других политик.
-- name: Inspect loaded audit rules
+# Compare a canonical multiset of enabled rules and the kernel listener identity.
+# Сверяем полный набор правил и идентификатор слушателя ядра.
+- name: Evaluate effective kernel coverage
   ansible.builtin.command:
-    argv: [/usr/sbin/auditctl, -l]
-  register: base_auditd_loaded
+    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", report]
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/coverage.py') }}"
+  register: base_auditd_coverage
   check_mode: false
   changed_when: false
-  failed_when: base_auditd_loaded.rc != 0
-  no_log: true
+  failed_when: base_auditd_coverage.rc != 0
   when: base_auditd_binary.stat.exists
 
-# Distinguish a missing daemon from a staged policy and from active coverage.
-# Различаем отсутствие демона, записанные правила и состояние ядра.
+# Keep findings visible even when the binary has not yet been installed.
+# Показываем результат и при отсутствии пакета.
 - name: Report audit readiness
   ansible.builtin.debug:
     msg:
       auditctl_present: "{{ base_auditd_binary.stat.exists }}"
+      initial_unit: "{{ base_auditd_initial.stdout_lines }}"
       kernel: "{{ base_auditd_status.stdout_lines | default([]) | select('match', '^(enabled|pid|lost|backlog|backlog_limit) ') | list }}"
-      active_tagged_rules: "{{ base_auditd_loaded.stdout_lines | default([]) | select('search', 'ansible_integrity') | list | length }}"
+      coverage: "{{ (base_auditd_coverage.stdout | from_json) if base_auditd_binary.stat.exists else 'unavailable' }}"
       expected_rules: "{{ base_auditd_paths | length * 2 }}"
-      activation: "Verify active rules separately after an approved load. A count alone is insufficient."
 
 # Report changes only when requested, including in check mode.
 # Выводим изменения только по запросу, включая проверочный режим.

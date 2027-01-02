@@ -1,0 +1,31 @@
+---
+# Allow the test only through the guest console with the named approval.
+# Допускаем проверку только через консоль гостя с явным согласованием.
+- name: Guard audit acceptance scope
+  ansible.builtin.assert:
+    that:
+      - ansible_connection == 'audit_fixture'
+      - ansible_facts.virtualization_type == 'kvm'
+      - ansible_check_mode or base_auditd_exercise_approved is sameas true
+      - ansible_facts.architecture == 'x86_64'
+
+# Never replace a partial policy or expose the raw event stream.
+# Запрещаем замену частичного набора правил и публикацию сырых событий.
+- name: Load the empty sandbox policy and prove attribute events
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -I, "-", "{{ base_auditd_paths | to_json }}", exercise]
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/coverage.py') }}"
+  register: base_auditd_exercise
+  changed_when: base_auditd_exercise.rc == 0 and (base_auditd_exercise.stdout | from_json).loaded_now
+  failed_when: base_auditd_exercise.rc != 0
+  when: not ansible_check_mode
+
+# Display only numeric counters and attested results for the disposable guest.
+# Показываем только счётчики и результаты проверок временного гостя.
+- name: Report sandbox audit acceptance
+  ansible.builtin.debug:
+    msg: "{{ base_auditd_exercise.stdout | from_json }}"
+  when:
+    - base_auditd_debug_mode | bool
+    - base_auditd_exercise is defined and base_auditd_exercise.stdout is defined
+  tags: [debug]

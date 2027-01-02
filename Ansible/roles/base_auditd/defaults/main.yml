@@ -19,3 +19,11 @@ base_auditd_paths:
   - "/etc/pam.d/"
   - "/etc/ssh/"
   - "/etc/audit/"
+
+# Boolean. Approve an initial daemon start and the distribution rule loader.
+# Булево. Разрешить первый запуск демона и штатного загрузчика правил.
+base_auditd_start_approved: false
+
+# Boolean. Approve only the disposable sandbox rule and event exercise.
+# Булево. Разрешить загрузку и тест события только на временном стенде.
+base_auditd_exercise_approved: false
