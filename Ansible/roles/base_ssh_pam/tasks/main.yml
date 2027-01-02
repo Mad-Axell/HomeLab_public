@@ -94,6 +94,46 @@
   diff: false
   when: base_ssh_pam_mode == 'pam' and not base_ssh_pam_delay
 
+# Identify who owns the listening socket before writing any SSH settings.
+# До записи настроек SSH определяем владельца слушающего сокета.
+- name: Inspect the SSH service activation model
+  ansible.builtin.command:
+    argv: [systemctl, show, --all, ssh.service, -p, ActiveState, -p, TriggeredBy, -p, CanReload, -p, KillMode]
+  register: base_ssh_pam_unit
+  check_mode: false
+  changed_when: false
+  failed_when: base_ssh_pam_unit.rc != 0
+  when: base_ssh_pam_mode == 'ssh'
+
+# Only the shared systemd listener is supported for a service restart.
+# Для перезапуска службы поддерживаем только общий слушающий сокет systemd.
+- name: Inspect the SSH socket activation settings
+  ansible.builtin.command:
+    argv: [systemctl, show, ssh.socket, -p, ActiveState, -p, Accept, -p, Triggers]
+  register: base_ssh_pam_socket
+  check_mode: false
+  changed_when: false
+  failed_when: base_ssh_pam_socket.rc != 0
+  when:
+    - base_ssh_pam_mode == 'ssh'
+    - "'TriggeredBy=ssh.socket' in base_ssh_pam_unit.stdout_lines"
+
+# Block ambiguous activation and avoid terminating existing sessions.
+# Запрещаем неоднозначную активацию и завершение действующих сеансов.
+- name: Require a supported active SSH listener
+  ansible.builtin.assert:
+    that:
+      - "'ActiveState=active' in base_ssh_pam_unit.stdout_lines"
+      - >-
+        ('TriggeredBy=' in base_ssh_pam_unit.stdout_lines and 'CanReload=yes' in base_ssh_pam_unit.stdout_lines)
+        or ('TriggeredBy=ssh.socket' in base_ssh_pam_unit.stdout_lines
+            and 'KillMode=process' in base_ssh_pam_unit.stdout_lines
+            and 'ActiveState=active' in base_ssh_pam_socket.stdout_lines
+            and 'Accept=no' in base_ssh_pam_socket.stdout_lines
+            and 'Triggers=ssh.service' in base_ssh_pam_socket.stdout_lines)
+    fail_msg: "Review SSH listener ownership and session preservation from the recovery console."
+  when: base_ssh_pam_mode == 'ssh'
+
 # Restore the previous file if validation of the merged configuration fails.
 # При ошибке проверки общей конфигурации возвращаем прежний файл.
 - name: Safely stage and verify the SSH policy
@@ -116,7 +156,7 @@
           X11Forwarding no
           LogLevel VERBOSE
       register: base_ssh_pam_snippet
-      notify: Reload verified SSH daemon
+      notify: Apply verified SSH policy
 
     # Validate the full include tree before any queued SSH reload.
     # Проверяем итоговую конфигурацию со всеми включениями до перечитывания.

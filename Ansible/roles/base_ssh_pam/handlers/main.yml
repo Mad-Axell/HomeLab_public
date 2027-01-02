@@ -1,8 +1,8 @@
 ---
-# Reload only after successful validation of the complete SSH configuration.
-# Перечитываем настройки только после проверки полной конфигурации SSH.
-- name: Reload verified SSH daemon
-  ansible.builtin.service:
-    name: ssh
-    state: reloaded
+# Reacquire the listener from systemd on socket activation, otherwise use reload.
+# При активации сокетом получаем его заново от systemd, иначе перечитываем настройки.
+- name: Apply verified SSH policy
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: "{{ 'restarted' if 'TriggeredBy=ssh.socket' in base_ssh_pam_unit.stdout_lines else 'reloaded' }}"
   when: base_ssh_pam_checked is defined and base_ssh_pam_checked is succeeded and not ansible_check_mode
