@@ -13,3 +13,11 @@ base_update_debian_cache_valid_time: 86400
 # String. APT upgrade mode: safe, full, or dist.
 # Строка. Режим обновления APT: safe, full или dist.
 base_update_debian_upgrade_mode: "dist"
+
+# Boolean. Apply the one-time package upgrade during this run.
+# Булево. Выполнить разовое обновление пакетов в этом запуске.
+base_update_debian_upgrade_packages: true
+
+# Boolean. Configure daily security updates without automatic reboots when enabled.
+# Булево. При включении настроить ежедневные обновления безопасности без автоперезагрузки.
+base_update_debian_security_auto: false

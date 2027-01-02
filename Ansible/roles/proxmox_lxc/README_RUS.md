@@ -15,13 +15,18 @@
 
 ## Выбор шаблона
 
-1. Укажите `proxmox_lxc_ostemplate: "latest"` и точную ветку в
-   `proxmox_lxc_template_os`. Даже при `proxmox_lxc_template_download: false`
-   запрашивается каталог. Прежний флаг `true` также включает автовыбор
-   и имеет приоритет над явным идентификатором.
+1. Для системного образа достаточно `proxmox_lxc_template_os: "debian"`.
+   Из числовых выпусков каталога выбирается старший. Для фиксированной
+   ветки добавьте `proxmox_lxc_template_os_version: "12"`. Версии с точкой
+   указывайте строкой, например `"24.04"` для Ubuntu. Сохраняется прежняя
+   форма `"debian-13"` без отдельной версии. В других разделах указывайте
+   точное имя ОС. `null` и `"latest"` для ostemplate включают каталог.
+   Явный том используется напрямую, кроме режима template_download=true.
+   После успешного создания факт `proxmox_lxc_created_guest` на PVE
+   содержит имя нового гостя, при повторе или проверке — null.
 2. При каждом применении с автовыбором роль запускает `pveam update` на
    узле и требует подтверждения успеха. Из `pvesh get /nodes/<node>/aplinfo`
-   выбираются раздел, ОС и архитектура. Для Debian в разделе system подходит
+   выбираются раздел, ОС и архитектура. В разделе system подходит
    только пакет `<ветка>-standard`. Требуется одно семейство пакетов.
    Сравниваются числовые версии с точками и необязательной ревизией через
    дефис. Так `13.10-1` новее `13.9-2`. Предварительные версии исключены.
@@ -71,12 +76,13 @@
 | `proxmox_lxc_start_retries` | integer | нет | `10` | Число повторов запуска во время регистрации гостя |
 | `proxmox_lxc_start_delay` | integer | нет | `3` | Пауза между попытками запуска в секундах |
 | `proxmox_lxc_template_download` | boolean | нет | `false` | Прежний флаг автовыбора даже при явном идентификаторе тома |
-| `proxmox_lxc_template_os` | string | при автовыборе | `null` | Точная ветка ОС для каталога, например debian-13 |
+| `proxmox_lxc_template_os` | string | при автовыборе | `null` | Семейство ОС или прежняя точная ветка |
+| `proxmox_lxc_template_os_version` | string/integer | нет | `null` | Фиксированный выпуск ОС. По умолчанию старший числовой |
 | `proxmox_lxc_template_storage` | string | нет | `local` | Хранилище PVE для загрузки |
 | `proxmox_lxc_template_section` | string | нет | `system` | Раздел каталога |
 | `proxmox_lxc_template_arch` | string | нет | `amd64` | Точная архитектура из каталога |
 | `proxmox_lxc_template_timeout` | integer | нет | `600` | Ожидание загрузки шаблона в секундах |
-| `proxmox_lxc_ostemplate` | string | без автовыбора | `null` | latest либо явный идентификатор storage:vztmpl/архив |
+| `proxmox_lxc_ostemplate` | string | нет | `null` | latest либо явный идентификатор storage:vztmpl/архив |
 | `proxmox_lxc_cores` | integer | нет | `1` | Число виртуальных ядер |
 | `proxmox_lxc_cpus` | number | нет | `null` | Устаревший параметр CPU, оставьте null для сохранения веса CPU |
 | `proxmox_lxc_cpuunits` | integer | нет | `1000` | Вес планировщика CPU |
@@ -118,8 +124,7 @@ Play передаёт внешние значения API и при необхо
         proxmox_lxc_api_user: "{{ vault_proxmox_lxc_api_user }}"
         proxmox_lxc_api_password: "{{ vault_proxmox_lxc_api_password }}"
         proxmox_lxc_validate_certs: true
-        proxmox_lxc_ostemplate: "latest"
-        proxmox_lxc_template_os: "debian-13"
+        proxmox_lxc_template_os: "debian"
 ```
 
 ## Проверка и диагностика

@@ -47,9 +47,13 @@ proxmox_lxc_start_delay: 3
 # Логическое значение. Прежний флаг автовыбора даже при явном идентификаторе тома.
 proxmox_lxc_template_download: false
 
-# String. Exact OS branch for catalog lookup, such as debian-13.
-# Строка. Точная ветка ОС для каталога, например debian-13.
+# String. OS family (debian, ubuntu) or a legacy exact catalog branch.
+# Строка. Семейство ОС (debian, ubuntu) или прежняя точная ветка каталога.
 proxmox_lxc_template_os: null
+
+# String or integer. Exact OS release, null selects the newest numeric release.
+# Строка или целое число. Точный выпуск ОС, null выбирает старший числовой выпуск.
+proxmox_lxc_template_os_version: null
 
 # String. PVE storage for downloaded appliances.
 # Строка. Хранилище PVE для загрузки.

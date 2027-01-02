@@ -5,6 +5,10 @@
   ansible.builtin.assert:
     that:
       - ansible_facts.os_family == "Debian"
+      - base_update_debian_upgrade_packages is boolean
+      - base_update_debian_security_auto is boolean
+      - not base_update_debian_security_auto or ansible_facts.distribution in ["Debian", "Ubuntu"]
+      - not base_update_debian_security_auto or ansible_facts.service_mgr == "systemd"
       - base_update_debian_cache_valid_time is number
       - base_update_debian_cache_valid_time | int >= 0
       - base_update_debian_upgrade_mode in ["safe", "full", "dist"]
@@ -24,16 +28,69 @@
   ansible.builtin.apt:
     upgrade: "{{ base_update_debian_upgrade_mode }}"
   register: base_update_debian_upgrade_result
+  when: base_update_debian_upgrade_packages
 
-# Report the result without exposing package-manager output.
-# Вывод результата без раскрытия вывода менеджера пакетов.
+# Install the distribution's unattended APT worker.
+# Устанавливаем штатный пакет автоматического обновления APT.
+- name: Install unattended security updates
+  ansible.builtin.apt:
+    name: "unattended-upgrades"
+    state: present
+  register: base_update_debian_security_package
+  when: base_update_debian_security_auto
+
+# Replace both origin lists to restrict automatic installation to security fixes.
+# Заменяем оба списка источников для установки только исправлений безопасности.
+- name: Configure daily security updates without automatic reboots
+  ansible.builtin.copy:
+    dest: "/etc/apt/apt.conf.d/99zz-ansible-security"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Enable "1";
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      #clear Unattended-Upgrade::Allowed-Origins;
+      #clear Unattended-Upgrade::Origins-Pattern;
+      Unattended-Upgrade::Origins-Pattern {
+      {% if ansible_facts.distribution == 'Debian' %}
+          "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+      {% else %}
+          "origin=Ubuntu,archive=${distro_codename}-security";
+      {% endif %}
+      };
+      Unattended-Upgrade::Automatic-Reboot "false";
+  register: base_update_debian_security_policy
+  when: base_update_debian_security_auto
+
+# Keep the distribution's APT timers enabled across guest starts.
+# Включаем штатные таймеры APT с автозапуском при старте гостя.
+- name: Enable APT maintenance timers
+  ansible.builtin.systemd_service:
+    name: "{{ base_update_debian_timer }}"
+    enabled: true
+    state: started
+  loop:
+    - apt-daily.timer
+    - apt-daily-upgrade.timer
+  loop_control:
+    loop_var: base_update_debian_timer
+  register: base_update_debian_security_timers
+  when: base_update_debian_security_auto
+
+# Report only the overall status and keep debug-only runs safe.
+# Показываем только общий результат с поддержкой отдельного запуска debug.
 - name: Display Debian update change summary
   ansible.builtin.debug:
-    msg: "Debian package index or operating system packages {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "APT updates or security policy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
   when:
     - base_update_debian_debug_mode | bool
     - >-
-      base_update_debian_cache_result.changed | default(false) | bool
-      or base_update_debian_upgrade_result.changed | default(false) | bool
+      (base_update_debian_cache_result is defined and base_update_debian_cache_result is changed)
+      or (base_update_debian_upgrade_result is defined and base_update_debian_upgrade_result is changed)
+      or (base_update_debian_security_package is defined and base_update_debian_security_package is changed)
+      or (base_update_debian_security_policy is defined and base_update_debian_security_policy is changed)
+      or (base_update_debian_security_timers is defined and base_update_debian_security_timers is changed)
   tags:
     - debug

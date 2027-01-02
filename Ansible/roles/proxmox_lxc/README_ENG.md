@@ -15,13 +15,17 @@ with a new image, delete a guest or upgrade packages inside it.
 
 ## Template selection
 
-1. Set `proxmox_lxc_ostemplate: "latest"` and the exact OS branch in
-   `proxmox_lxc_template_os`. This requests catalog resolution even with
-   `proxmox_lxc_template_download: false`. The legacy `true` switch also
-   enables automatic selection and takes precedence over an explicit volume ID.
+1. Set `proxmox_lxc_template_os: "debian"` for the newest numeric system
+   release. Add `proxmox_lxc_template_os_version: "12"` to stay on one
+   branch. Quote dotted releases such as `"24.04"` for Ubuntu. Legacy
+   `"debian-13"` works without a separate version. For other sections
+   specify the exact OS. A null or `"latest"` ostemplate uses the catalog.
+   An explicit volume bypasses it unless template_download=true.
+   After creation, the PVE fact `proxmox_lxc_created_guest` holds the
+   new guest alias. It is null on subsequent runs and in check mode.
 2. Each apply using the catalog runs `pveam update` on the node and requires
    explicit success. The role filters `pvesh get /nodes/<node>/aplinfo` by
-   section, OS and architecture. Debian in the system section requires the
+   section, OS and architecture. The system section requires the
    `<branch>-standard` package. Only one package family is allowed.
    Dotted numeric versions may include a numeric revision after a hyphen.
    For example, `13.10-1` sorts after `13.9-2`. Pre-releases are excluded.
@@ -71,12 +75,13 @@ settings take precedence over equivalent values on the managing host.
 | `proxmox_lxc_start_retries` | integer | no | `10` | Retry count while PVE registers the new guest |
 | `proxmox_lxc_start_delay` | integer | no | `3` | Seconds between start attempts |
 | `proxmox_lxc_template_download` | boolean | no | `false` | Legacy switch for automatic selection even with an explicit volume ID |
-| `proxmox_lxc_template_os` | string | when auto-selecting | `null` | Exact OS branch for catalog lookup, such as debian-13 |
+| `proxmox_lxc_template_os` | string | when auto-selecting | `null` | OS family or legacy exact branch |
+| `proxmox_lxc_template_os_version` | string/integer | no | `null` | Exact release. Defaults to the highest numeric release |
 | `proxmox_lxc_template_storage` | string | no | `local` | PVE storage for downloaded appliances |
 | `proxmox_lxc_template_section` | string | no | `system` | Appliance catalog section |
 | `proxmox_lxc_template_arch` | string | no | `amd64` | Exact architecture in the catalog |
 | `proxmox_lxc_template_timeout` | integer | no | `600` | Seconds to wait for the template download |
-| `proxmox_lxc_ostemplate` | string | unless auto-selecting | `null` | latest or an explicit storage:vztmpl/archive volume ID |
+| `proxmox_lxc_ostemplate` | string | no | `null` | latest or an explicit storage:vztmpl/archive volume ID |
 | `proxmox_lxc_cores` | integer | no | `1` | Virtual core count |
 | `proxmox_lxc_cpus` | number | no | `null` | Legacy CPU option, leave unset to preserve CPU units |
 | `proxmox_lxc_cpuunits` | integer | no | `1000` | CPU scheduling weight |
@@ -118,8 +123,7 @@ inventory profile as described above.
         proxmox_lxc_api_user: "{{ vault_proxmox_lxc_api_user }}"
         proxmox_lxc_api_password: "{{ vault_proxmox_lxc_api_password }}"
         proxmox_lxc_validate_certs: true
-        proxmox_lxc_ostemplate: "latest"
-        proxmox_lxc_template_os: "debian-13"
+        proxmox_lxc_template_os: "debian"
 ```
 
 ## Check mode and diagnostics

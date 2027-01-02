@@ -2,8 +2,8 @@
 
 ## Русский
 
-Обновляет индекс APT и установленные пакеты Debian. Полная документация: [README_RUS.md](README_RUS.md)
+Обновляет индекс APT и пакеты. По запросу включает ежедневные исправления безопасности без автоперезагрузки. Полная документация: [README_RUS.md](README_RUS.md)
 
 ## English
 
-Refreshes the APT index and installed Debian packages. Full documentation: [README_ENG.md](README_ENG.md)
+Refreshes APT and installed packages. Optionally enables daily security updates without automatic reboots. Full documentation: [README_ENG.md](README_ENG.md)

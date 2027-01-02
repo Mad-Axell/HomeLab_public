@@ -77,6 +77,11 @@
           hostvars[proxmox_lxc_target_host].proxmox_lxc_template_os
           | default(proxmox_lxc_template_os)
         }}
+      template_os_version: >-
+        {{
+          hostvars[proxmox_lxc_target_host].proxmox_lxc_template_os_version
+          | default(proxmox_lxc_template_os_version)
+        }}
       template_storage: >-
         {{
           hostvars[proxmox_lxc_target_host].proxmox_lxc_template_storage
@@ -98,7 +103,7 @@
 - name: Select Proxmox template resolution mode
   ansible.builtin.set_fact:
     proxmox_lxc_use_catalog: >-
-      {{ proxmox_lxc_effective.ostemplate == 'latest'
+      {{ proxmox_lxc_effective.ostemplate in [none, 'latest']
          or (proxmox_lxc_effective.template_download | bool) }}
 
 # Check the target and template inputs before the first catalog write.
@@ -134,6 +139,10 @@
         not proxmox_lxc_use_catalog or
         (proxmox_lxc_effective.template_os is string and
          proxmox_lxc_effective.template_os is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$') and
+         (proxmox_lxc_effective.template_os_version is none or
+          ((proxmox_lxc_effective.template_os_version is string or proxmox_lxc_effective.template_os_version is integer) and
+           proxmox_lxc_effective.template_os_version | string is match('^[0-9]+([.][0-9]+)*$') and
+           proxmox_lxc_effective.template_os is not search('-[0-9]+([.][0-9]+)*$'))) and
          proxmox_lxc_effective.template_storage is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]*$') and
          proxmox_lxc_effective.template_arch is match('^[a-zA-Z0-9][a-zA-Z0-9_-]*$') and
          proxmox_lxc_effective.template_section in ['system', 'mail', 'turnkeylinux'] and
@@ -187,24 +196,49 @@
       failed_when: proxmox_lxc_catalog.rc != 0
       no_log: true
 
-    # Match the exact OS, section and architecture before comparing stable versions.
-    # Сравниваем стабильные версии только для точного совпадения ОС, раздела и архитектуры.
+    # Restrict the catalog to the requested family, architecture and numeric releases.
+    # Ограничиваем каталог заданным семейством, архитектурой и числовыми выпусками.
+    - name: Find eligible Proxmox OS releases
+      ansible.builtin.set_fact:
+        proxmox_lxc_releases: >-
+          {{
+            proxmox_lxc_catalog.stdout | from_json
+            | selectattr('section', 'defined')
+            | selectattr('section', 'equalto', proxmox_lxc_effective.template_section)
+            | selectattr('architecture', 'defined')
+            | selectattr('architecture', 'equalto', proxmox_lxc_effective.template_arch)
+            | selectattr('os', 'defined')
+            | selectattr('os', 'match', '^' ~ (proxmox_lxc_effective.template_os | regex_escape) ~
+                (('-' ~ (proxmox_lxc_effective.template_os_version | string | regex_escape))
+                 if proxmox_lxc_effective.template_os_version is not none else
+                 ('' if proxmox_lxc_effective.template_os is search('-[0-9]+([.][0-9]+)*$')
+                  or proxmox_lxc_effective.template_section != 'system' else '-[0-9]+([.][0-9]+)*')) ~ '$')
+            | selectattr('package', 'defined')
+            | selectattr('package', 'match',
+                '^[a-zA-Z0-9_.-]+-standard$' if proxmox_lxc_effective.template_section == 'system' else '.+')
+            | selectattr('version', 'defined')
+            | selectattr('version', 'match', '^[0-9]+([.][0-9]+)*(-[0-9]+)?$')
+            | list
+          }}
+      no_log: true
+
+    # Compare OS releases first, then compare builds only inside the chosen release.
+    # Сначала сравниваем выпуски ОС, затем сборки только внутри выбранного выпуска.
+    - name: Select the newest matching Proxmox OS branch
+      ansible.builtin.set_fact:
+        proxmox_lxc_branch: >-
+          {{ proxmox_lxc_releases | map(attribute='os') | list | community.general.version_sort | last | default('') }}
+
+    # Never substitute a different package for a standard system image.
+    # Не подменяем стандартный системный образ другим пакетом.
     - name: Find eligible Proxmox templates
       ansible.builtin.set_fact:
         proxmox_lxc_candidates: >-
           {{
-            proxmox_lxc_catalog.stdout | from_json
-            | selectattr('section', 'equalto', proxmox_lxc_effective.template_section)
-            | selectattr('os', 'defined')
-            | selectattr('os', 'equalto', proxmox_lxc_effective.template_os)
-            | selectattr('architecture', 'defined')
-            | selectattr('architecture', 'equalto', proxmox_lxc_effective.template_arch)
+            proxmox_lxc_releases | selectattr('os', 'equalto', proxmox_lxc_branch)
             | selectattr('package', 'match',
-                ('^' ~ (proxmox_lxc_effective.template_os | regex_escape) ~ '-standard$')
-                if (proxmox_lxc_effective.template_os.startswith('debian-') and proxmox_lxc_effective.template_section == 'system')
-                else '.+')
-            | selectattr('version', 'defined')
-            | selectattr('version', 'match', '^[0-9]+([.][0-9]+)*(-[0-9]+)?$')
+                ('^' ~ (proxmox_lxc_branch | regex_escape) ~ '-standard$')
+                if proxmox_lxc_effective.template_section == 'system' else '.+')
             | list
           }}
       no_log: true
@@ -218,7 +252,8 @@
           - proxmox_lxc_candidates | map(attribute='package') | unique | length == 1
         fail_msg: >-
           No unique stable template family for {{ proxmox_lxc_effective.template_os }}
-          ({{ proxmox_lxc_effective.template_arch }}, {{ proxmox_lxc_effective.template_section }}).
+          (release {{ proxmox_lxc_effective.template_os_version | default("latest", true) }},
+          {{ proxmox_lxc_effective.template_arch }}, {{ proxmox_lxc_effective.template_section }}).
           Check the node catalog and the requested OS.
 
     # Sort version strings numerically, independent of file names and compression.
@@ -353,6 +388,15 @@
         ) | join(',')
       }}
 
+# Record whether this run provisions a new container before calling the API.
+# До вызова API отмечаем, создаётся ли контейнер в этом запуске.
+- name: Inspect the initial Proxmox LXC slot
+  ansible.builtin.stat:
+    path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
+    get_checksum: false
+    get_mime: false
+  register: proxmox_lxc_initial_slot
+
 # Pass the exact template to creation and preserve an existing root filesystem.
 # При создании передаём точный шаблон, существующую корневую ФС сохраняем.
 - name: Manage the Proxmox LXC through the API
@@ -410,6 +454,14 @@
   when:
     - proxmox_lxc_create_only
     - not ansible_check_mode
+
+# Associate initial guest updates only with a newly created VMID.
+# Привязываем первичное обновление гостя только к созданному в этом запуске VMID.
+- name: Record the newly provisioned LXC alias
+  ansible.builtin.set_fact:
+    proxmox_lxc_created_guest: >-
+      {{ proxmox_lxc_target_host if not proxmox_lxc_initial_slot.stat.exists
+         and proxmox_lxc_api_result is changed and not ansible_check_mode else none }}
 
 # Install a node-local LXC hook for the declared ZFS mounts.
 # Устанавливаем локальный hook LXC для заданных ZFS-монтирований.
