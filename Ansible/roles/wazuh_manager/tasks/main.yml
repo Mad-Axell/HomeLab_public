@@ -1,0 +1,112 @@
+---
+# Restrict this profile to a disposable, offline Debian guest.
+# Ограничиваем профиль одноразовым автономным гостем Debian.
+- name: Require explicit offline fixture authorization
+  ansible.builtin.assert:
+    that:
+      - wazuh_manager_sandbox is sameas true
+      - wazuh_manager_deb is string and wazuh_manager_deb is match('^/[^\n]+[.]deb$')
+      - ansible_facts.distribution == 'Debian' and ansible_facts.architecture == 'x86_64'
+      - ansible_facts.virtualization_role == 'guest'
+      - ansible_facts.virtualization_type == 'kvm'
+
+# Refuse to start even a temporary listener on a networked machine.
+# Запрещаем даже временный слушатель на машине с сетью.
+- name: Verify that only loopback exists
+  ansible.builtin.command:
+    argv: [/usr/bin/ls, /sys/class/net]
+  register: wazuh_manager_links
+  check_mode: false
+  changed_when: false
+  failed_when: wazuh_manager_links.rc != 0 or wazuh_manager_links.stdout_lines | difference(['lo', 'bonding_masters']) | length > 0 or 'lo' not in wazuh_manager_links.stdout_lines
+
+# Verify the artifact before invoking its installer scripts.
+# Проверяем пакет до выполнения установочных скриптов.
+- name: Verify the offline package digest
+  ansible.builtin.stat:
+    path: "{{ wazuh_manager_deb }}"
+    checksum_algorithm: sha256
+  register: wazuh_manager_artifact
+  failed_when: wazuh_manager_artifact.stat.checksum | default('') != wazuh_manager_sha256
+
+# Prevent package autostart before the restricted configuration is present.
+# Блокируем автозапуск пакета до установки ограниченной конфигурации.
+- name: Install wazuh-manager from the verified package
+  ansible.builtin.apt:
+    deb: "{{ wazuh_manager_deb }}"
+    policy_rc_d: 101
+    install_recommends: false
+  register: wazuh_manager_install
+
+# Report only the package name and change state.
+# Сообщаем только имя пакета и состояние изменения.
+- name: Summarize package installation
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-manager package"
+  when: wazuh_manager_debug_mode and wazuh_manager_install is defined and wazuh_manager_install.changed
+  tags: [debug]
+
+# Check mode cannot create the package directory on a fresh machine.
+# В режиме проверки каталог пакета на новом узле ещё отсутствует.
+- name: Inspect the configuration directory
+  ansible.builtin.stat:
+    path: /var/ossec/etc
+  register: wazuh_manager_directory
+
+# Own the whole test configuration and disable automated response.
+# Полностью задаём тестовую конфигурацию и отключаем автоматическое реагирование.
+- name: Install the restricted configuration
+  ansible.builtin.copy:
+    src: ossec.conf
+    dest: /var/ossec/etc/ossec.conf
+    owner: root
+    group: wazuh
+    mode: "0640"
+  diff: false
+  when: wazuh_manager_directory.stat.isdir | default(false)
+  register: wazuh_manager_config
+  notify: Restart wazuh-manager
+
+# Summarize the change without exposing the previous file.
+# Сообщаем об изменении без раскрытия старого файла.
+- name: Summarize configuration changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-manager profile"
+  when: wazuh_manager_debug_mode and wazuh_manager_config is defined and wazuh_manager_config.changed
+  tags: [debug]
+
+# Test the installed configuration before starting any daemon.
+# Проверяем установленную конфигурацию до запуска демонов.
+- name: Validate the installed configuration
+  ansible.builtin.command:
+    argv: ["/var/ossec/bin/{{ wazuh_manager_binary }}", "-t"]
+  loop: [wazuh-analysisd, wazuh-remoted]
+  loop_control:
+    loop_var: wazuh_manager_binary
+  register: wazuh_manager_validation
+  changed_when: false
+  failed_when: wazuh_manager_validation.rc != 0
+  when: not ansible_check_mode
+
+# Apply pending changes before verifying the service state.
+# Применяем отложенные изменения до проверки состояния службы.
+- name: Apply the validated profile
+  ansible.builtin.meta: flush_handlers
+
+# Test services must not start automatically on a future boot.
+# Не запускаем тестовую службу автоматически при следующей загрузке.
+- name: Set the offline service state
+  ansible.builtin.systemd_service:
+    name: wazuh-manager
+    enabled: false
+    state: started
+  register: wazuh_manager_service
+  when: wazuh_manager_directory.stat.isdir | default(false)
+
+# Report state transitions without enrollment data.
+# Сообщаем переход состояния без регистрационных данных.
+- name: Summarize service changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-manager service"
+  when: wazuh_manager_debug_mode and wazuh_manager_service is defined and wazuh_manager_service.changed
+  tags: [debug]

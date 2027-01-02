@@ -1,0 +1,8 @@
+---
+# Restart only after successful validation of the test profile.
+# Перезапускаем только после успешной проверки тестового профиля.
+- name: Restart wazuh-manager
+  ansible.builtin.systemd_service:
+    name: wazuh-manager
+    state: restarted
+  when: not ansible_check_mode

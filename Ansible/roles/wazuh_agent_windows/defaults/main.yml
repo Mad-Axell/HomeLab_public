@@ -1,0 +1,16 @@
+---
+# Boolean | validate the profile locally without touching a Windows host.
+# Логический | проверить профиль локально без обращения к Windows.
+wazuh_agent_windows_preview: true
+
+# String | absolute local MSI path on a disposable Windows VM.
+# Строка | абсолютный путь к локальному MSI в одноразовой Windows VM.
+wazuh_agent_windows_msi: null
+
+# String | supported MSI digest.
+# Строка | контрольная сумма поддерживаемого MSI.
+wazuh_agent_windows_sha256: "771889b0e84b40cef96a4c68aa449ab383423f4950c876a74991fa5399da80ef"
+
+# Boolean | report changes without host data.
+# Логический | сообщать об изменениях без данных узла.
+wazuh_agent_windows_debug_mode: false

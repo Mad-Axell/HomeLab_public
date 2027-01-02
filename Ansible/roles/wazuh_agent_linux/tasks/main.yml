@@ -1,0 +1,122 @@
+---
+# Restrict this profile to a disposable, offline Debian guest.
+# Ограничиваем профиль одноразовым автономным гостем Debian.
+- name: Require explicit offline fixture authorization
+  ansible.builtin.assert:
+    that:
+      - wazuh_agent_linux_sandbox is sameas true
+      - wazuh_agent_linux_deb is string and wazuh_agent_linux_deb is match('^/[^\n]+[.]deb$')
+      - ansible_facts.distribution == 'Debian' and ansible_facts.architecture == 'x86_64'
+      - ansible_facts.virtualization_role == 'guest'
+      - ansible_facts.virtualization_type == 'lxc'
+
+# Refuse to start even a temporary listener on a networked machine.
+# Запрещаем даже временный слушатель на машине с сетью.
+- name: Verify that only loopback exists
+  ansible.builtin.command:
+    argv: [/usr/bin/ls, /sys/class/net]
+  register: wazuh_agent_linux_links
+  check_mode: false
+  changed_when: false
+  failed_when: wazuh_agent_linux_links.rc != 0 or wazuh_agent_linux_links.stdout_lines | difference(['lo', 'bonding_masters']) | length > 0 or 'lo' not in wazuh_agent_linux_links.stdout_lines
+
+# Verify the artifact before invoking its installer scripts.
+# Проверяем пакет до выполнения установочных скриптов.
+- name: Verify the offline package digest
+  ansible.builtin.stat:
+    path: "{{ wazuh_agent_linux_deb }}"
+    checksum_algorithm: sha256
+  register: wazuh_agent_linux_artifact
+  failed_when: wazuh_agent_linux_artifact.stat.checksum | default('') != wazuh_agent_linux_sha256
+
+# Prevent package autostart before the restricted configuration is present.
+# Блокируем автозапуск пакета до установки ограниченной конфигурации.
+- name: Install wazuh-agent from the verified package
+  ansible.builtin.apt:
+    deb: "{{ wazuh_agent_linux_deb }}"
+    policy_rc_d: 101
+    install_recommends: false
+  register: wazuh_agent_linux_install
+
+# Report only the package name and change state.
+# Сообщаем только имя пакета и состояние изменения.
+- name: Summarize package installation
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-agent package"
+  when: wazuh_agent_linux_debug_mode and wazuh_agent_linux_install is defined and wazuh_agent_linux_install.changed
+  tags: [debug]
+
+# Check mode cannot create the package directory on a fresh machine.
+# В режиме проверки каталог пакета на новом узле ещё отсутствует.
+- name: Inspect the configuration directory
+  ansible.builtin.stat:
+    path: /var/ossec/etc
+  register: wazuh_agent_linux_directory
+
+# Own the whole test configuration and disable automated response.
+# Полностью задаём тестовую конфигурацию и отключаем автоматическое реагирование.
+- name: Install the restricted configuration
+  ansible.builtin.copy:
+    src: ossec.conf
+    dest: /var/ossec/etc/ossec.conf
+    owner: root
+    group: wazuh
+    mode: "0640"
+  diff: false
+  when: wazuh_agent_linux_directory.stat.isdir | default(false)
+  register: wazuh_agent_linux_config
+  notify: Restart wazuh-agent
+
+# Summarize the change without exposing the previous file.
+# Сообщаем об изменении без раскрытия старого файла.
+- name: Summarize configuration changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-agent profile"
+  when: wazuh_agent_linux_debug_mode and wazuh_agent_linux_config is defined and wazuh_agent_linux_config.changed
+  tags: [debug]
+
+# Test the installed configuration before starting any daemon.
+# Проверяем установленную конфигурацию до запуска демонов.
+- name: Validate the installed configuration
+  ansible.builtin.command:
+    argv: ["/var/ossec/bin/{{ wazuh_agent_linux_binary }}", "-t"]
+  loop: [wazuh-agentd, wazuh-logcollector, wazuh-syscheckd]
+  loop_control:
+    loop_var: wazuh_agent_linux_binary
+  register: wazuh_agent_linux_validation
+  changed_when: false
+  failed_when: wazuh_agent_linux_validation.rc != 0
+  when: not ansible_check_mode
+
+# Keep a new agent stopped until a dedicated identity exists.
+# Оставляем новый агент выключенным до появления отдельной идентичности.
+- name: Inspect enrollment metadata without reading key contents
+  ansible.builtin.stat:
+    path: /var/ossec/etc/client.keys
+    get_checksum: false
+    get_mime: false
+  register: wazuh_agent_linux_identity
+  no_log: true
+
+# Apply pending changes before verifying the service state.
+# Применяем отложенные изменения до проверки состояния службы.
+- name: Apply the validated profile
+  ansible.builtin.meta: flush_handlers
+
+# Test services must not start automatically on a future boot.
+# Не запускаем тестовую службу автоматически при следующей загрузке.
+- name: Set the offline service state
+  ansible.builtin.systemd_service:
+    name: wazuh-agent
+    enabled: false
+    state: "{{ 'started' if wazuh_agent_linux_identity.stat.size | default(0) > 0 else 'stopped' }}"
+  register: wazuh_agent_linux_service
+  when: wazuh_agent_linux_directory.stat.isdir | default(false)
+
+# Report state transitions without enrollment data.
+# Сообщаем переход состояния без регистрационных данных.
+- name: Summarize service changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-agent service"
+  when: wazuh_agent_linux_debug_mode and wazuh_agent_linux_service is defined and wazuh_agent_linux_service.changed
+  tags: [debug]

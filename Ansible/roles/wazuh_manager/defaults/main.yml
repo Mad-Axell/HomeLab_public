@@ -1,0 +1,16 @@
+---
+# String | absolute path to the staged Debian package.
+# Строка | абсолютный путь к подготовленному пакету Debian.
+wazuh_manager_deb: null
+
+# Boolean | allow changes to a dedicated offline test guest.
+# Логический | разрешить изменения выделенного автономного гостя.
+wazuh_manager_sandbox: false
+
+# String | internal digest for the supported amd64 package.
+# Строка | внутренняя контрольная сумма поддерживаемого пакета amd64.
+wazuh_manager_sha256: "119c2fdba1bd4f7618f61cee1e6ee4681c9527a5c52016a03d23b84b8440d3fd"
+
+# Boolean | show safe change summaries.
+# Логический | показывать безопасные сводки изменений.
+wazuh_manager_debug_mode: false

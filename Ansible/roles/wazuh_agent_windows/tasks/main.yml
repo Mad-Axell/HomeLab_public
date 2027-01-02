@@ -1,0 +1,111 @@
+---
+# Require a definite mode and a local installer before staging.
+# Требуем однозначный режим и локальный установщик перед подготовкой.
+- name: Verify the offline Windows profile inputs
+  ansible.builtin.assert:
+    that:
+      - wazuh_agent_windows_preview is boolean
+      - wazuh_agent_windows_preview or ansible_facts.os_family | default('') == 'Windows'
+      - wazuh_agent_windows_preview or (wazuh_agent_windows_msi is string and wazuh_agent_windows_msi is match('^[A-Za-z]:[\\/].+[.]msi$'))
+
+# Parse the same XML used by Windows and reject broad event queries.
+# Разбираем будущий XML Windows и запрещаем широкие запросы событий.
+- name: Verify event subscriptions on the controller
+  delegate_to: localhost
+  become: false
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -c
+      - |
+        import re, sys, xml.etree.ElementTree as ET
+        root = ET.fromstring(sys.stdin.read())
+        expected = {
+            'Security': {4624, 4625, 4732, 4733, 1102},
+            'Microsoft-Windows-Windows Defender/Operational': {5001, 5010, 5012},
+            'Microsoft-Windows-Sysmon/Operational': {4, 16},
+            'Microsoft-Windows-PowerShell/Operational': {4105, 4106},
+        }
+        assert len(root.findall('localfile')) == len(expected)
+        for log in root.findall('localfile'):
+            ids = expected.pop(log.findtext('location'))
+            assert log.findtext('log_format') == 'eventchannel'
+            query = log.findtext('query')
+            assert re.fullmatch(r'Event/System\[EventID=\d+(?: or EventID=\d+)*\]', query)
+            assert set(map(int, re.findall(r'\d+', query))) == ids
+        assert root.findtext('active-response/disabled') == 'yes'
+        assert root.findtext('client/enrollment/enabled') == 'no'
+        assert root.findtext('client/server/address') == '127.0.0.1'
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/ossec.conf') }}"
+  register: wazuh_agent_windows_validation
+  check_mode: false
+  changed_when: false
+  failed_when: wazuh_agent_windows_validation.rc != 0
+
+# Stage only on an isolated guest with all four event channels available.
+# Готовим файлы только у изолированного гостя с четырьмя каналами событий.
+- name: Stage a stopped Windows agent
+  when: not wazuh_agent_windows_preview
+  block:
+    # Validate channels, signature and isolation before opening the installer.
+    # До запуска установщика проверяем каналы, подпись и изоляцию.
+    - name: Require offline Windows and signed installation media
+      ansible.windows.win_powershell:
+        parameters:
+          Path: "{{ wazuh_agent_windows_msi }}"
+        script: |
+          param([string]$Path)
+          $Ansible.Changed = $false
+          $ErrorActionPreference = 'Stop'
+          if (Get-NetAdapter | Where-Object Status -eq 'Up') { throw 'Network connected' }
+          if ((Get-AuthenticodeSignature -LiteralPath $Path).Status -ne 'Valid') { throw 'Invalid signature' }
+          if ((Get-Service WazuhSvc -ErrorAction SilentlyContinue).Status -eq 'Running') { throw 'Active agent' }
+          foreach ($log in @('Security','Microsoft-Windows-Windows Defender/Operational',
+              'Microsoft-Windows-Sysmon/Operational','Microsoft-Windows-PowerShell/Operational')) {
+            if (!(Get-WinEvent -ListLog $log).IsEnabled) { throw 'Missing channel' }
+          }
+      check_mode: false
+
+    # Pin the complete installer before running it.
+    # Проверяем контрольную сумму всего установщика.
+    - name: Install the pinned Windows agent
+      ansible.windows.win_package:
+        path: "{{ wazuh_agent_windows_msi }}"
+        checksum: "{{ wazuh_agent_windows_sha256 }}"
+        checksum_algorithm: sha256
+        state: present
+      register: wazuh_agent_windows_install
+
+    # Skip resources not yet created in fresh check mode.
+    # Пропускаем ещё не созданные ресурсы при первом прогнозе.
+    - name: Keep the agent disabled pending enrollment
+      ansible.windows.win_service:
+        name: WazuhSvc
+        state: stopped
+        start_mode: disabled
+      register: wazuh_agent_windows_service
+      when: not (ansible_check_mode and wazuh_agent_windows_install.changed)
+
+    # Replace the full configuration only on the dedicated test VM.
+    # Заменяем конфигурацию целиком только на отдельной тестовой VM.
+    - name: Install the event channel profile
+      ansible.windows.win_copy:
+        src: ossec.conf
+        dest: 'C:\Program Files (x86)\ossec-agent\ossec.conf'
+      register: wazuh_agent_windows_config
+      diff: false
+      when: not (ansible_check_mode and wazuh_agent_windows_install.changed)
+
+    # Show only a single safe summary for the staged profile.
+    # Показываем только безопасную сводку подготовки.
+    - name: Summarize Windows staging
+      ansible.builtin.debug:
+        msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} offline Windows agent"
+      when:
+        - wazuh_agent_windows_debug_mode
+        - >-
+          (wazuh_agent_windows_install is defined and wazuh_agent_windows_install.changed) or
+          (wazuh_agent_windows_service is defined and wazuh_agent_windows_service.changed) or
+          (wazuh_agent_windows_config is defined and wazuh_agent_windows_config.changed)
+      tags: [debug]
