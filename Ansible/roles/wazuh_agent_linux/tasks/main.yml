@@ -18,7 +18,10 @@
   register: wazuh_agent_linux_links
   check_mode: false
   changed_when: false
-  failed_when: wazuh_agent_linux_links.rc != 0 or wazuh_agent_linux_links.stdout_lines | difference(['lo', 'bonding_masters']) | length > 0 or 'lo' not in wazuh_agent_linux_links.stdout_lines
+  failed_when: >-
+    wazuh_agent_linux_links.rc != 0 or
+    wazuh_agent_linux_links.stdout_lines | difference(['lo', 'bonding_masters']) | length > 0 or
+    'lo' not in wazuh_agent_linux_links.stdout_lines
 
 # Verify the artifact before invoking its installer scripts.
 # Проверяем пакет до выполнения установочных скриптов.
