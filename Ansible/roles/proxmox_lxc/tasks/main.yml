@@ -150,6 +150,45 @@
     fail_msg: "Check API access, guest placement, network and the LXC template profile."
   no_log: true
 
+# Require kernel support before resolving a template or updating any guest.
+# Проверяем поддержку AppArmor до выбора образа и изменения гостя.
+- name: Read the Proxmox AppArmor kernel switch
+  ansible.builtin.slurp:
+    src: /sys/module/apparmor/parameters/enabled
+  register: proxmox_lxc_apparmor
+
+# Record whether this run provisions a new container before calling the API.
+# До вызова API отмечаем, создаётся ли контейнер в этом запуске.
+- name: Inspect the initial Proxmox LXC slot
+  ansible.builtin.stat:
+    path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
+    get_checksum: false
+    get_mime: false
+  register: proxmox_lxc_initial_slot
+
+# Check the existing PVE config without exposing mount options or other values.
+# Читаем текущую конфигурацию PVE без вывода параметров дисков и других значений.
+- name: Read existing LXC configuration for AppArmor admission
+  ansible.builtin.slurp:
+    src: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
+  register: proxmox_lxc_existing_config
+  when: proxmox_lxc_initial_slot.stat.exists
+  no_log: true
+
+# Refuse both stored and requested unconfined profiles before modifying the guest.
+# Отклоняем как сохранённый, так и запрошенный unconfined до изменения гостя.
+- name: Require AppArmor on Proxmox and reject unconfined LXC
+  ansible.builtin.assert:
+    that:
+      - proxmox_lxc_apparmor.content | b64decode | trim == 'Y'
+      - >-
+        not ((proxmox_lxc_existing_config.content | default('') | b64decode)
+        is search('(?im)^\s*lxc[.](apparmor[.]profile|aa_profile)\s*[:=]\s*unconfined\b'))
+      - >-
+        not (proxmox_lxc_effective.extra_config_lines | map(attribute='line') | join('\n')
+        is search('(?im)^\s*lxc[.](apparmor[.]profile|aa_profile)\s*[:=]\s*unconfined\b'))
+    fail_msg: "AppArmor must be enabled. Review any exception separately before provisioning."
+
 # Validate the declared source identities before generating an executable hook.
 # Проверяем идентичности хранилищ до генерации исполняемого hook.
 - name: Validate LXC ZFS bind guards
@@ -387,15 +426,6 @@
           + (['tag=' ~ (proxmox_lxc_target.network.vlan_tag | string)] if proxmox_lxc_target.network.vlan_tag | default(none) is not none else [])
         ) | join(',')
       }}
-
-# Record whether this run provisions a new container before calling the API.
-# До вызова API отмечаем, создаётся ли контейнер в этом запуске.
-- name: Inspect the initial Proxmox LXC slot
-  ansible.builtin.stat:
-    path: "/etc/pve/lxc/{{ proxmox_lxc_target.proxmox.vmid }}.conf"
-    get_checksum: false
-    get_mime: false
-  register: proxmox_lxc_initial_slot
 
 # Pass the exact template to creation and preserve an existing root filesystem.
 # При создании передаём точный шаблон, существующую корневую ФС сохраняем.

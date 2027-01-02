@@ -7,6 +7,11 @@
       - configure_ufw_rules is sequence
       - configure_ufw_rules is not string
       - configure_ufw_rules is not mapping
+      - configure_ufw_rules | selectattr('direction', 'defined') | rejectattr('direction', 'in', ['in', 'out']) | list | length == 0
+      - configure_ufw_rules | selectattr('interface', 'defined') | rejectattr('interface', 'match', '^[a-zA-Z0-9_.:-]+$') | list | length == 0
+      - configure_ufw_rules | selectattr('delete', 'defined') | rejectattr('delete', 'boolean') | list | length == 0
+      - configure_ufw_rules | selectattr('from_ip', 'defined') | rejectattr('from_ip') | list | length == 0
+      - configure_ufw_rules | selectattr('to_ip', 'defined') | rejectattr('to_ip') | list | length == 0
       - configure_ufw_rules | selectattr('rule', 'defined') | list | length == configure_ufw_rules | length
       - configure_ufw_rules | selectattr('port', 'defined') | list | length == configure_ufw_rules | length
       - configure_ufw_rules | selectattr('proto', 'defined') | list | length == configure_ufw_rules | length
@@ -18,6 +23,9 @@
 - name: Apply UFW rules
   community.general.ufw:
     rule: "{{ configure_ufw_rule.rule }}"
+    direction: "{{ configure_ufw_rule.direction | default('in') }}"
+    interface: "{{ configure_ufw_rule.interface | default(omit) }}"
+    to_ip: "{{ configure_ufw_rule.to_ip | default(omit) }}"
     port: "{{ configure_ufw_rule.port }}"
     proto: "{{ configure_ufw_rule.proto }}"
     from_ip: >-
@@ -41,7 +49,7 @@
 # Сообщение об изменении правил при отдельном и полном запуске роли.
 - name: Display UFW rule change summary
   ansible.builtin.debug:
-    msg: "UFW rules {{ 'WOULD CHANGE' if ansible_check_mode else 'changed' }}."
+    msg: "UFW rules {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
   when:
     - configure_ufw_debug_mode | bool
     - configure_ufw_rule_result is defined

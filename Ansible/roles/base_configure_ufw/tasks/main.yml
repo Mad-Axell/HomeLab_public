@@ -6,6 +6,15 @@
     that:
       - ansible_facts.os_family == 'Debian'
       - configure_ufw_rules is not none
+      - configure_ufw_rules is not string and configure_ufw_rules is not mapping
+      - configure_ufw_route_rules is not string and configure_ufw_route_rules is not mapping
+      - configure_ufw_rules | selectattr('direction', 'defined') | rejectattr('direction', 'in', ['in', 'out']) | list | length == 0
+      - configure_ufw_rules | selectattr('interface', 'defined') | rejectattr('interface', 'match', '^[a-zA-Z0-9_.:-]+$') | list | length == 0
+      - >-
+        (configure_ufw_rules + configure_ufw_route_rules) | selectattr('delete', 'defined')
+        | rejectattr('delete', 'boolean') | list | length == 0
+      - (configure_ufw_rules + configure_ufw_route_rules) | selectattr('from_ip', 'defined') | rejectattr('from_ip') | list | length == 0
+      - (configure_ufw_rules + configure_ufw_route_rules) | selectattr('to_ip', 'defined') | rejectattr('to_ip') | list | length == 0
       - configure_ufw_rules is sequence
       - configure_ufw_rules | selectattr('rule', 'defined') | list | length == configure_ufw_rules | length
       - configure_ufw_rules | selectattr('port', 'defined') | list | length == configure_ufw_rules | length
@@ -73,6 +82,7 @@
 - name: Apply UFW route rules
   community.general.ufw:
     route: true
+    delete: "{{ item.delete | default(false) }}"
     rule: "{{ item.rule }}"
     interface_in: "{{ item.interface_in if item.interface_in is defined and item.interface_in is not none and item.interface_in != '' else omit }}"
     interface_out: "{{ item.interface_out if item.interface_out is defined and item.interface_out is not none and item.interface_out != '' else omit }}"
@@ -105,7 +115,7 @@
 # Вывод изменений файрвола без печати полного набора правил.
 - name: Display UFW change summary
   ansible.builtin.debug:
-    msg: "UFW configuration {{ 'would change' if ansible_check_mode else 'changed' }}."
+    msg: "UFW configuration {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
   when:
     - configure_ufw_debug_mode | bool
     - >-

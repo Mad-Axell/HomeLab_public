@@ -1,0 +1,141 @@
+---
+# Limit this host policy to supported systems and local /etc paths.
+# Ограничиваем политику поддерживаемыми хостами и локальными путями /etc.
+- name: Validate the audit policy
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.os_family == 'Debian'
+      - ansible_facts.architecture == 'x86_64'
+      - base_auditd_manage is boolean
+      - base_auditd_paths is sequence and base_auditd_paths is not string and base_auditd_paths is not mapping
+      - base_auditd_paths | length > 0
+      - base_auditd_paths | unique | length == base_auditd_paths | length
+      - base_auditd_paths | select('match', '^/etc/[a-zA-Z0-9_][a-zA-Z0-9_.-]*/?$') | list | length == base_auditd_paths | length
+
+# Reject any container, even if it is privileged or the inventory is incorrect.
+# Запрещаем работу в контейнере независимо от полномочий и inventory.
+- name: Refuse container control of the kernel audit subsystem
+  ansible.builtin.command:
+    argv: [systemd-detect-virt, --container]
+  register: base_auditd_boundary
+  check_mode: false
+  changed_when: false
+  failed_when: base_auditd_boundary.rc != 1 or base_auditd_boundary.stdout | trim != 'none'
+
+# Install the distribution audit listener only in the management phase.
+# Устанавливаем штатный демон только в режиме управления.
+- name: Install auditd
+  ansible.builtin.apt:
+    name: auditd
+    state: present
+  register: base_auditd_package
+  when: base_auditd_manage
+
+# Inspect the actual binary before collecting state on a new host.
+# Проверяем наличие утилиты перед сбором состояния на новом хосте.
+- name: Locate auditctl
+  ansible.builtin.stat:
+    path: /usr/sbin/auditctl
+    get_checksum: false
+  register: base_auditd_binary
+
+# Enable the listener without restarting or flushing the running audit rules.
+# Запускаем службу без перезапуска и сброса действующих правил.
+- name: Enable the audit listener
+  ansible.builtin.systemd_service:
+    name: auditd
+    enabled: true
+    state: started
+  register: base_auditd_service
+  when: base_auditd_manage and base_auditd_binary.stat.exists
+
+# Check every watch target before placing the policy on disk.
+# Проверяем все пути наблюдения до записи политики.
+- name: Inspect audit targets without reading file contents
+  ansible.builtin.stat:
+    path: "{{ base_auditd_path }}"
+    get_checksum: false
+    get_mime: false
+  loop: "{{ base_auditd_paths }}"
+  loop_control:
+    loop_var: base_auditd_path
+  register: base_auditd_targets
+  when: base_auditd_manage and base_auditd_binary.stat.exists
+
+# Reject absent or incorrect paths rather than creating a partially usable file.
+# Отклоняем отсутствующие или неподходящие пути до записи файла.
+- name: Require each audit target to match its declared type
+  ansible.builtin.assert:
+    that:
+      - base_auditd_entry.stat.exists
+      - base_auditd_entry.stat.isdir if base_auditd_entry.base_auditd_path.endswith('/') else base_auditd_entry.stat.isreg
+    quiet: true
+  loop: "{{ base_auditd_targets.results | default([]) }}"
+  loop_control:
+    loop_var: base_auditd_entry
+    label: "{{ base_auditd_entry.base_auditd_path }}"
+  when: base_auditd_manage and base_auditd_binary.stat.exists
+
+# Stage only file metadata and write watches, never a global reset or exec rule.
+# Готовим только контроль изменений файлов без сброса правил и аудита всех запусков.
+- name: Stage host audit rules
+  ansible.builtin.copy:
+    dest: /etc/audit/rules.d/60-ansible-integrity.rules
+    owner: root
+    group: root
+    mode: "0640"
+    content: |
+      {% for path in base_auditd_paths %}
+      {% for arch in ['b64', 'b32'] %}
+      -a always,exit -F arch={{ arch }} -F {{ 'dir' if path.endswith('/') else 'path' }}={{ path }} -F perm=wa -k ansible_integrity
+      {% endfor %}
+      {% endfor %}
+  register: base_auditd_policy
+  when: base_auditd_manage and base_auditd_binary.stat.exists
+
+# Collect kernel backlog and loss counters independently of the service unit.
+# Получаем состояние очереди и счётчики потерь независимо от статуса службы.
+- name: Read the kernel audit status
+  ansible.builtin.command:
+    argv: [/usr/sbin/auditctl, -s]
+  register: base_auditd_status
+  check_mode: false
+  changed_when: false
+  failed_when: base_auditd_status.rc != 0
+  when: base_auditd_binary.stat.exists
+
+# Count active managed rules without disclosing unrelated policies.
+# Считаем активные правила роли без раскрытия других политик.
+- name: Inspect loaded audit rules
+  ansible.builtin.command:
+    argv: [/usr/sbin/auditctl, -l]
+  register: base_auditd_loaded
+  check_mode: false
+  changed_when: false
+  failed_when: base_auditd_loaded.rc != 0
+  no_log: true
+  when: base_auditd_binary.stat.exists
+
+# Distinguish a missing daemon from a staged policy and from active coverage.
+# Различаем отсутствие демона, записанные правила и состояние ядра.
+- name: Report audit readiness
+  ansible.builtin.debug:
+    msg:
+      auditctl_present: "{{ base_auditd_binary.stat.exists }}"
+      kernel: "{{ base_auditd_status.stdout_lines | default([]) | select('match', '^(enabled|pid|lost|backlog|backlog_limit) ') | list }}"
+      active_tagged_rules: "{{ base_auditd_loaded.stdout_lines | default([]) | select('search', 'ansible_integrity') | list | length }}"
+      expected_rules: "{{ base_auditd_paths | length * 2 }}"
+      activation: "Verify active rules separately after an approved load. A count alone is insufficient."
+
+# Report changes only when requested, including in check mode.
+# Выводим изменения только по запросу, включая проверочный режим.
+- name: Display auditd change summary
+  ansible.builtin.debug:
+    msg: "Audit package, service or persistent policy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
+  when:
+    - base_auditd_debug_mode | bool
+    - >-
+      (base_auditd_package is defined and base_auditd_package.changed)
+      or (base_auditd_service is defined and base_auditd_service.changed)
+      or (base_auditd_policy is defined and base_auditd_policy.changed)
+  tags: [debug]

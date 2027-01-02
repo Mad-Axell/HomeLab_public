@@ -1,5 +1,7 @@
 # proxmox_lxc
 
+Before selecting an image the role checks AppArmor in sysfs and rejects `unconfined` in the existing VMID configuration, including saved sections, and in requested extra lines. It grants no automatic exceptions. Verify the actual PID 1 profile inside the guest separately.
+
 ## Actions and resources
 
 The role creates or updates one LXC through the Proxmox API and configures

@@ -1,0 +1,4 @@
+---
+# String. Expected boundary, host or lxc. Required to detect an incorrect target.
+# Строка. Ожидаемый контекст host или lxc для защиты от неверной цели.
+base_apparmor_scope: null

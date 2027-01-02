@@ -1,0 +1,175 @@
+---
+# Gate every authentication change on a separate recovery channel.
+# Требуем отдельный путь восстановления для изменения входа.
+- name: Validate SSH and PAM operation
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution in ['Debian', 'Ubuntu']
+      - base_ssh_pam_mode in ['report', 'ssh', 'pam']
+      - base_ssh_pam_recovery_confirmed is boolean
+      - base_ssh_pam_mode == 'report' or ansible_check_mode or base_ssh_pam_recovery_confirmed
+    fail_msg: "Check the action, target platform and independent console access."
+
+# Read the effective server policy without exposing host-specific settings.
+# Читаем эффективную политику сервера без раскрытия параметров хоста.
+- name: Inspect effective OpenSSH settings
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  register: base_ssh_pam_effective
+  check_mode: false
+  changed_when: false
+  failed_when: base_ssh_pam_effective.rc != 0
+  no_log: true
+
+# Read service-specific PAM chains without logging local policy contents.
+# Читаем цепочки PAM служб без вывода локальной политики.
+- name: Inspect service PAM entry points
+  ansible.builtin.slurp:
+    src: "/etc/pam.d/{{ base_ssh_pam_service }}"
+  loop: [sshd, sudo]
+  loop_control:
+    loop_var: base_ssh_pam_service
+  register: base_ssh_pam_stacks
+  no_log: true
+
+# Recognize the standard authentication includes and any pre-existing delay.
+# Определяем штатные подключения common-auth и существующую задержку.
+- name: Evaluate PAM integration
+  ansible.builtin.set_fact:
+    base_ssh_pam_includes: >-
+      {{ base_ssh_pam_stacks.results | map(attribute='content') | map('b64decode')
+         | select('search', '(?m)^@include[ \t]+common-auth[ \t]*$') | list | length }}
+    base_ssh_pam_delay: >-
+      {{ base_ssh_pam_stacks.results[0].content | b64decode is search('(?m)^[ \t]*auth[ \t]+[^#]*pam_faildelay[.]so') }}
+
+# Report only the allowlisted controls and agent service status.
+# Показываем только разрешённые параметры и состояние агента.
+- name: Inspect local service state
+  ansible.builtin.service_facts:
+  no_log: true
+
+# Show current values without inferring successful end-to-end event delivery.
+# Отражаем фактические параметры без вывода о доставке событий.
+- name: Report access and telemetry readiness
+  ansible.builtin.debug:
+    msg:
+      sshd: >-
+        {{ base_ssh_pam_effective.stdout_lines
+           | select('match', '^(usepam|maxauthtries|permitemptypasswords|permituserenvironment|x11forwarding|loglevel|passwordauthentication|permitrootlogin) ')
+           | list }}
+      standard_auth_includes: "{{ base_ssh_pam_includes }}"
+      ssh_pam_delay_present: "{{ base_ssh_pam_delay }}"
+      wazuh_service: "{{ ansible_facts.services.get('wazuh-agent.service', {}).get('state', 'not found') }}"
+
+# Do not silently replace a nonstandard authentication stack.
+# Не заменяем нестандартную схему аутентификации автоматически.
+- name: Require existing PAM support before hardening
+  ansible.builtin.assert:
+    that:
+      - "'usepam yes' in base_ssh_pam_effective.stdout_lines"
+      - base_ssh_pam_includes == 2
+    fail_msg: "Review non-standard sshd or sudo PAM policy before making changes."
+  when: base_ssh_pam_mode != 'report'
+
+# Require the PAM module before adding a service-specific optional delay.
+# Проверяем наличие модуля перед включением задержки только для sshd.
+- name: Locate the PAM failure delay module
+  ansible.builtin.find:
+    paths: /usr/lib
+    patterns: pam_faildelay.so
+    recurse: true
+  register: base_ssh_pam_modules
+  when: base_ssh_pam_mode == 'pam'
+  failed_when: base_ssh_pam_modules.matched | default(0) == 0
+
+# Leave existing delay directives, common-auth, sudo and lockout policies untouched.
+# Не меняем существующие задержки, common-auth, sudo и правила блокировки.
+- name: Delay failed PAM authentication for SSH
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/sshd
+    insertbefore: '^@include[ \t]+common-auth[ \t]*$'
+    line: "auth optional pam_faildelay.so delay=3000000"
+    backup: true
+  register: base_ssh_pam_delay_result
+  diff: false
+  when: base_ssh_pam_mode == 'pam' and not base_ssh_pam_delay
+
+# Restore the previous file if validation of the merged configuration fails.
+# При ошибке проверки общей конфигурации возвращаем прежний файл.
+- name: Safely stage and verify the SSH policy
+  when: base_ssh_pam_mode == 'ssh'
+  block:
+    # Own a single SSH snippet and retain a stricter existing authentication limit.
+    # Управляем отдельным файлом SSH, сохраняя более строгий предел попыток.
+    - name: Configure the OpenSSH security snippet
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-ansible-access.conf
+        owner: root
+        group: root
+        mode: "0600"
+        backup: true
+        validate: "/usr/sbin/sshd -t -f %s"
+        content: |
+          MaxAuthTries {{ [4, (base_ssh_pam_effective.stdout | regex_search('(?m)^maxauthtries [0-9]+')).split()[1] | int] | min }}
+          PermitEmptyPasswords no
+          PermitUserEnvironment no
+          X11Forwarding no
+          LogLevel VERBOSE
+      register: base_ssh_pam_snippet
+      notify: Reload verified SSH daemon
+
+    # Validate the full include tree before any queued SSH reload.
+    # Проверяем итоговую конфигурацию со всеми включениями до перечитывания.
+    - name: Check effective SSH controls after installation
+      ansible.builtin.command:
+        argv: [/usr/sbin/sshd, -T]
+      register: base_ssh_pam_checked
+      changed_when: false
+      failed_when: >-
+        base_ssh_pam_checked.rc != 0 or
+        'usepam yes' not in base_ssh_pam_checked.stdout_lines or
+        'permitemptypasswords no' not in base_ssh_pam_checked.stdout_lines or
+        'permituserenvironment no' not in base_ssh_pam_checked.stdout_lines or
+        'x11forwarding no' not in base_ssh_pam_checked.stdout_lines or
+        'loglevel verbose' not in (base_ssh_pam_checked.stdout | lower).splitlines() or
+        not (base_ssh_pam_checked.stdout is search('(?m)^maxauthtries [1-4]$'))
+      no_log: true
+      when: not ansible_check_mode
+  rescue:
+    # Put back the previous snippet before another process can restart SSH.
+    # Возвращаем прежний файл до возможного перезапуска SSH другим процессом.
+    - name: Restore the previous SSH snippet
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ base_ssh_pam_snippet.backup_file }}"
+        dest: /etc/ssh/sshd_config.d/00-ansible-access.conf
+        mode: preserve
+      when: base_ssh_pam_snippet.backup_file is defined
+
+    # Delete only the newly created file if no prior version existed.
+    # Удаляем только созданный в этом запуске файл при отсутствии старой версии.
+    - name: Remove a rejected new SSH snippet
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-ansible-access.conf
+        state: absent
+      when:
+        - base_ssh_pam_snippet is defined and base_ssh_pam_snippet is changed
+        - base_ssh_pam_snippet.backup_file is not defined
+
+    # Preserve the failed outcome after rollback.
+    # Сохраняем ошибку после отката.
+    - name: Stop after rejecting SSH configuration
+      ansible.builtin.fail:
+        msg: "SSH configuration was not accepted. No reload was requested."
+
+# Display only a guarded change summary.
+# Показываем сводку только при изменениях.
+- name: Display SSH and PAM change summary
+  ansible.builtin.debug:
+    msg: "Access policy {{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }}."
+  when:
+    - base_ssh_pam_debug_mode | bool
+    - >-
+      (base_ssh_pam_snippet is defined and base_ssh_pam_snippet.changed)
+      or (base_ssh_pam_delay_result is defined and base_ssh_pam_delay_result.changed)
+  tags: [debug]

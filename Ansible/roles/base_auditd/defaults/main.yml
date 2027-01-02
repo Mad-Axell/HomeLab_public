@@ -1,0 +1,21 @@
+---
+# Boolean. Install and start auditd and persist rules for the next authorized load.
+# Булево. Установить и запустить auditd, подготовить правила к разрешённой загрузке.
+base_auditd_manage: false
+
+# Boolean. Report predicted or applied changes.
+# Булево. Сообщать о прогнозируемых или выполненных изменениях.
+base_auditd_debug_mode: false
+
+# List of strings. Host files and directories monitored for writes and attribute changes.
+# Список строк. Файлы и каталоги хоста для контроля записи и изменения атрибутов.
+base_auditd_paths:
+  - "/etc/passwd"
+  - "/etc/shadow"
+  - "/etc/group"
+  - "/etc/gshadow"
+  - "/etc/sudoers"
+  - "/etc/sudoers.d/"
+  - "/etc/pam.d/"
+  - "/etc/ssh/"
+  - "/etc/audit/"

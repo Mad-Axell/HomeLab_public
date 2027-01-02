@@ -1,0 +1,72 @@
+---
+# Validate the selected admission policy before reading kernel state.
+# Проверяем политику допуска перед чтением состояния ядра.
+- name: Validate AppArmor checks
+  ansible.builtin.assert:
+    that:
+      - base_apparmor_scope in ['host', 'lxc']
+      - ansible_facts.system == 'Linux'
+
+# Detect an actual container instead of trusting an inventory label.
+# Определяем контейнер независимо от записи inventory.
+- name: Identify the container boundary
+  ansible.builtin.command:
+    argv: [systemd-detect-virt, --container]
+  register: base_apparmor_container
+  check_mode: false
+  changed_when: false
+  failed_when: >-
+    (base_apparmor_scope == 'host' and (base_apparmor_container.rc != 1 or base_apparmor_container.stdout | trim != 'none')) or
+    (base_apparmor_scope == 'lxc' and (base_apparmor_container.rc != 0 or base_apparmor_container.stdout | trim != 'lxc'))
+
+# The kernel module parameter can be hidden from container namespaces.
+# Параметр модуля ядра может быть скрыт в пространстве имён контейнера.
+- name: Read the AppArmor kernel switch on the host
+  ansible.builtin.slurp:
+    src: /sys/module/apparmor/parameters/enabled
+  register: base_apparmor_module
+  when: base_apparmor_container.rc == 1
+
+# Read the init label and seccomp state without exporting process metadata.
+# Читаем метку init и состояние seccomp без вывода метаданных процесса.
+- name: Read container init confinement
+  ansible.builtin.slurp:
+    src: "{{ base_apparmor_proc_path }}"
+  loop:
+    - /proc/1/attr/current
+    - /proc/1/status
+  loop_control:
+    loop_var: base_apparmor_proc_path
+  register: base_apparmor_init
+  when: base_apparmor_container.rc == 0
+  no_log: true
+
+# Require a named enforcing profile and an active seccomp filter in a container.
+# Для контейнера требуем именованный профиль enforce и активный фильтр seccomp.
+- name: Evaluate the confinement boundary
+  ansible.builtin.set_fact:
+    base_apparmor_enabled: >-
+      {{ (base_apparmor_module.content | b64decode | trim == 'Y')
+         if base_apparmor_container.rc == 1 else
+         ((base_apparmor_init.results[0].content | b64decode | trim).endswith(' (enforce)')
+          and not (base_apparmor_init.results[0].content | b64decode | trim).startswith('unconfined')) }}
+    base_apparmor_seccomp: >-
+      {{ (base_apparmor_init.results[1].content | b64decode is search('(?m)^Seccomp:[ \t]+2$'))
+         if base_apparmor_container.rc == 0 else none }}
+
+# Print only non-sensitive findings, never the proc files.
+# Показываем только безопасные результаты без содержимого proc.
+- name: Report the confinement boundary
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Container profile enforcing' if base_apparmor_container.rc == 0 else 'Host AppArmor enabled' }}={{ base_apparmor_enabled }}
+      seccomp_filter={{ base_apparmor_seccomp if base_apparmor_container.rc == 0 else 'not assessed on host' }}
+
+# Refuse to certify an unconfined guest.
+# Не подтверждаем защиту гостя без изоляции.
+- name: Require effective AppArmor controls
+  ansible.builtin.assert:
+    that:
+      - base_apparmor_enabled
+      - base_apparmor_container.rc == 1 or base_apparmor_seccomp
+    fail_msg: "AppArmor or the container seccomp filter is missing. Review the PVE profile before proceeding."

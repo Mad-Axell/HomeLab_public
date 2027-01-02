@@ -15,3 +15,7 @@ The `rules` entry point applies explicit rules to an existing UFW installation.
 On a clean host, check mode previews the UFW package installation.
 
 Full documentation: [README_ENG.md](README_ENG.md)
+
+Поддерживает входящие, исходящие и транзитные правила с явным удалением.
+
+Supports inbound, outbound and routed rules with explicit removal.

@@ -30,9 +30,9 @@ This role installs, configures, and enables UFW on Debian/Ubuntu. It applies the
 | `configure_ufw_default_incoming_policy` | string | no | `"deny"` | Default incoming policy. |
 | `configure_ufw_default_outgoing_policy` | string | no | `"allow"` | Default outgoing policy. |
 | `configure_ufw_default_routed_policy` | string | no | `"deny"` | Default routed (forwarded) policy; gateways need `configure_ufw_route_rules` to keep transit working. |
-| `configure_ufw_route_rules` | list | no | `[]` | Routed (transit) rules with `rule` and optional `interface_in`, `interface_out`, `from_ip`, `to_ip`, `port`, `proto`, `comment`. Return traffic is already accepted by conntrack in `ufw-before-forward`. |
+| `configure_ufw_route_rules` | list | no | `[]` | Routed (transit) rules with `rule` and optional `interface_in`, `interface_out`, `from_ip`, `to_ip`, `port`, `proto`, `comment`, `delete`. Return traffic is already accepted by conntrack in `ufw-before-forward`. |
 | `configure_ufw_logging` | string | no | `"low"` | UFW logging level. |
-| `configure_ufw_rules` | list | yes | `null` | Rules with `rule`, `port`, `proto`, and optional `from_ip`, `comment`, `delete` (defaults to `false`). |
+| `configure_ufw_rules` | list | yes | `null` | Rules with `rule`, `port`, `proto`, and optional `direction` (in/out), `interface`, `from_ip`, `to_ip`, `comment`, `delete` (defaults to `false`). |
 
 ## Usage
 
@@ -69,3 +69,5 @@ When the executable is absent, check mode previews the package installation and 
 ## Notes
 
 - `configure_ufw_rules` deliberately has no working default: the role stops before changes if rules are not declared.
+
+Service rules default to `in`. Destination and interface are optional. Routed rules accept `delete: true` for explicit removal. Do not pass empty addresses. Omitting a rule does not remove it. The UFW module does not provide a full diff. Serialize writes.

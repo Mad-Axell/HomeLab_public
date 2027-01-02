@@ -1,0 +1,12 @@
+---
+# String. Read-only report, SSH drop-in, or a PAM failure delay for sshd.
+# Строка. Отчёт, отдельный файл SSH или задержка PAM для sshd.
+base_ssh_pam_mode: "report"
+
+# Boolean. Confirm an independently tested recovery channel before any write.
+# Булево. Подтвердить проверенный независимый доступ до изменений.
+base_ssh_pam_recovery_confirmed: false
+
+# Boolean. Display the change summary.
+# Булево. Показывать сводку изменений.
+base_ssh_pam_debug_mode: false
