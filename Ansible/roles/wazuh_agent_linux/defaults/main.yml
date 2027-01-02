@@ -14,3 +14,10 @@ wazuh_agent_linux_sha256: "10400dd31d93939bf2720bf4d93db5818d067b23dc6cbe90d936b
 # Boolean | show safe change summaries.
 # Логический | показывать безопасные сводки изменений.
 wazuh_agent_linux_debug_mode: false
+
+# List of mappings | internal sources and targets for the offline profile.
+# Список словарей | внутренние источники и пути стендового профиля.
+wazuh_agent_linux_files:
+  - {src: "wazuh-journal.py", dest: "/usr/local/lib/wazuh-journal.py"}
+  - {src: "wazuh-journal.timer", dest: "/etc/systemd/system/wazuh-journal.timer"}
+  - {src: "wazuh-journal.service", dest: "/etc/systemd/system/wazuh-journal.service"}

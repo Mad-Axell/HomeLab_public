@@ -19,7 +19,27 @@ root, фактами, systemd, python3-apt, xz-utils и зависимостям
 
 Автоматическая регистрация и активное реагирование отключены. Секреты не передаются. Diff конфигурации скрыт. Тег debug показывает только сводки.
 
+Период проверки отключения 120 с, задержка тревоги 0 с. Правило 100211
+в /var/ossec/etc/rules/fixture_health.xml принимает контрольные записи.
+Раз в 60 с wazuh-freshness.service отдельно проверяет время создания
+последнего сигнала в alerts.json по имени агента, пути и правилу.
+Сохраняет состояние и позицию в /run/wazuh-freshness/state.json.
+После 300 с без свежего сигнала при очередной проверке пишет critical
+в локальный journal. До первого сигнала отсчёт идёт с запуска проверки.
+Восстановление отмечается healthy. Требует согласованных часов.
+Обработчик Restart wazuh-freshness timer перечитывает unit-файлы.
+Проверка живёт в той же VM, внешнюю доставку и отказ самой VM не покрывает.
+
+Python 3 и systemd обязательны. Скрипт /usr/local/lib/wazuh-freshness.py,
+служба и таймер wazuh-freshness в /etc/systemd/system устанавливаются без
+автозапуска. В режиме проверки новый таймер пропускается. Для установленной
+сборки 4.14.12-1 amd64 повторно подавать носитель не требуется. Иную
+установленную сборку роль отвергает.
+
 ## Входы
+
+- `wazuh_manager_probe_agent` (null) — обязательное имя ожидаемого агента.
+- `wazuh_manager_files` — внутренняя карта ресурсов, не переопределять.
 
 - `wazuh_manager_sandbox` (false) — явный допуск автономного гостя.
 - `wazuh_manager_deb` (null) — обязательный абсолютный путь DEB.
@@ -35,5 +55,6 @@ root, фактами, systemd, python3-apt, xz-utils и зависимостям
     - role: wazuh_manager
       vars:
         wazuh_manager_sandbox: true
+        wazuh_manager_probe_agent: "offline-client"
         wazuh_manager_deb: "/mnt/wazuh-manager.deb"
 ```

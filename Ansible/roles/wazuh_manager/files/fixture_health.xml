@@ -1,0 +1,7 @@
+<group name="fixture_health,">
+  <rule id="100211" level="3">
+    <program_name>^wazuhfixture$</program_name>
+    <regex type="pcre2">^journal-check epoch=[0-9]{10}$</regex>
+    <description>Offline journal pipeline heartbeat</description>
+  </rule>
+</group>

@@ -1,0 +1,7 @@
+[Unit]
+Description=Run the offline wazuh-journal check
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=5s
+AccuracySec=1s

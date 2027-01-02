@@ -1,0 +1,7 @@
+[Unit]
+Description=Run the offline wazuh-freshness check
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=60s
+AccuracySec=1s

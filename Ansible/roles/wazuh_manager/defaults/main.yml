@@ -14,3 +14,14 @@ wazuh_manager_sha256: "119c2fdba1bd4f7618f61cee1e6ee4681c9527a5c52016a03d23b84b8
 # Boolean | show safe change summaries.
 # Логический | показывать безопасные сводки изменений.
 wazuh_manager_debug_mode: false
+
+# String | name of the one expected offline sender.
+# Строка | имя единственного ожидаемого автономного отправителя.
+wazuh_manager_probe_agent: null
+
+# List of mappings | internal sources and targets for the offline profile.
+# Список словарей | внутренние источники и пути стендового профиля.
+wazuh_manager_files:
+  - {src: "wazuh-freshness.py", dest: "/usr/local/lib/wazuh-freshness.py"}
+  - {src: "wazuh-freshness.timer", dest: "/etc/systemd/system/wazuh-freshness.timer"}
+  - {src: "fixture_health.xml", dest: "/var/ossec/etc/rules/fixture_health.xml"}

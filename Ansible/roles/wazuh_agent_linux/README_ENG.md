@@ -11,11 +11,31 @@ Handler Restart wazuh-agent applies profile changes.
 Fresh check mode skips configuration and service without the package.
 Daemon validation requires a real run.
 
-Monitors SSH, PAM, sudo and account metadata without sending file contents. Reads only test syslog /var/log/wazuh-probe.log. Start and restart require a separately provisioned nonempty /var/ossec/etc/client.keys. Expects the manager at 127.0.0.1 TCP 1514.
+Monitors SSH, PAM, sudo and account metadata without sending file contents. Start and restart require a separately provisioned nonempty /var/ossec/etc/client.keys. Expects the manager at 127.0.0.1 TCP 1514.
 
 Automatic enrollment and active response are disabled. No secret inputs. Configuration diff is suppressed. The debug tag shows summaries only.
 
+Besides /var/log/wazuh-probe.log, the agent reads /run/wazuh-journal/events.log.
+Every 5 s wazuh-journal.service reads the current boot via journalctl with
+a cursor in /run/wazuh-journal/cursor.json. The initial window is 6 s.
+It projects pam_unix failures for login, sshd, su and sudo plus sudo denials
+“command not allowed” and “user NOT in sudoers”. Allowed _COMM values
+include pamtester for the fixture. The new record contains time, process,
+PID, reason, a validated user name and loginuid if present. No command
+text or arguments. A successful read produces a timestamped heartbeat
+once a minute. Temporary unrotated output is for short tests only.
+A crash before committing the cursor may duplicate an event.
+Handler Restart wazuh-journal timer reloads unit definitions.
+Without an enrollment key both timer and agent stay stopped.
+
+Requires Python 3 and systemd. Installs /usr/local/lib/wazuh-journal.py
+and wazuh-journal service and timer units under /etc/systemd/system
+without boot activation. Check mode skips a new timer. A previously
+installed 4.14.12-1 amd64 build requires no media. Other builds are rejected.
+
 ## Inputs
+
+- `wazuh_agent_linux_files` — internal resource map, do not override.
 
 - `wazuh_agent_linux_sandbox` (false) — explicit offline guest authorization.
 - `wazuh_agent_linux_deb` (null) — required absolute DEB path.

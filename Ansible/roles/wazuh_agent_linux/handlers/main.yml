@@ -1,4 +1,13 @@
 ---
+# Reload systemd and activate the timer only for an authorized run.
+# Перечитываем настройки systemd и запускаем таймер только при допуске.
+- name: Restart wazuh-journal timer
+  ansible.builtin.systemd_service:
+    name: wazuh-journal.timer
+    daemon_reload: true
+    state: "{{ 'restarted' if wazuh_agent_linux_identity.stat.size | default(0) > 0 else 'stopped' }}"
+  when: not ansible_check_mode
+
 # Restart only after successful validation of the test profile.
 # Перезапускаем только после успешной проверки тестового профиля.
 - name: Restart wazuh-agent

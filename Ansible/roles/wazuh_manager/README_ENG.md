@@ -19,7 +19,26 @@ IndexerConnector warnings may occur without an indexer.
 
 Automatic enrollment and active response are disabled. No secret inputs. Configuration diff is suppressed. The debug tag shows summaries only.
 
+The disconnection interval is 120 s with zero additional alert delay.
+Rule 100211 in /var/ossec/etc/rules/fixture_health.xml accepts heartbeats.
+Every 60 s wazuh-freshness.service independently checks the latest sender
+timestamp in alerts.json by agent name, source path and rule. State and
+offset are in /run/wazuh-freshness/state.json. At the first check after
+300 s of silence it reports critical to the local journal. Before the
+first signal the interval starts at the initial check. Recovery reports
+healthy. Synchronized clocks are required. Handler Restart wazuh-freshness
+timer reloads units. This same-VM check cannot cover VM loss or delivery
+of external notifications.
+
+Requires Python 3 and systemd. Installs /usr/local/lib/wazuh-freshness.py
+and wazuh-freshness service and timer units under /etc/systemd/system
+without boot activation. Check mode skips a new timer. A previously
+installed 4.14.12-1 amd64 build requires no media. Other builds are rejected.
+
 ## Inputs
+
+- `wazuh_manager_probe_agent` (null) — required expected agent name.
+- `wazuh_manager_files` — internal resource map, do not override.
 
 - `wazuh_manager_sandbox` (false) — explicit offline guest authorization.
 - `wazuh_manager_deb` (null) — required absolute DEB path.
@@ -35,5 +54,6 @@ Automatic enrollment and active response are disabled. No secret inputs. Configu
     - role: wazuh_manager
       vars:
         wazuh_manager_sandbox: true
+        wazuh_manager_probe_agent: "offline-client"
         wazuh_manager_deb: "/mnt/wazuh-manager.deb"
 ```

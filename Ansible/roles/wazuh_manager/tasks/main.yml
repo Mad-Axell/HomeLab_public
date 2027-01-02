@@ -5,6 +5,7 @@
   ansible.builtin.assert:
     that:
       - wazuh_manager_sandbox is sameas true
+      - wazuh_manager_probe_agent is string and wazuh_manager_probe_agent is match('^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}\Z')
       - wazuh_manager_deb is string and wazuh_manager_deb is match('^/[^\n]+[.]deb$')
       - ansible_facts.distribution == 'Debian' and ansible_facts.architecture == 'x86_64'
       - ansible_facts.virtualization_role == 'guest'
@@ -23,6 +24,19 @@
     wazuh_manager_links.stdout_lines | difference(['lo', 'bonding_masters']) | length > 0 or
     'lo' not in wazuh_manager_links.stdout_lines
 
+# An exact installed build can be configured after removing installation media.
+# Настраиваем уже установленную точную сборку после снятия установочного носителя.
+- name: Check the installed offline build
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv: ["/usr/bin/dpkg-query", "-W", '-f=${Status} ${Version} ${Architecture}', "wazuh-manager"]
+  register: wazuh_manager_build
+  check_mode: false
+  changed_when: false
+  failed_when: >-
+    wazuh_manager_build.rc not in [0, 1] or
+    (wazuh_manager_build.rc == 0 and wazuh_manager_build.stdout != 'install ok installed 4.14.12-1 amd64')
+
 # Verify the artifact before invoking its installer scripts.
 # Проверяем пакет до выполнения установочных скриптов.
 - name: Verify the offline package digest
@@ -30,6 +44,7 @@
     path: "{{ wazuh_manager_deb }}"
     checksum_algorithm: sha256
   register: wazuh_manager_artifact
+  when: wazuh_manager_build.rc == 1
   failed_when: wazuh_manager_artifact.stat.checksum | default('') != wazuh_manager_sha256
 
 # Prevent package autostart before the restricted configuration is present.
@@ -40,6 +55,7 @@
     policy_rc_d: 101
     install_recommends: false
   register: wazuh_manager_install
+  when: wazuh_manager_build.rc == 1
 
 # Report only the package name and change state.
 # Сообщаем только имя пакета и состояние изменения.
@@ -98,6 +114,53 @@
   when: wazuh_manager_debug_mode and wazuh_manager_api is defined and wazuh_manager_api.changed
   tags: [debug]
 
+# Install the bounded offline checks without starting unvalidated software.
+# Устанавливаем стендовые проверки до запуска служб.
+- name: Install wazuh-freshness resources
+  ansible.builtin.copy:
+    src: "{{ wazuh_manager_resource.src }}"
+    dest: "{{ wazuh_manager_resource.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ wazuh_manager_files }}"
+  loop_control:
+    loop_var: wazuh_manager_resource
+  register: wazuh_manager_resources
+  when: wazuh_manager_directory.stat.isdir | default(false)
+  notify:
+    - Restart wazuh-freshness timer
+    - Restart wazuh-manager
+
+# Report the resource class without exposing event content.
+# Сообщаем только тип ресурса без содержимого событий.
+- name: Summarize wazuh-freshness files changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-freshness files"
+  when: wazuh_manager_debug_mode and wazuh_manager_resources is defined and wazuh_manager_resources.changed
+  tags: [debug]
+
+# Bind the independent signal check to a single expected agent name.
+# Привязываем отдельную проверку сигнала к одному ожидаемому имени агента.
+- name: Configure the freshness service
+  ansible.builtin.template:
+    src: wazuh-freshness.service.j2
+    dest: /etc/systemd/system/wazuh-freshness.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: wazuh_manager_unit
+  when: wazuh_manager_directory.stat.isdir | default(false)
+  notify: Restart wazuh-freshness timer
+
+# Report the resource class without exposing event content.
+# Сообщаем только тип ресурса без содержимого событий.
+- name: Summarize freshness service changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} freshness service"
+  when: wazuh_manager_debug_mode and wazuh_manager_unit is defined and wazuh_manager_unit.changed
+  tags: [debug]
+
 # Test the installed configuration before starting any daemon.
 # Проверяем установленную конфигурацию до запуска демонов.
 - name: Validate the installed configuration
@@ -115,6 +178,25 @@
 # Применяем отложенные изменения до проверки состояния службы.
 - name: Apply the validated profile
   ansible.builtin.meta: flush_handlers
+
+# Run the helper only within this boot and the authorized service window.
+# Запускаем вспомогательную проверку только на время стендового сеанса.
+- name: Set the wazuh-freshness timer state
+  ansible.builtin.systemd_service:
+    name: wazuh-freshness.timer
+    state: started
+  register: wazuh_manager_timer
+  when:
+    - wazuh_manager_directory.stat.isdir | default(false)
+    - not (ansible_check_mode and wazuh_manager_resources.changed)
+
+# Report the resource class without exposing event content.
+# Сообщаем только тип ресурса без содержимого событий.
+- name: Summarize wazuh-freshness timer changes
+  ansible.builtin.debug:
+    msg: "{{ 'WOULD CHANGE' if ansible_check_mode else 'CHANGED' }} wazuh-freshness timer"
+  when: wazuh_manager_debug_mode and wazuh_manager_timer is defined and wazuh_manager_timer.changed
+  tags: [debug]
 
 # Test services must not start automatically on a future boot.
 # Не запускаем тестовую службу автоматически при следующей загрузке.
