@@ -6,6 +6,10 @@
     that:
       - base_apparmor_scope in ['host', 'lxc']
       - ansible_facts.system == 'Linux'
+      - >-
+        base_apparmor_scope == 'host' or
+        (base_apparmor_node is string and base_apparmor_node in hostvars and
+         base_apparmor_node != inventory_hostname and base_apparmor_vmid | string is match('^[1-9][0-9]+$'))
 
 # Detect an actual container instead of trusting an inventory label.
 # Определяем контейнер независимо от записи inventory.
@@ -27,19 +31,43 @@
   register: base_apparmor_module
   when: base_apparmor_container.rc == 1
 
-# Read the init label and seccomp state without exporting process metadata.
-# Читаем метку init и состояние seccomp без вывода метаданных процесса.
-- name: Read container init confinement
-  ansible.builtin.slurp:
-    src: "{{ base_apparmor_proc_path }}"
-  loop:
-    - /proc/1/attr/current
-    - /proc/1/status
-  loop_control:
-    loop_var: base_apparmor_proc_path
-  register: base_apparmor_init
-  when: base_apparmor_container.rc == 0
-  no_log: true
+# Evaluate the guest from the parent namespace, including nested AppArmor labels.
+# Проверяем гостя из родительского пространства имён с учётом вложенных меток AppArmor.
+- name: Inspect LXC init on its PVE parent
+  delegate_to: "{{ base_apparmor_node }}"
+  when: base_apparmor_scope == 'lxc'
+  block:
+    # Resolve the current host PID of this CT, never a guest-selected path.
+    # Получаем PID init конкретного CT на хосте без пути от гостя.
+    - name: Resolve the LXC init PID
+      ansible.builtin.command:
+        argv: [lxc-info, -n, "{{ base_apparmor_vmid }}", -pH]
+      register: base_apparmor_pid
+      check_mode: false
+      changed_when: false
+      failed_when: >-
+        base_apparmor_pid.rc != 0 or base_apparmor_pid.stdout is not match('^[1-9][0-9]+$')
+
+    # Inspect the host-side LSM label and the seccomp mode without logging process data.
+    # Читаем метку LSM и режим seccomp на хосте без вывода данных процесса.
+    - name: Read the outer init label and status
+      ansible.builtin.slurp:
+        src: "/proc/{{ base_apparmor_pid.stdout }}/{{ base_apparmor_proc_path }}"
+      loop: [attr/current, status]
+      loop_control:
+        loop_var: base_apparmor_proc_path
+      register: base_apparmor_init
+      no_log: true
+
+    # Discard a sample taken while the guest was restarting.
+    # Отклоняем результат, полученный при перезапуске гостя.
+    - name: Confirm the LXC init PID is unchanged
+      ansible.builtin.command:
+        argv: [lxc-info, -n, "{{ base_apparmor_vmid }}", -pH]
+      register: base_apparmor_confirm
+      check_mode: false
+      changed_when: false
+      failed_when: base_apparmor_confirm.rc != 0 or base_apparmor_confirm.stdout != base_apparmor_pid.stdout
 
 # Require a named enforcing profile and an active seccomp filter in a container.
 # Для контейнера требуем именованный профиль enforce и активный фильтр seccomp.
@@ -49,7 +77,7 @@
       {{ (base_apparmor_module.content | b64decode | trim == 'Y')
          if base_apparmor_container.rc == 1 else
          ((base_apparmor_init.results[0].content | b64decode | trim).endswith(' (enforce)')
-          and not (base_apparmor_init.results[0].content | b64decode | trim).startswith('unconfined')) }}
+          and (base_apparmor_init.results[0].content | b64decode | trim).startswith('lxc-' ~ base_apparmor_vmid ~ '_')) }}
     base_apparmor_seccomp: >-
       {{ (base_apparmor_init.results[1].content | b64decode is search('(?m)^Seccomp:[ \t]+2$'))
          if base_apparmor_container.rc == 0 else none }}

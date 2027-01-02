@@ -2,3 +2,11 @@
 # String. Expected boundary, host or lxc. Required to detect an incorrect target.
 # Строка. Ожидаемый контекст host или lxc для защиты от неверной цели.
 base_apparmor_scope: null
+
+# String. Inventory alias of the PVE parent, required for LXC.
+# Строка. Псевдоним родительского PVE в inventory, обязателен для LXC.
+base_apparmor_node: null
+
+# Integer. Expected CT identifier, required for LXC.
+# Целое число. Ожидаемый идентификатор CT, обязателен для LXC.
+base_apparmor_vmid: null

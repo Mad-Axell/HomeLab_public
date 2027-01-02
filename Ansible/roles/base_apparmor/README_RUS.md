@@ -4,17 +4,19 @@
 
 ## Действия и ресурсы
 
-Проверяет границу через systemd-detect-virt. На хосте читает параметр enabled модуля AppArmor. В LXC проверяет именованную метку enforce в /proc/1/attr/current и Seccomp 2 в /proc/1/status. При отсутствии данных или изоляции останавливает запуск. Не загружает профили, не меняет службы и файлы. Контроль PID 1 не доказывает покрытие каждого дочернего процесса.
+Проверяет границу через systemd-detect-virt. На хосте читает параметр enabled модуля AppArmor. Для LXC делегирует чтение родительскому PVE. Через lxc-info определяет PID init, проверяет внешний профиль lxc-VMID_ в режиме enforce и Seccomp 2 по procfs хоста. При смене PID проверка отклоняется. При отсутствии данных или изоляции останавливает запуск. Не загружает профили, не меняет службы и файлы. Контроль PID 1 не доказывает покрытие каждого дочернего процесса.
 
 ## Требования
 
-Linux, systemd, доступ к procfs в LXC или sysfs на хосте. Нужны собранные факты и become. Внешних секретов и дополнительных коллекций нет.
+Linux, systemd, доступ к procfs на PVE или sysfs на хосте. Нужны собранные факты и become. Внешних секретов и дополнительных коллекций нет.
 
 ## Переменные
 
 | Имя | Тип | По умолчанию | Назначение |
 |---|---|---|---|
 | `base_apparmor_scope` | string | `null` | Обязательное значение host или lxc |
+| `base_apparmor_node` | string | `null` | Для LXC обязателен PVE alias с доступом через become |
+| `base_apparmor_vmid` | integer | `null` | Для LXC обязателен VMID проверяемого гостя |
 
 ## Пример
 
@@ -28,6 +30,8 @@ Linux, systemd, доступ к procfs в LXC или sysfs на хосте. Ну
     - role: base_apparmor
       vars:
         base_apparmor_scope: "lxc"
+        base_apparmor_node: "{{ hostvars[inventory_hostname].proxmox.node }}"
+        base_apparmor_vmid: "{{ hostvars[inventory_hostname].proxmox.vmid }}"
 ```
 
 ## Check / diff
